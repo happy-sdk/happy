@@ -7,6 +7,7 @@ package project
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -149,4 +150,72 @@ func TestWritePackageChangelogsNoneToWrite(t *testing.T) {
 	})
 
 	testutils.Assert(t, strings.Contains(resultString(res), "no changelogs to write"), "expected a skip result, got %s", resultString(res))
+}
+
+func TestCommitRelease(t *testing.T) {
+	git := func(t *testing.T, dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	setup := func(t *testing.T) string {
+		dir := t.TempDir()
+		git(t, dir, "init", "-q")
+		git(t, dir, "config", "user.name", "Test")
+		git(t, dir, "config", "user.email", "test@example.com")
+		git(t, dir, "config", "commit.gpgsign", "false")
+		if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		git(t, dir, "add", ".")
+		git(t, dir, "commit", "-qm", "init")
+		return dir
+	}
+
+	t.Run("dirty commits and reports success", func(t *testing.T) {
+		dir := setup(t)
+		if err := os.WriteFile(filepath.Join(dir, "b.txt"), []byte("b"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		res := resultString(commitRelease(dir, testGit(git, t)))
+		if !strings.Contains(res, "changes committed") || strings.Contains(res, "clean") {
+			t.Errorf("expected committed success, got %s", res)
+		}
+		if n := git(t, dir, "rev-list", "--count", "HEAD"); n != "2" {
+			t.Errorf("expected 2 commits, got %s", n)
+		}
+		if st := git(t, dir, "status", "--porcelain"); st != "" {
+			t.Errorf("expected clean tree, got %q", st)
+		}
+	})
+
+	t.Run("clean skips", func(t *testing.T) {
+		dir := setup(t)
+
+		res := resultString(commitRelease(dir, testGit(git, t)))
+		if !strings.Contains(res, "clean") {
+			t.Errorf("expected skip clean, got %s", res)
+		}
+		if n := git(t, dir, "rev-list", "--count", "HEAD"); n != "1" {
+			t.Errorf("expected 1 commit, got %s", n)
+		}
+	})
+}
+
+// testGit implements releaseGit with the real git binary.
+func testGit(git func(*testing.T, string, ...string) string, t *testing.T) releaseGit {
+	return releaseGit{
+		dirty: func(wd, p string) bool { return git(t, wd, "status", "--porcelain", p) != "" },
+		commit: func(wd string, args []string, msg string) error {
+			git(t, wd, append([]string{"add"}, args...)...)
+			git(t, wd, "commit", "-sqm", msg)
+			return nil
+		},
+	}
 }

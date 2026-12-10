@@ -78,13 +78,8 @@ func (prj *Project) Release(sess *session.Context, allowDirty, skipRemoteChecks 
 		releaser.AddTask(task)
 	}
 
-	releaser.AddD(previousTaskID, "commmit", func(ex *tr.Executor) (res tr.Result) {
-		if gitutils.Dirty(sess, prj.Dir().Path, ".") {
-			if err := gitutils.Commit(sess, prj.Dir().Path, []string{"-A"}, fmt.Sprintf("chore(%s): :label: prepare release", path.Base(prj.Dir().Path))); err != nil {
-				return tr.Failure(err.Error())
-			}
-		}
-		return tr.Skip("clean")
+	releaser.AddD(previousTaskID, "commit", func(ex *tr.Executor) (res tr.Result) {
+		return commitRelease(prj.Dir().Path, sessionGit(sess))
 	})
 
 	// GOMODULES
@@ -518,4 +513,35 @@ func (prj *Project) writePackageChangelogs(gomodules []*gomodule.Package) tr.Res
 // ends matter: the confirmation is drawn on stdout and answered on stdin.
 func interactiveTerminal() bool {
 	return term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
+}
+
+// releaseGit is the git surface commitRelease needs. It exists as a seam so
+// the commit step can be tested against a temp repo without a full session.
+type releaseGit struct {
+	dirty  func(wd, path string) bool
+	commit func(wd string, args []string, msg string) error
+}
+
+func sessionGit(sess *session.Context) releaseGit {
+	return releaseGit{
+		dirty: func(wd, p string) bool { return gitutils.Dirty(sess, wd, p) },
+		commit: func(wd string, args []string, msg string) error {
+			return gitutils.Commit(sess, wd, args, msg)
+		},
+	}
+}
+
+// commitRelease commits pending changes under wd as the "prepare release"
+// commit. It skips when wd is clean.
+func commitRelease(wd string, g releaseGit) tr.Result {
+	if !g.dirty(wd, ".") {
+		return tr.Skip("clean")
+	}
+	msg := fmt.Sprintf("chore(%s): :label: prepare release", path.Base(wd))
+	// NOTE: "-A" stages the whole repository, not just wd. Kept as-is; whether
+	// that is intended is tracked as a separate task.
+	if err := g.commit(wd, []string{"-A"}, msg); err != nil {
+		return tr.Failure(err.Error())
+	}
+	return tr.Success("changes committed")
 }
