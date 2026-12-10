@@ -4,5 +4,5 @@ github.com/happy-sdk/happy/pkg/i18n v1.200.1 h1:g7lrIHBWblgMnJChZktajILyByBw2TmU
 github.com/happy-sdk/happy/pkg/i18n v1.200.1/go.mod h1:JKYai+GKz4q92ck7nZeoh/KM+jq3RJDNfCSXbSGef0U=
 github.com/happy-sdk/happy/pkg/strings/bexp v1.100.0 h1:fY6nwYfCeaDjb35heABPR0Qb70Va61qIJ6dVpsl+h6g=
 github.com/happy-sdk/happy/pkg/strings/bexp v1.100.0/go.mod h1:jIIwc3y8QiynAv//AUDWWRa5zEEQgENNH2IyjiRSfLA=
-golang.org/x/text v0.40.0 h1:Ub2Z6/xjgF1WrYQz2nuITOEegKFtiIy+rieRJ5lHZKs=
-golang.org/x/text v0.40.0/go.mod h1:hpnzDAfGV753zIKo+wk3u1bVKCGPbrnF7+7LBF/UHVY=
+golang.org/x/text v0.42.0 h1:JbOZXgfeCPU9gacVtYliJqOhD+zhrEqK4LfdpmlUZqI=
+golang.org/x/text v0.42.0/go.mod h1:ojzP1Z+2QtioaF8DTtO8K5q7JWVVYwZKenzujK0Zd0E=
