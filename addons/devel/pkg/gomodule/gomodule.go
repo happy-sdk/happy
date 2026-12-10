@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/happy-sdk/happy/pkg/version"
 )
@@ -85,14 +86,6 @@ func TopologicalReleaseQueue(pkgs []*Package) ([]string, error) {
 		currentPath := append(path, n)
 
 		if visiting[n] {
-			fmt.Printf("CYCLE DETECTED: %v -> %s\n", currentPath, n)
-			// Find where the cycle starts
-			for i, p := range currentPath {
-				if p == n {
-					fmt.Printf("Cycle: %v\n", currentPath[i:])
-					break
-				}
-			}
 			return fmt.Errorf("circular dependency detected: %v", currentPath)
 		}
 		if visited[n] {
@@ -182,6 +175,10 @@ func GetCommonDeps(pkgs []*Package) ([]Dependency, error) {
 			commonDeps = append(commonDeps, dep)
 		}
 	}
+	// Map iteration order is random; return a stable order.
+	slices.SortFunc(commonDeps, func(a, b Dependency) int {
+		return strings.Compare(a.Import, b.Import)
+	})
 	return commonDeps, nil
 }
 
