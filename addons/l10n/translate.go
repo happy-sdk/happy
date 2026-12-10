@@ -8,10 +8,13 @@ import (
 	"bufio"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/happy-sdk/happy/pkg/i18n"
 	"github.com/happy-sdk/happy/pkg/settings"
@@ -236,11 +239,26 @@ func translateSpecificKeyForLang(sess *session.Context, lang language.Tag, key s
 	return nil
 }
 
+var (
+	stdinMu     sync.Mutex
+	stdinReader *bufio.Reader
+	stdinFile   *os.File
+)
+
 // readLine reads a full line from stdin, allowing empty input to be treated as "skip".
+// All calls share one buffered reader: a fresh reader per call would swallow
+// any buffered input beyond the first line. The reader is rebuilt if os.Stdin
+// has been replaced. At EOF the remaining (possibly empty) text is returned
+// without error.
 func readLine() (string, error) {
-	reader := bufio.NewReader(os.Stdin)
-	line, err := reader.ReadString('\n')
-	if err != nil && err.Error() != "EOF" {
+	stdinMu.Lock()
+	defer stdinMu.Unlock()
+	if stdinReader == nil || stdinFile != os.Stdin {
+		stdinFile = os.Stdin
+		stdinReader = bufio.NewReader(os.Stdin)
+	}
+	line, err := stdinReader.ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
 		return "", err
 	}
 	return strings.TrimRight(line, "\r\n"), nil
