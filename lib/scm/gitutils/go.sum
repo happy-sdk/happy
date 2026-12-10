@@ -22,8 +22,8 @@ github.com/go-git/go-git-fixtures/v6 v6.0.0-alpha.1.0.20261119064959-a5796c55ab4
 github.com/go-git/go-git-fixtures/v6 v6.0.0-alpha.1.0.20261119064959-a5796c55ab4e/go.mod h1:DvqXlJDOI/eY7inoU6CuBwNJjwHRJEcTHsJSoT41Wzc=
 github.com/go-git/go-git/v6 v6.0.0-beta.2 h1:xPClEAR83zK7f63A0YS+QnECgeQl+GvsAD7UkJKqDEo=
 github.com/go-git/go-git/v6 v6.0.0-beta.2/go.mod h1:U8gYDezgjxZN/TRHewlAXfwNUHGiH4GPW/kuPa/aCtg=
-github.com/happy-sdk/happy v1.203.0 h1:AEp1lvHEK56DwtKjpGwV+hCJoVBm0z1S5hiYnEJLWNI=
-github.com/happy-sdk/happy v1.203.0/go.mod h1:kKyUtglIVq5i533Gskb29yHGM5MBXo9QkYAsS6qW954=
+github.com/happy-sdk/happy v1.203.1 h1:EzLbAtiDGq0SsUcaS59+GTXWiql479EN04+RCr3To0M=
+github.com/happy-sdk/happy v1.203.1/go.mod h1:kKyUtglIVq5i533Gskb29yHGM5MBXo9QkYAsS6qW954=
 github.com/happy-sdk/happy/pkg/bitutils v1.100.0 h1:r2x4QghR133VU/CWxjyhaA/jOw+5uyfuHFw+wv7fhv8=
 github.com/happy-sdk/happy/pkg/bitutils v1.100.0/go.mod h1:k6JAuAcgJb2RjUbS5eCo9WgC2Zwv78SUhdzudVjufEQ=
 github.com/happy-sdk/happy/pkg/devel/testutils v1.100.0 h1:V0rIJf/gqYUdkYxjhggeCJypXK15K5hxyXUl+02CWwE=
