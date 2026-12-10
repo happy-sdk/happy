@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Copyright © 2025 The Happy Authors
+
+package project
+
+import (
+	"path/filepath"
+	"testing"
+)
+
+func TestIsIgnoredModule(t *testing.T) {
+	root := filepath.Join(string(filepath.Separator), "repo")
+
+	tests := []struct {
+		name   string
+		ignore string
+		mod    string
+		want   bool
+	}{
+		{"no ignore list", "", "addons/foo", false},
+		{"exact match", "addons/foo", "addons/foo", true},
+		{"nested under pattern", "addons/foo", "addons/foo/sub/deep", true},
+		{"prefix of sibling name is not a match", "foo", "foobar", false},
+		{"sibling with shared prefix nested", "addons/foo", "addons/foobar/x", false},
+		{"parent of pattern is not a match", "addons/foo", "addons", false},
+		{"one of several patterns", "a\x1fb/c", "b/c/d", true},
+		{"unrelated", "a\x1fb/c", "d", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			prefs := map[string]string{}
+			if tt.ignore != "" {
+				prefs["ignore"] = tt.ignore
+			}
+			profile, err := configProfile(t, prefs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			prj := &Project{cnf: profile}
+			prj.dir.Path = root
+			if got := prj.isIgnoredModule(filepath.Join(root, tt.mod)); got != tt.want {
+				t.Fatalf("isIgnoredModule(%q) with ignore=%q = %v, want %v", tt.mod, tt.ignore, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestIsIgnoredModuleProjectRoot(t *testing.T) {
+	root := filepath.Join(string(filepath.Separator), "repo")
+	profile, err := configProfile(t, map[string]string{"ignore": "foo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prj := &Project{cnf: profile}
+	prj.dir.Path = root
+	if prj.isIgnoredModule(root) {
+		t.Fatal("project root must not be ignored by a non-empty pattern")
+	}
+}
