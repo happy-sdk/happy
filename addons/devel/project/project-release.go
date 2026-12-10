@@ -538,9 +538,9 @@ func commitRelease(wd string, g releaseGit) tr.Result {
 		return tr.Skip("clean")
 	}
 	msg := fmt.Sprintf("chore(%s): :label: prepare release", path.Base(wd))
-	// NOTE: "-A" stages the whole repository, not just wd. Kept as-is; whether
-	// that is intended is tracked as a separate task.
-	if err := g.commit(wd, []string{"-A"}, msg); err != nil {
+	// Stage only wd ("-A ."): the dirty check above is scoped to wd, so
+	// unrelated changes elsewhere in the repository must not be swept in.
+	if err := g.commit(wd, []string{"-A", "."}, msg); err != nil {
 		return tr.Failure(err.Error())
 	}
 	return tr.Success("changes committed")

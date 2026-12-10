@@ -195,6 +195,31 @@ func TestCommitRelease(t *testing.T) {
 		}
 	})
 
+	t.Run("does not stage dirty files outside wd", func(t *testing.T) {
+		root := setup(t)
+		wd := filepath.Join(root, "sub")
+		if err := os.Mkdir(wd, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(wd, "in.txt"), []byte("in"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "outside.txt"), []byte("out"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		res := resultString(commitRelease(wd, testGit(git, t)))
+		if !strings.Contains(res, "changes committed") {
+			t.Fatalf("expected committed success, got %s", res)
+		}
+		if st := git(t, root, "status", "--porcelain"); st != "?? outside.txt" {
+			t.Errorf("expected only outside.txt untracked, got %q", st)
+		}
+		if files := git(t, root, "show", "--name-only", "--format=", "HEAD"); files != "sub/in.txt" {
+			t.Errorf("expected commit to contain only sub/in.txt, got %q", files)
+		}
+	})
+
 	t.Run("clean skips", func(t *testing.T) {
 		dir := setup(t)
 
