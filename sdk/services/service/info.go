@@ -6,6 +6,7 @@ package service
 
 import (
 	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -23,6 +24,7 @@ type Info struct {
 	startedAt     time.Time
 	stoppedAt     time.Time
 	loaderTimeout time.Duration
+	dependencies  []string
 }
 
 func NewInfo(slug, name string, addr *address.Address, loaderTimeout time.Duration) *Info {
@@ -105,6 +107,24 @@ func (s *Info) LoaderTimeout() time.Duration {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.loaderTimeout
+}
+
+// Dependencies are the addresses of the services this one depends on, known
+// once the engine has started.
+func (s *Info) Dependencies() []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return slices.Clone(s.dependencies)
+}
+
+// SetDependencies is for the engine, which resolves what a service declared.
+func SetDependencies(s *Info, addrs []string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dependencies = slices.Clone(addrs)
 }
 
 func (s *Info) markStarting() {

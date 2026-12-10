@@ -140,6 +140,7 @@ func (sl *ServiceLoader) Load() <-chan struct{} {
 
 	queue := make(map[string]*service.Info)
 	var require []string
+	counted := make(map[*service.Info]bool)
 
 	for _, svcaddr := range sl.svcAddrs {
 		info, err := sl.sess.ServiceInfo(svcaddr)
@@ -147,12 +148,7 @@ func (sl *ServiceLoader) Load() <-chan struct{} {
 			sl.cancel(err)
 			return sl.loaderCh
 		}
-		to := info.LoaderTimeout()
-		if to > 0 {
-			timeout += to
-		} else {
-			timeout += defaultTimeout
-		}
+		timeout += sl.loadTime(info, defaultTimeout, counted)
 		if _, ok := queue[svcaddr]; ok {
 			sl.cancel(fmt.Errorf(
 				"%w: duplicated service request %s",
@@ -222,6 +218,27 @@ func (sl *ServiceLoader) Load() <-chan struct{} {
 	}()
 
 	return sl.loaderCh
+}
+
+// loadTime is how long a service may take to load: its own loader timeout and
+// that of everything it depends on which is not running, each counted once.
+func (sl *ServiceLoader) loadTime(info *service.Info, fallback time.Duration, counted map[*service.Info]bool) time.Duration {
+	if counted[info] {
+		return 0
+	}
+	counted[info] = true
+	timeout := info.LoaderTimeout()
+	if timeout <= 0 {
+		timeout = fallback
+	}
+	for _, addr := range info.Dependencies() {
+		needed, err := sl.sess.ServiceInfo(addr)
+		if err != nil || needed.Running() {
+			continue
+		}
+		timeout += sl.loadTime(needed, fallback, counted)
+	}
+	return timeout
 }
 
 // Err returns an aggregated error if any occurred during the service loading process.

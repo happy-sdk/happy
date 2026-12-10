@@ -83,6 +83,14 @@ type Engine struct {
 
 	registry map[string]*services.Container
 
+	// dependencies and dependents hold what services declared with
+	// DependsOn, by service address; set once when the engine starts.
+	dependencies map[string][]string
+	dependents   map[string][]string
+	// starting serializes the starts of one service: it can be requested
+	// and needed by another service at the same time.
+	starting map[string]*sync.Mutex
+
 	stats *stats.Profiler
 	errs  []error
 }
@@ -94,6 +102,7 @@ func New(evch <-chan events.Event, tick action.Tick, tock action.Tock) *Engine {
 		evch:     evch,
 		events:   make(map[string]bool),
 		registry: make(map[string]*services.Container),
+		starting: make(map[string]*sync.Mutex),
 		gsd:      newGracefulShutdown(),
 		stats:    stats.New("app-stats"),
 	}
@@ -143,6 +152,12 @@ func (e *Engine) Start(sess *session.Context) error {
 		if err := e.RegisterService(sess, statsSvc); err != nil {
 			return err
 		}
+	}
+
+	if err := e.linkDependencies(sess); err != nil {
+		e.mu.Lock()
+		e.errs = append(e.errs, err)
+		e.mu.Unlock()
 	}
 
 	var init sync.WaitGroup
@@ -212,6 +227,22 @@ func (e *Engine) Stop(sess *session.Context) error {
 		totalRunningServices atomic.Int64
 	)
 
+	// stopped is closed per service once it has stopped; a service others
+	// depend on waits for theirs before it stops.
+	stopped := make(map[string]chan struct{})
+	for u, rsvc := range e.registry {
+		if rsvc.IsLocked() || rsvc.Info().Running() || rsvc.Info().Starting() {
+			stopped[u] = make(chan struct{})
+		}
+	}
+	waitForDependents := func(url string) {
+		for _, dependent := range e.dependents[url] {
+			if done, ok := stopped[dependent]; ok {
+				<-done
+			}
+		}
+	}
+
 	for u, rsvc := range e.registry {
 		if rsvc.IsLocked() {
 			time.Sleep(time.Second)
@@ -228,20 +259,28 @@ func (e *Engine) Stop(sess *session.Context) error {
 		}
 		if !rsvc.Info().Running() && !rsvc.Info().Starting() {
 			sess.Log().Log(sess.Context(), logging.LevelHappy.Level(), fmt.Sprintf("service already stopped %s", rsvc.Info().Slug()))
+			if done, ok := stopped[u]; ok {
+				close(done)
+			}
 			continue
 		}
 		totalRunningServices.Add(1)
 
 		sess.Log().Log(sess.Context(), logging.LevelHappy.Level(), fmt.Sprintf("shutdown %s", rsvc.Info().Slug()))
 		gsd.Add(1)
+		done := stopped[u] // nil when it started since the channels were made
 		go func(url string, svcc *services.Container) {
 			defer gsd.Done()
+			if done != nil {
+				defer close(done)
+			}
 			// wait for iengine context is canceled which triggers
 			// r.ctx also to be cancelled, however lets wait for the
 			// context done since r.ctx is cancelled after last tickk completes.
 			// so e.xtc is not parent of r.ctx.
 			sess.Log().Log(sess.Context(), logging.LevelHappy.Level(), fmt.Sprintf("waiting for %s to prepare shutdown", svcc.Info().Slug()))
 			<-svcc.Done()
+			waitForDependents(url)
 			// lets call stop now we know that tick loop has exited.
 			e.serviceStop(sess, url, ErrServiceTerminated)
 			totalRunningServices.Add(-1)
@@ -259,9 +298,14 @@ func (e *Engine) Stop(sess *session.Context) error {
 		defer cancel()
 
 		for u, container := range quarantine {
+			done := stopped[u]
 			go func(url string, svcc *services.Container) {
 				defer gsd.Done()
 				defer totalRunningServices.Add(-1)
+				if done != nil {
+					defer close(done)
+				}
+				waitForDependents(url)
 				const maxAttempts = 4
 				for attempt := range maxAttempts {
 					if !svcc.IsLocked() {
@@ -586,7 +630,7 @@ func (e *Engine) handleEvent(sess *session.Context, ev events.Event) {
 			payload := ev.Payload()
 			if payload != nil {
 				payload.Range(func(v vars.Variable) bool {
-					go e.serviceStop(sess, v.String(), ErrServiceTerminated) // prevents restart
+					go e.serviceStopRequested(sess, v.String())
 					return true
 				})
 			}
@@ -604,7 +648,7 @@ func (e *Engine) handleEvent(sess *session.Context, ev events.Event) {
 				sess.Log().Error("failed to resolve service address", slog.String("err", err.Error()))
 				return
 			}
-			go e.serviceStop(sess, addr.String(), ErrServiceTerminated) // prevents restart
+			go e.serviceStopRequested(sess, addr.String())
 		}
 	}
 	for _, svcc := range registry {
@@ -663,6 +707,7 @@ func (e *Engine) listenEvent(scope, key string) error {
 	return nil
 }
 
+// serviceStart starts a service, and before it whatever it depends on.
 func (e *Engine) serviceStart(sess *session.Context, svcurl string) {
 	svcaddr, err := address.Parse(svcurl)
 	if err != nil {
@@ -690,12 +735,31 @@ func (e *Engine) serviceStart(sess *session.Context, svcurl string) {
 		)
 		return
 	}
-	if svcc.Info().Running() || svcc.Info().Starting() {
+	e.mu.Lock()
+	starting, ok := e.starting[svcaddr.Path()]
+	if !ok {
+		starting = new(sync.Mutex)
+		e.starting[svcaddr.Path()] = starting
+	}
+	e.mu.Unlock()
+	starting.Lock()
+	defer starting.Unlock()
 
+	if svcc.Info().Running() || svcc.Info().Starting() {
+		// a service others depend on is often started by one of them first
+		if len(e.dependents[svcaddr.Path()]) > 0 {
+			sess.Log().Debug("service already running", sarg)
+			return
+		}
 		sess.Log().Warn(
 			"failed to start service, service already running",
 			sarg,
 		)
+		return
+	}
+	if err := e.startDependencies(sess, svcaddr.Path()); err != nil {
+		service.AddError(svcc.Info(), err)
+		sess.Log().Error("failed to start service", slog.String("err", err.Error()), sarg)
 		return
 	}
 
@@ -710,7 +774,7 @@ func (e *Engine) serviceStart(sess *session.Context, svcurl string) {
 		)
 		if e.state == engineRunning && svcc.CanRetry() && sess.CanRecover(nil) {
 			sess.Log().Log(sess.Context(), logging.LevelNotice.Level(), "retrying to start the service 1", sarg, slog.Int("retry", svcc.Retries()))
-			e.serviceStart(sess, svcaddr.String())
+			go e.serviceStart(sess, svcaddr.String())
 		}
 		return
 	}

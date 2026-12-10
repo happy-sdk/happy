@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -62,6 +63,13 @@ func (c *Container) CanRetry() bool {
 	return bool(c.svc.settings.RetryOnError) &&
 		int(c.svc.settings.MaxRetries) > 0 &&
 		c.retries <= int(c.svc.settings.MaxRetries)
+}
+
+// Dependencies are the services this one declared with Service.DependsOn.
+func (c *Container) Dependencies() []string {
+	c.svc.mu.Lock()
+	defer c.svc.mu.Unlock()
+	return slices.Clone(c.svc.dependsOn)
 }
 
 func (c *Container) Done() <-chan struct{} {

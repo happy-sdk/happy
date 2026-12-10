@@ -25,6 +25,7 @@ type Service struct {
 	listeners      map[string][]events.ActionWithEvent[*session.Context]
 
 	cronsetup func(schedule CronScheduler)
+	dependsOn []string
 	errs      []error
 }
 
@@ -53,6 +54,20 @@ func (s *Service) Name() string {
 
 func (s *Service) Slug() string {
 	return s.settings.Slug.String()
+}
+
+// DependsOn declares the services this one needs, by slug (or full service
+// address). The engine starts them before this service, and stops each of them
+// only after this service has stopped, so its OnStop (and the requests or jobs
+// it is still finishing) can use them. A dependency that is not registered, or
+// a cycle, fails the engine start.
+//
+// A dependency that stops because it failed does not stop its dependents.
+func (s *Service) DependsOn(services ...string) *Service {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dependsOn = append(s.dependsOn, services...)
+	return s
 }
 
 // OnRegister is called when app is preparing runtime and attaching services,
