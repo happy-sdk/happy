@@ -3,13 +3,13 @@ module github.com/happy-sdk/happy/cmd/happyctl
 go 1.27rc2
 
 require (
-	github.com/happy-sdk/happy v1.202.3
-	github.com/happy-sdk/happy/addons/devel v1.103.3
-	github.com/happy-sdk/happy/addons/l10n v0.1.5
-	github.com/happy-sdk/happy/addons/mcp v0.1.3
+	github.com/happy-sdk/happy v1.202.4
+	github.com/happy-sdk/happy/addons/devel v1.103.4
+	github.com/happy-sdk/happy/addons/l10n v0.1.6
+	github.com/happy-sdk/happy/addons/mcp v0.1.4
 	github.com/happy-sdk/happy/pkg/branding v1.100.0
 	github.com/happy-sdk/happy/pkg/strings/textfmt v1.100.0
-	github.com/happy-sdk/happy/pkg/version v1.100.0
+	github.com/happy-sdk/happy/pkg/version v1.100.2
 )
 
 require (
@@ -39,24 +39,24 @@ require (
 	github.com/google/jsonschema-go v0.4.4 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/happy-sdk/happy/lib/changelog v1.100.0 // indirect
-	github.com/happy-sdk/happy/lib/scm/gitutils v1.101.3 // indirect
-	github.com/happy-sdk/happy/lib/taskrunner v1.100.2 // indirect
+	github.com/happy-sdk/happy/lib/scm/gitutils v1.101.4 // indirect
+	github.com/happy-sdk/happy/lib/taskrunner v1.100.3 // indirect
 	github.com/happy-sdk/happy/lib/workspace v0.1.0 // indirect
 	github.com/happy-sdk/happy/pkg/bitutils v1.100.0 // indirect
 	github.com/happy-sdk/happy/pkg/bytesize v1.100.0 // indirect
-	github.com/happy-sdk/happy/pkg/devel/goutils v1.100.0 // indirect
+	github.com/happy-sdk/happy/pkg/devel/goutils v1.100.2 // indirect
 	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.0 // indirect
-	github.com/happy-sdk/happy/pkg/fsutils v1.100.0 // indirect
-	github.com/happy-sdk/happy/pkg/i18n v1.200.1 // indirect
+	github.com/happy-sdk/happy/pkg/fsutils v1.100.2 // indirect
+	github.com/happy-sdk/happy/pkg/i18n v1.200.3 // indirect
 	github.com/happy-sdk/happy/pkg/logging v1.100.1 // indirect
 	github.com/happy-sdk/happy/pkg/networking v1.100.0 // indirect
 	github.com/happy-sdk/happy/pkg/options v1.100.2 // indirect
 	github.com/happy-sdk/happy/pkg/scheduling/cron v1.100.0 // indirect
-	github.com/happy-sdk/happy/pkg/settings v1.100.3 // indirect
+	github.com/happy-sdk/happy/pkg/settings v1.100.5 // indirect
 	github.com/happy-sdk/happy/pkg/strings/bexp v1.100.0 // indirect
 	github.com/happy-sdk/happy/pkg/strings/slug v1.100.0 // indirect
 	github.com/happy-sdk/happy/pkg/tui v1.100.0 // indirect
-	github.com/happy-sdk/happy/pkg/vars v1.200.1 // indirect
+	github.com/happy-sdk/happy/pkg/vars v1.200.3 // indirect
 	github.com/kevinburke/ssh_config v1.6.0 // indirect
 	github.com/lucasb-eyer/go-colorful v1.4.1 // indirect
 	github.com/mattn/go-runewidth v0.0.32 // indirect
