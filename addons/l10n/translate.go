@@ -149,26 +149,15 @@ func interactiveMode(sess *session.Context, includeDeps bool) error {
 
 func translateSpecificKeyInteractive(sess *session.Context, key string) error {
 	fmt.Printf("Translating key: %q\n", key)
-	// Use fallback language report to get all translation entries (not just missing ones)
-	report := i18n.GetTranslationReport(i18n.GetFallbackLanguage())
-
 	var targetEntry *i18n.TranslationEntry
-	for _, entry := range report.MissingEntries {
-		if entry.Key == key {
-			targetEntry = &entry
+	allEntries := i18n.GetAllTranslations()
+	for i := range allEntries {
+		if allEntries[i].Key == key {
+			targetEntry = &allEntries[i]
 			break
 		}
 	}
-
 	if targetEntry == nil {
-		// Check if key exists at all
-		allEntries := i18n.GetAllTranslations()
-		for _, entry := range allEntries {
-			if entry.Key == key {
-				fmt.Printf("Key %q is already fully translated.\n", key)
-				return nil
-			}
-		}
 		return fmt.Errorf("key %q not found", key)
 	}
 
@@ -188,11 +177,13 @@ func translateSpecificKeyInteractive(sess *session.Context, key string) error {
 		}
 	}
 
+	prompted := false
 	for _, lang := range languages {
 		if lang == fallbackLang {
 			continue // Skip fallback language as it's the source
 		}
 		if _, ok := targetEntry.Translations[lang]; !ok {
+			prompted = true
 			fmt.Printf("Missing translation for %s (Fallback: %q):\n", lang.String(), targetEntry.Fallback)
 			fmt.Printf("Enter translation for %q in %s: ", key, lang.String())
 			input, err := readLine()
@@ -205,6 +196,9 @@ func translateSpecificKeyInteractive(sess *session.Context, key string) error {
 				}
 			}
 		}
+	}
+	if !prompted {
+		fmt.Printf("Key %q is already fully translated.\n", key)
 	}
 	return nil
 }

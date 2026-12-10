@@ -6,9 +6,14 @@ package l10n
 
 import (
 	"encoding/json"
+	"github.com/happy-sdk/happy/pkg/i18n"
+	"github.com/happy-sdk/happy/sdk/session"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"golang.org/x/text/language"
@@ -251,4 +256,101 @@ func TestSaveTranslationRejectsNonBoundaryPrefix(t *testing.T) {
 			}
 		})
 	}
+}
+
+// captureStdout runs fn and returns what it wrote to os.Stdout.
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdout
+	os.Stdout = w
+	defer func() { os.Stdout = old }()
+	fn()
+	_ = w.Close()
+	b, _ := io.ReadAll(r)
+	return string(b)
+}
+
+func TestTranslateSpecificKeyInteractive(t *testing.T) {
+	setup := func(t *testing.T) (*session.Context, string, string) {
+		t.Helper()
+		sess, cleanup := newTestSessionInModule(t, "github.com/acme/app")
+		t.Cleanup(cleanup)
+		prefix, err := getAppModulePrefix(sess)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root, err := findModuleRoot(sess)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i18n.Initialize(language.English)
+		reg := func(tag language.Tag, key, v string) {
+			if err := i18n.RegisterTranslation(tag, key, v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// every built-in language but the fallback lacks ".missing".
+		reg(language.English, prefix+".missing", "Hello")
+		reg(language.English, prefix+".complete", "Bye")
+		for _, l := range i18n.GetLanguages() {
+			if l != language.English {
+				reg(l, prefix+".complete", "Nägemist")
+			}
+		}
+		return sess, prefix, root
+	}
+
+	t.Run("missing in other language is prompted and saved", func(t *testing.T) {
+		sess, prefix, root := setup(t)
+		setStdin(t, "x\n")
+		out := captureStdout(t, func() {
+			if err := translateSpecificKeyInteractive(sess, prefix+".missing"); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+		if strings.Contains(out, "already fully translated") {
+			t.Errorf("key reported as fully translated:\n%s", out)
+		}
+		var found bool
+		_ = filepath.WalkDir(filepath.Join(root, "l10n"), func(p string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				if b, _ := os.ReadFile(p); strings.Contains(string(b), `"x"`) {
+					found = true
+				}
+			}
+			return nil
+		})
+		if !found {
+			t.Errorf("et translation was not written under %s", root)
+		}
+	})
+
+	t.Run("complete key writes nothing", func(t *testing.T) {
+		sess, prefix, root := setup(t)
+		setStdin(t, "x\n")
+		out := captureStdout(t, func() {
+			if err := translateSpecificKeyInteractive(sess, prefix+".complete"); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+		if !strings.Contains(out, "already fully translated") {
+			t.Errorf("expected fully translated message, got:\n%s", out)
+		}
+		if _, err := os.Stat(filepath.Join(root, "l10n")); !os.IsNotExist(err) {
+			t.Errorf("l10n dir should not exist, stat err: %v", err)
+		}
+	})
+
+	t.Run("unknown key errors", func(t *testing.T) {
+		sess, prefix, _ := setup(t)
+		captureStdout(t, func() {
+			if err := translateSpecificKeyInteractive(sess, prefix+".nope"); err == nil {
+				t.Fatal("expected error for unknown key")
+			}
+		})
+	})
 }
