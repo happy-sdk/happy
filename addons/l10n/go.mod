@@ -8,7 +8,7 @@ require (
 	charm.land/lipgloss/v2 v2.1.1
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/goccy/go-yaml v1.19.2
-	github.com/happy-sdk/happy v1.203.0
+	github.com/happy-sdk/happy v1.203.1
 	github.com/happy-sdk/happy/pkg/devel/goutils v1.100.2
 	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.0
 	github.com/happy-sdk/happy/pkg/i18n v1.200.3
