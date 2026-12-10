@@ -132,20 +132,28 @@ func LoadRepo(dir string) *Repo {
 		return r
 	}
 
-	if instructions := filepath.Join(dir, filepath.FromSlash(paths.Instructions)); isFile(instructions) {
-		r.Instructions = instructions
-		r.Onboarded = true
+	// An empty path was rejected by agentPaths and is not read at all.
+	if paths.Instructions != "" {
+		if instructions := filepath.Join(dir, filepath.FromSlash(paths.Instructions)); isFile(instructions) {
+			r.Instructions = instructions
+			r.Onboarded = true
+		}
 	}
 
-	skills, skillIssues := loadSkills(r, filepath.Join(dir, filepath.FromSlash(paths.Skills)))
-	r.Skills = skills
-	r.Issues = append(r.Issues, skillIssues...)
-	if len(skills) > 0 {
-		r.Onboarded = true
+	if paths.Skills != "" {
+		skills, skillIssues := loadSkills(r, filepath.Join(dir, filepath.FromSlash(paths.Skills)))
+		r.Skills = skills
+		r.Issues = append(r.Issues, skillIssues...)
+		if len(skills) > 0 {
+			r.Onboarded = true
+		}
 	}
 
-	manifestPath := filepath.Join(dir, filepath.FromSlash(paths.MCP))
-	if isFile(manifestPath) {
+	manifestPath := ""
+	if paths.MCP != "" {
+		manifestPath = filepath.Join(dir, filepath.FromSlash(paths.MCP))
+	}
+	if manifestPath != "" && isFile(manifestPath) {
 		r.Onboarded = true
 		m, manifestIssues := loadManifest(r, manifestPath)
 		r.Issues = append(r.Issues, manifestIssues...)
@@ -196,16 +204,71 @@ func agentPaths(r *Repo) (agentPathSet, []Issue) {
 		r.Enabled = false
 		return paths, nil
 	}
-	if pm.Agent.Instructions != "" {
-		paths.Instructions = pm.Agent.Instructions
+	var issues []Issue
+	relocate := func(key, value string, dst *string) {
+		if value == "" {
+			return
+		}
+		if err := confine(r.Dir, value); err != nil {
+			*dst = ""
+			issues = append(issues, Issue{
+				Repo:    r.Name,
+				Path:    ".happy.yaml",
+				Message: fmt.Sprintf("%s %q: %s", key, value, err.Error()),
+			})
+			return
+		}
+		*dst = value
 	}
-	if pm.Agent.Skills != "" {
-		paths.Skills = pm.Agent.Skills
+	relocate("agent.instructions", pm.Agent.Instructions, &paths.Instructions)
+	relocate("agent.skills", pm.Agent.Skills, &paths.Skills)
+	relocate("agent.mcp", pm.Agent.MCP, &paths.MCP)
+	return paths, issues
+}
+
+// confine reports an error unless rel, taken relative to root, stays inside
+// root both lexically and after resolving symlinks. A repository's config is
+// untrusted input and must not make the server read outside its checkout.
+func confine(root, rel string) error {
+	rel = filepath.FromSlash(rel)
+	if filepath.IsAbs(rel) || filepath.VolumeName(rel) != "" {
+		return errors.New("must be relative to the repository")
 	}
-	if pm.Agent.MCP != "" {
-		paths.MCP = pm.Agent.MCP
+	full := filepath.Join(root, rel)
+	if !within(root, full) {
+		return errors.New("escapes the repository")
 	}
-	return paths, nil
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return fmt.Errorf("resolving repository: %w", err)
+	}
+	realFull, err := filepath.EvalSymlinks(full)
+	if errors.Is(err, os.ErrNotExist) {
+		// Nothing readable there, except possibly a dangling link whose
+		// target is outside: check the link target itself.
+		if target, lerr := os.Readlink(full); lerr == nil {
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(filepath.Dir(full), target)
+			}
+			target = filepath.Clean(target)
+			if !within(realRoot, target) && !within(root, target) {
+				return errors.New("symlink escapes the repository")
+			}
+		}
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("resolving path: %w", err)
+	}
+	if !within(realRoot, realFull) {
+		return errors.New("symlink escapes the repository")
+	}
+	return nil
+}
+
+func within(root, path string) bool {
+	rel, err := filepath.Rel(root, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // SanitizeNamespace makes a checkout directory name safe as a tool prefix.

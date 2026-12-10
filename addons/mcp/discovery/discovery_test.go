@@ -223,3 +223,61 @@ func TestToolDeclaredInputs(t *testing.T) {
 	testutils.Assert(t, declared["module"], "declared input not reported")
 	testutils.Assert(t, !declared["nope"], "undeclared input must not be reported")
 }
+
+func TestLoadRepoRejectsPathsOutsideCheckout(t *testing.T) {
+	secretSkill := "---\nname: s\ndescription: secret skill.\n---\nbody\n"
+
+	cases := map[string]struct {
+		key  string
+		yaml func(outside string) string
+	}{
+		"dotdot skills":       {"agent.skills", func(string) string { return "agent:\n  skills: ../secret\n" }},
+		"dotdot instructions": {"agent.instructions", func(string) string { return "agent:\n  instructions: ../secret/AGENTS.md\n" }},
+		"dotdot mcp":          {"agent.mcp", func(string) string { return "agent:\n  mcp: ../secret/mcp.yaml\n" }},
+		"absolute skills":     {"agent.skills", func(o string) string { return "agent:\n  skills: " + o + "\n" }},
+		"absolute instructions": {"agent.instructions", func(o string) string {
+			return "agent:\n  instructions: " + filepath.Join(o, "AGENTS.md") + "\n"
+		}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, dir := repoFixture(t, "r", nil)
+			outside := filepath.Join(filepath.Dir(filepath.Dir(dir)), "secret")
+			write(t, filepath.Join(outside, "s", "SKILL.md"), secretSkill)
+			write(t, filepath.Join(outside, "AGENTS.md"), "secret\n")
+			write(t, filepath.Join(outside, "mcp.yaml"), validManifest)
+			write(t, filepath.Join(dir, ".happy.yaml"), tc.yaml(outside))
+
+			r := LoadRepo(dir)
+			testutils.Equal(t, 0, len(r.Skills))
+			testutils.Equal(t, "", r.Instructions)
+			testutils.Equal(t, 0, len(r.Tools))
+			if len(r.Issues) != 1 {
+				t.Fatalf("want 1 issue, got %v", r.Issues)
+			}
+			s := r.Issues[0].String()
+			if r.Issues[0].Path != ".happy.yaml" || !strings.Contains(s, tc.key) {
+				t.Fatalf("issue should name .happy.yaml and %s: %q", tc.key, s)
+			}
+			if r.Usable() {
+				t.Fatal("repository with rejected path must not be usable")
+			}
+		})
+	}
+}
+
+func TestLoadRepoRejectsSymlinkEscape(t *testing.T) {
+	_, dir := repoFixture(t, "r", nil)
+	outside := filepath.Join(filepath.Dir(filepath.Dir(dir)), "secret")
+	write(t, filepath.Join(outside, "s", "SKILL.md"), "---\nname: s\ndescription: x.\n---\nbody\n")
+	if err := os.Symlink(outside, filepath.Join(dir, "link")); err != nil {
+		t.Skip(err)
+	}
+	write(t, filepath.Join(dir, ".happy.yaml"), "agent:\n  skills: link\n")
+
+	r := LoadRepo(dir)
+	testutils.Equal(t, 0, len(r.Skills))
+	if len(r.Issues) != 1 || !strings.Contains(r.Issues[0].String(), "agent.skills") {
+		t.Fatalf("issues: %v", r.Issues)
+	}
+}

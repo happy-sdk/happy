@@ -129,6 +129,12 @@ agent:
   mcp: docs/mcp.yaml
 ```
 
+Each path must be relative and stay inside the repository, both lexically (no
+`..` escaping the checkout, no absolute paths) and after resolving symlinks. A
+path that does not is ignored, nothing is read from it, and the repository
+reports an issue naming `.happy.yaml` and the offending key, so it contributes
+nothing until fixed.
+
 `happyctl` validates `.happy.yaml` against a strict schema where an unknown key
 is a hard error. This addon reads only the `agent` section, and reads it
 leniently: a repository is not punished here for configuration this package has
