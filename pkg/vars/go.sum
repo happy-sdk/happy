@@ -6,3 +6,5 @@ github.com/happy-sdk/happy/pkg/strings/bexp v1.100.0 h1:fY6nwYfCeaDjb35heABPR0Qb
 github.com/happy-sdk/happy/pkg/strings/bexp v1.100.0/go.mod h1:jIIwc3y8QiynAv//AUDWWRa5zEEQgENNH2IyjiRSfLA=
 golang.org/x/text v0.42.0 h1:JbOZXgfeCPU9gacVtYliJqOhD+zhrEqK4LfdpmlUZqI=
 golang.org/x/text v0.42.0/go.mod h1:ojzP1Z+2QtioaF8DTtO8K5q7JWVVYwZKenzujK0Zd0E=
+golang.org/x/text v0.45.0 h1:cld7bVBlRl50y3P0xk8sJHwwJGrV9w1Nl2dBJV9SHvs=
+golang.org/x/text v0.45.0/go.mod h1:HyjXI45nxFL2/k49Jgo8aVuS9htpab6JRFtRaNntmaU=
