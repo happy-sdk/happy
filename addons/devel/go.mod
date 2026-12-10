@@ -7,7 +7,7 @@ require (
 	charm.land/bubbletea/v2 v2.3.0
 	charm.land/lipgloss/v2 v2.1.1
 	github.com/goccy/go-yaml v1.19.2
-	github.com/happy-sdk/happy v1.202.4
+	github.com/happy-sdk/happy v1.203.0
 	github.com/happy-sdk/happy/lib/changelog v1.100.0
 	github.com/happy-sdk/happy/lib/scm/gitutils v1.101.4
 	github.com/happy-sdk/happy/lib/taskrunner v1.100.3
@@ -49,7 +49,7 @@ require (
 	github.com/happy-sdk/happy/pkg/bitutils v1.100.0 // indirect
 	github.com/happy-sdk/happy/pkg/i18n v1.200.3 // indirect
 	github.com/happy-sdk/happy/pkg/networking v1.100.0 // indirect
-	github.com/happy-sdk/happy/pkg/options v1.100.2 // indirect
+	github.com/happy-sdk/happy/pkg/options v1.100.3 // indirect
 	github.com/happy-sdk/happy/pkg/scheduling/cron v1.100.0 // indirect
 	github.com/happy-sdk/happy/pkg/strings/slug v1.100.0 // indirect
 	github.com/kevinburke/ssh_config v1.6.0 // indirect
