@@ -907,11 +907,13 @@ func TestTailFileContextCancellation(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 
-	done := make(chan struct{})
+	done := make(chan error, 1)
 	go func() {
-		for range TailFile(ctx, path, -1) {
+		var failed error
+		for _, err := range TailFile(ctx, path, -1) {
+			failed = errors.Join(failed, err)
 		}
-		close(done)
+		done <- failed
 	}()
 
 	// No events are ever sent; TailFile is blocked on its select. Give the
@@ -920,7 +922,9 @@ func TestTailFileContextCancellation(t *testing.T) {
 	cancel()
 
 	select {
-	case <-done:
+	case err := <-done:
+		// canceling ends the iteration, it is not an error of the file
+		testutils.NoError(t, err)
 	case <-time.After(2 * time.Second):
 		t.Fatal("TailFile did not stop after context cancellation")
 	}
