@@ -8,10 +8,13 @@ import (
 	"bytes"
 	"fmt"
 	"go/format"
+	"go/token"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/happy-sdk/happy/pkg/i18n"
 	"github.com/happy-sdk/happy/pkg/settings"
@@ -110,15 +113,17 @@ func exportedFuncName(bundle, key string) string {
 		if p == "" {
 			continue
 		}
-		b.WriteString(strings.ToUpper(p[:1]))
-		b.WriteString(p[1:])
+		r, size := utf8.DecodeRuneInString(p)
+		b.WriteRune(unicode.ToUpper(r))
+		b.WriteString(p[size:])
 	}
 	if b.Len() == 0 {
 		return "Message"
 	}
 	name := b.String()
-	// A Go identifier can't start with a digit.
-	if name[0] >= '0' && name[0] <= '9' {
+	// An exported identifier must start with an upper-case letter; digits and
+	// caseless letters (e.g. CJK) get a prefix.
+	if r, _ := utf8.DecodeRuneInString(name); !unicode.IsUpper(r) {
 		name = "M" + name
 	}
 	return name
@@ -132,6 +137,12 @@ func generateTypedAccessors(pkgName, bundle string, keys []genKey) ([]byte, erro
 	if pkgName == "" {
 		return nil, fmt.Errorf("package name must not be empty")
 	}
+	if !token.IsIdentifier(pkgName) {
+		return nil, fmt.Errorf("invalid package name %q: must be a valid Go identifier and not a keyword", pkgName)
+	}
+	if pkgName == "_" {
+		return nil, fmt.Errorf("invalid package name %q: the blank identifier is not allowed", pkgName)
+	}
 	sorted := make([]genKey, len(keys))
 	copy(sorted, keys)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Key < sorted[j].Key })
@@ -144,6 +155,20 @@ func generateTypedAccessors(pkgName, bundle string, keys []genKey) ([]byte, erro
 	seenFn := make(map[string]string, len(sorted))
 	for _, k := range sorted {
 		fn := exportedFuncName(bundle, k.Key)
+		if !token.IsIdentifier(fn) {
+			return nil, fmt.Errorf("key %q generates %q, which is not a valid Go identifier - rename the key", k.Key, fn)
+		}
+		seenParams := make(map[string]string, len(k.Args))
+		for _, a := range k.Args {
+			pn := goParamName(a.Name)
+			if !token.IsIdentifier(pn) {
+				return nil, fmt.Errorf("key %q: argument %q does not map to a valid Go parameter name", k.Key, a.Name)
+			}
+			if other, dup := seenParams[pn]; dup {
+				return nil, fmt.Errorf("key %q: arguments %q and %q both map to the parameter name %q - rename one", k.Key, other, a.Name, pn)
+			}
+			seenParams[pn] = a.Name
+		}
 		if other, ok := seenFn[fn]; ok && other != k.Key {
 			return nil, fmt.Errorf("keys %q and %q both generate the function name %q - rename one to avoid a naming collision", other, k.Key, fn)
 		}

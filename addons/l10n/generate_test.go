@@ -5,8 +5,11 @@
 package l10n
 
 import (
+	"go/ast"
+	"go/token"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/happy-sdk/happy/pkg/i18n"
 	"golang.org/x/text/language"
@@ -284,5 +287,50 @@ func TestGenerateTypedAccessors_FragmentDiscriminatorIncluded(t *testing.T) {
 	}
 	if !strings.Contains(string(out), "func Greeting(gender any) string {") {
 		t.Errorf("expected a gender parameter on the generated accessor, got:\n%s", out)
+	}
+}
+
+func TestExportedFuncNameMultiByte(t *testing.T) {
+	got := exportedFuncName("b", "b.été.x")
+	if got != "ÉtéX" {
+		t.Fatalf("got %q, want %q", got, "ÉtéX")
+	}
+	if !token.IsIdentifier(got) || !utf8.ValidString(got) {
+		t.Fatalf("%q is not a valid identifier", got)
+	}
+	// First rune that has no upper case is not exported; must be prefixed.
+	got = exportedFuncName("b", "b.日本")
+	if !ast.IsExported(got) || !token.IsIdentifier(got) {
+		t.Fatalf("%q is not an exported identifier", got)
+	}
+}
+
+func TestGenerateRejectsInvalidFuncName(t *testing.T) {
+	_, err := generateTypedAccessors("messages", "b", []genKey{{Key: "b.k$x"}})
+	if err == nil || !strings.Contains(err.Error(), "b.k$x") || strings.Contains(err.Error(), "did not gofmt") {
+		t.Fatalf("expected error naming the key, got %v", err)
+	}
+}
+
+func TestGenerateDuplicateParamNames(t *testing.T) {
+	keys := []genKey{{Key: "b.k", Args: []genArg{{"type", "string"}, {"type_", "string"}}}}
+	_, err := generateTypedAccessors("messages", "b", keys)
+	if err == nil || !strings.Contains(err.Error(), "type_") {
+		t.Fatalf("expected duplicate parameter error, got %v", err)
+	}
+}
+
+func TestGenerateInvalidPackageName(t *testing.T) {
+	for _, pkg := range []string{"my-pkg", "func", "1abc", "a b"} {
+		_, err := generateTypedAccessors(pkg, "b", []genKey{{Key: "b.k"}})
+		if err == nil {
+			t.Fatalf("%q: expected error", pkg)
+		}
+		if strings.Contains(err.Error(), "did not gofmt") || strings.Contains(err.Error(), "i18n.T") {
+			t.Fatalf("%q: error should be readable, got %v", pkg, err)
+		}
+		if !strings.Contains(err.Error(), pkg) {
+			t.Fatalf("%q: error should name the package, got %v", pkg, err)
+		}
 	}
 }
