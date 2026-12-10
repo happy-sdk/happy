@@ -429,3 +429,53 @@ func TestBrokenRepoDoesNotClaimNamespace(t *testing.T) {
 		t.Errorf("valid repo was rejected: %q", got)
 	}
 }
+
+func TestBuiltinDescription(t *testing.T) {
+	tests := []struct {
+		name, body, want string
+	}{
+		{"inline", "---\nname: x\ndescription: Do the thing.\n---\n", "Do the thing."},
+		{"folded", "---\nname: x\ndescription: >\n  First line\n  second line\nkeywords: [a]\n---\n", "First line"},
+		{"missing", "---\nname: x\n---\n", "(no description)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := builtinDescription(skills.Skill{Name: "x", Body: tt.body}); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// A repository with any issue contributes nothing: no tools and no skills.
+// The README documents this; the test pins it.
+func TestSkillsOfRepoWithIssuesAreSkipped(t *testing.T) {
+	s, _ := collisionServer(t, map[string]string{
+		"bad":  "version: [broken\n",
+		"good": toolManifest("", "hi", "ok"),
+	})
+	list := callArgs(t, s, Namespace+"__skills", nil)
+	if strings.Contains(list, "Skill of bad.") || !strings.Contains(list, "Skill of good.") {
+		t.Errorf("skills listing wrong:\n%s", list)
+	}
+	body := callArgs(t, s, Namespace+"__skill", map[string]any{"name": "bad/sk"})
+	if strings.Contains(body, "Body of bad.") {
+		t.Errorf("skill of broken repo served:\n%s", body)
+	}
+}
+
+func TestRepoPathFollowsConfiguredReposDir(t *testing.T) {
+	root := t.TempDir()
+	repo := filepath.Join(root, "checkouts", "demo")
+	mustWrite(t, filepath.Join(repo, ".git", "HEAD"), "ref: refs/heads/main\n")
+	mustWrite(t, filepath.Join(repo, ".happy", "skills", "sk", "SKILL.md"), "---\nname: sk\ndescription: d.\n---\n\nBody.\n")
+	cfg := workspace.Default()
+	cfg.Layout.Repos = "checkouts"
+	srv, err := New(&workspace.Workspace{Root: root, Config: cfg}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := srv.repoPath(srv.repos[0]); got != "checkouts/demo" {
+		t.Errorf("repoPath = %q", got)
+	}
+}

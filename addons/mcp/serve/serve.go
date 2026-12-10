@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -126,7 +127,7 @@ func (s *Server) registerBaseline() {
 		var b strings.Builder
 		fmt.Fprintf(&b, "workspace: %s\n\n", s.ws.Root)
 		for _, r := range s.repos {
-			fmt.Fprintf(&b, "%s\n  path:      src/%s\n  namespace: %s\n", r.Name, r.Name, r.Namespace)
+			fmt.Fprintf(&b, "%s\n  path:      %s\n  namespace: %s\n", r.Name, s.repoPath(r), r.Namespace)
 			if r.Description != "" {
 				fmt.Fprintf(&b, "  about:     %s\n", collapse(r.Description))
 			}
@@ -227,8 +228,8 @@ func (s *Server) registerBaseline() {
 					continue
 				}
 				var b strings.Builder
-				fmt.Fprintf(&b, "# %s\n\nrepository: src/%s\nfile: %s\n\n---\n\n%s\n",
-					r.QualifiedSkill(sk.Name), r.Name, sk.Path, sk.Body)
+				fmt.Fprintf(&b, "# %s\n\nrepository: %s\nfile: %s\n\n---\n\n%s\n",
+					r.QualifiedSkill(sk.Name), s.repoPath(r), sk.Path, sk.Body)
 				return textResult(b.String()), nil
 			}
 		}
@@ -357,6 +358,15 @@ func decodeArgs(req *mcp.CallToolRequest) (map[string]any, error) {
 		args = map[string]any{}
 	}
 	return args, nil
+}
+
+// repoPath is the checkout's path relative to the workspace root, following
+// the configured repos directory rather than assuming src/<name>.
+func (s *Server) repoPath(r *discovery.Repo) string {
+	if rel, err := filepath.Rel(s.ws.Root, r.Dir); err == nil && !strings.HasPrefix(rel, "..") {
+		return filepath.ToSlash(rel)
+	}
+	return r.Dir
 }
 
 func instructionsNote(r *discovery.Repo) string {

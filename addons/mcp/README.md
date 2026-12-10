@@ -110,10 +110,16 @@ directory; only git working trees are considered. For each one:
   `namespace` in `.happy/mcp.yaml`.
 - **Nearest instruction wins.** A repository's `.happy/AGENTS.md` overrides
   anything more general. It should state differences, not restate shared rules.
+  The server does not yet serve its content: `workspace__repos` only notes that
+  a repository has one (`, AGENTS.md`), so an agent reads the file from the
+  checkout itself (the path is shown by `workspace__repos`).
 - **Absent is absent, not inherited.** A repository without a manifest does not
   inherit a neighbour's skills or tools.
 - **One broken manifest disables only its own repository**, and is reported by
-  `doctor`.
+  `doctor`. "Disables" covers both its tools and its skills: any issue in a
+  repository (manifest, skill or relocated path) removes that repository's
+  tools from the server and hides its skills from `workspace__skills` and
+  `workspace__skill`. Other repositories are unaffected.
 
 ## Relocating the paths
 

@@ -152,43 +152,50 @@ func cmdDoctor() *command.Command {
 				return err
 			}
 
-			fmt.Printf("workspace:    %s\n", ws.Root)
-			fmt.Printf("repositories: %d\n\n", len(repos))
-
-			var issues, onboarded int
-			for _, r := range repos {
-				if r.Onboarded {
-					onboarded++
-				}
-				for _, is := range r.Issues {
-					issues++
-					fmt.Printf("  %s\n", is.String())
-				}
-			}
-
-			if issues == 0 {
-				fmt.Println("No manifest issues.")
-			} else {
-				fmt.Printf("\n%d issue(s) found.\n", issues)
-			}
-			fmt.Printf("%d of %d repositories declare agent context.\n", onboarded, len(repos))
-
-			var optedOut []string
-			for _, r := range repos {
-				if !r.Enabled {
-					optedOut = append(optedOut, r.Name)
-				}
-			}
-			if len(optedOut) > 0 {
-				fmt.Printf("Opted out via .happy.yaml: %s\n", strings.Join(optedOut, ", "))
-			}
-
-			if issues > 0 {
-				// Non-zero so this is usable as a check, not only by eye.
-				return fmt.Errorf("%w: %d manifest issue(s)", Error, issues)
-			}
-			return nil
+			return writeDoctor(os.Stdout, ws, repos)
 		})
+}
+
+// writeDoctor reports manifest issues to out and returns an error when there
+// are any, so the exit code works as a check.
+func writeDoctor(out io.Writer, ws *workspace.Workspace, repos []*discovery.Repo) error {
+	p := func(format string, args ...any) { _, _ = fmt.Fprintf(out, format, args...) }
+	p("workspace:    %s\n", ws.Root)
+	p("repositories: %d\n\n", len(repos))
+
+	var issues, onboarded int
+	for _, r := range repos {
+		if r.Onboarded {
+			onboarded++
+		}
+		for _, is := range r.Issues {
+			issues++
+			p("  %s\n", is.String())
+		}
+	}
+
+	if issues == 0 {
+		p("%s\n", "No manifest issues.")
+	} else {
+		p("\n%d issue(s) found.\n", issues)
+	}
+	p("%d of %d repositories declare agent context.\n", onboarded, len(repos))
+
+	var optedOut []string
+	for _, r := range repos {
+		if !r.Enabled {
+			optedOut = append(optedOut, r.Name)
+		}
+	}
+	if len(optedOut) > 0 {
+		p("Opted out via .happy.yaml: %s\n", strings.Join(optedOut, ", "))
+	}
+
+	if issues > 0 {
+		// Non-zero so this is usable as a check, not only by eye.
+		return fmt.Errorf("%w: %d manifest issue(s)", Error, issues)
+	}
+	return nil
 }
 
 func load(sess *session.Context, args action.Args) (*workspace.Workspace, []*discovery.Repo, error) {
