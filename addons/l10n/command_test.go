@@ -4,7 +4,16 @@
 
 package l10n
 
-import "testing"
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/happy-sdk/happy/pkg/i18n"
+	"github.com/happy-sdk/happy/sdk/cli/command"
+	"github.com/happy-sdk/happy/sdk/session"
+	"golang.org/x/text/language"
+)
 
 func TestDefaultCommandConfig(t *testing.T) {
 	cnf := DefaultCommandConfig()
@@ -85,6 +94,55 @@ func TestSubcommandConstructors(t *testing.T) {
 		cmd := l10nTUI()
 		if err := cmd.Err(); err != nil {
 			t.Fatalf("l10nTUI() returned error: %v", err)
+		}
+	})
+}
+
+// execTranslate drives `app l10n translate <args...>` through
+// command.Compile and ExecDo, as the real CLI does.
+func execTranslate(t *testing.T, sess *session.Context, args ...string) error {
+	t.Helper()
+	old := os.Args
+	t.Cleanup(func() { os.Args = old })
+	os.Args = append([]string{"app", "l10n", "translate"}, args...)
+
+	root := command.New("app", command.Config{}).
+		WithSubCommands(Command(DefaultCommandConfig()))
+	cmd, _, err := command.Compile(root)
+	if err != nil {
+		return err
+	}
+	_, err = cmd.ExecDo(sess)
+	return err
+}
+
+func TestTranslateCommandAcceptsPositionalArgs(t *testing.T) {
+	sess, cleanup := newTestSessionInModule(t, "github.com/acme/app")
+	t.Cleanup(cleanup)
+	i18n.Initialize(language.English)
+
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{"lang, key and value reach Do", []string{"--lang", "xx-bad", "k", "v"}, "invalid language"},
+		{"value with valid lang reaches update", []string{"--lang", "et", "k", "v"}, "does not start with app module prefix"},
+		{"lang and key reach Do", []string{"--lang", "xx-bad", "k"}, "invalid language"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := execTranslate(t, sess, tt.args...)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
+			}
+		})
+	}
+
+	t.Run("more than two args rejected", func(t *testing.T) {
+		err := execTranslate(t, sess, "--lang", "et", "a", "b", "c")
+		if err == nil || !strings.Contains(err.Error(), "positional arguments") {
+			t.Fatalf("err = %v, want max positional arguments error", err)
 		}
 	})
 }

@@ -30,6 +30,9 @@ func l10nTranslate() *command.Command {
 		command.Config{
 			Description: settings.String(l10np + ".translate.description"),
 			Immediate:   true,
+			// translate [key [value]]: at most a key and a value.
+			MaxArgs:    2,
+			MaxArgsErr: "invalid arguments: expected 0, 1, or 2 positional arguments",
 		})
 
 	cmd.WithFlags(
