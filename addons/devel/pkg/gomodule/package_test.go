@@ -246,3 +246,30 @@ func TestPackage_SyncOwnGoVersion(t *testing.T) {
 		}
 	})
 }
+
+func TestOwnTags(t *testing.T) {
+	tests := []struct {
+		name, prefix, out string
+		want              []string
+	}{
+		{"only nested", "lib/", "lib/sub/v1.0.0\nlib/sub/v1.1.0\n", nil},
+		{"root only nested", "", "sdk/v1.0.0\n", nil},
+		{"empty", "lib/", "", nil},
+		{"mixed", "lib/", "lib/v1.2.0\nlib/sub/v9.0.0\nlib/v1.10.0\nlib/v1.9.0\n", []string{"v1.2.0", "v1.9.0", "v1.10.0"}},
+		{"blank lines", "lib/", "\nlib/v1.0.0\n\n  \nlib/v1.1.0\n", []string{"v1.0.0", "v1.1.0"}},
+		{"non semver ignored", "", "v1.0.0\nfoo\n", []string{"v1.0.0"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ownTags(tt.prefix, tt.out)
+			if len(got) != len(tt.want) {
+				t.Fatalf("got %v, want %v", got, tt.want)
+			}
+			for i := range got {
+				if got[i] != tt.want[i] {
+					t.Fatalf("got %v, want %v", got, tt.want)
+				}
+			}
+		})
+	}
+}

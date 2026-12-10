@@ -328,7 +328,8 @@ func (p *Package) LoadReleaseInfo(sess *session.Context, rootPath, remoteName st
 
 	}()
 
-	if tagsout == "" {
+	tags := ownTags(p.TagPrefix, tagsout)
+	if len(tags) == 0 {
 		// First release
 		p.FirstRelease = true
 		p.NeedsRelease = true
@@ -344,18 +345,6 @@ func (p *Package) LoadReleaseInfo(sess *session.Context, rootPath, remoteName st
 		return nil
 	}
 
-	fulltags := strings.Split(tagsout, "\n")
-	var tags []string
-	for _, tag := range fulltags {
-
-		ntag := strings.TrimPrefix(tag, p.TagPrefix)
-		// skip nested package
-		if strings.Contains(ntag, "/") {
-			continue
-		}
-		tags = append(tags, ntag)
-	}
-	semver.Sort(tags)
 	p.LastReleaseTag = fmt.Sprintf("%s%s", p.TagPrefix, tags[len(tags)-1])
 
 	// Handle pending release
@@ -882,4 +871,25 @@ func isModuleInModfile(mf *modfile.File, modulePath string) bool {
 		}
 	}
 	return false
+}
+
+// ownTags returns the semver-sorted versions (prefix stripped) of tags in out
+// that belong to the module with the given prefix, ignoring blank lines,
+// nested module tags and non-semver tags.
+func ownTags(prefix, out string) []string {
+	var tags []string
+	for _, tag := range strings.Split(out, "\n") {
+		tag = strings.TrimSpace(tag)
+		if tag == "" {
+			continue
+		}
+		ntag := strings.TrimPrefix(tag, prefix)
+		// skip nested package
+		if strings.Contains(ntag, "/") || !semver.IsValid(ntag) {
+			continue
+		}
+		tags = append(tags, ntag)
+	}
+	semver.Sort(tags)
+	return tags
 }
