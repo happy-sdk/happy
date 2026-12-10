@@ -222,3 +222,33 @@ func TestWriteDependencyTranslationPreservesOtherEntries(t *testing.T) {
 		t.Errorf("greeting = %v, want %q", b["greeting"], "Hallo")
 	}
 }
+
+func TestSaveTranslationRejectsNonBoundaryPrefix(t *testing.T) {
+	sess, cleanup := newTestSessionInModule(t, "github.com/acme/app")
+	defer cleanup()
+
+	prefix, err := getAppModulePrefix(sess)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := findModuleRoot(sess)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, key := range []string{
+		prefix + "2.foo",
+		prefix + "lication.help.x",
+		prefix,
+	} {
+		t.Run(key, func(t *testing.T) {
+			path, err := saveTranslation(sess, language.English, key, "v")
+			if err == nil {
+				t.Fatalf("expected error for key %q, got path %q", key, path)
+			}
+			if _, serr := os.Stat(filepath.Join(root, "l10n")); !os.IsNotExist(serr) {
+				t.Errorf("l10n dir should not exist after rejected key, stat err: %v", serr)
+			}
+		})
+	}
+}

@@ -319,7 +319,7 @@ func saveTranslation(sess *session.Context, lang language.Tag, key, value string
 		// Example: prefix = "com.github.happy-sdk.banctl"
 		//          key = "com.github.happy-sdk.banctl.help.description"
 		//          jsonKey = "help.description"
-		if !strings.HasPrefix(key, prefix) {
+		if !strings.HasPrefix(key, prefix+".") {
 			return "", fmt.Errorf("key %q does not start with app module prefix %q", key, prefix)
 		}
 		jsonKey := strings.TrimPrefix(key, prefix+".")
