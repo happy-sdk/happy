@@ -260,7 +260,8 @@ func resolveSearchPaths(search, ignore []string, wd string) (result []string, ad
 	// Ensure wd fallback
 	addWD = true
 	for _, rp := range result {
-		if strings.HasPrefix(wd, rp) {
+		sep := string(filepath.Separator)
+		if wd == rp || strings.HasPrefix(wd, strings.TrimSuffix(rp, sep)+sep) {
 			addWD = false
 			break
 		}
