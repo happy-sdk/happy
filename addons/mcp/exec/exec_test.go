@@ -7,6 +7,7 @@ package exec
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -73,6 +74,9 @@ func TestResolveCwdConfinesToRepository(t *testing.T) {
 	root := t.TempDir()
 
 	t.Run("relative stays inside", func(t *testing.T) {
+		if err := os.MkdirAll(filepath.Join(root, "pkg", "vars"), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		got, err := resolveCwd(root, "pkg/vars")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -193,5 +197,40 @@ func TestRunRejectsEscapingCwd(t *testing.T) {
 	})
 	if !errors.Is(err, ErrOutsideRepo) {
 		t.Fatalf("got %v, want ErrOutsideRepo", err)
+	}
+}
+
+func TestInterpolateBraceInValueIsData(t *testing.T) {
+	got, err := interpolate("{{ .x }}", map[string]any{"x": "a {{ b"}, map[string]bool{"x": true})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != "a {{ b" {
+		t.Fatalf("got %q", got)
+	}
+	if _, err := interpolate("{{ .x }} {{", map[string]any{"x": "v"}, map[string]bool{"x": true}); err == nil {
+		t.Fatal("stray {{ in template must still fail")
+	}
+}
+
+func TestResolveCwdRejectsSymlinkEscape(t *testing.T) {
+	root, other := t.TempDir(), t.TempDir()
+	if err := os.Symlink(other, filepath.Join(root, "l")); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	if _, err := resolveCwd(root, "l"); !errors.Is(err, ErrOutsideRepo) {
+		t.Fatalf("got %v, want ErrOutsideRepo", err)
+	}
+	if err := os.Mkdir(filepath.Join(root, "in"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("in", filepath.Join(root, "ok")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolveCwd(root, "ok"); err != nil {
+		t.Fatalf("inside symlink rejected: %v", err)
+	}
+	if _, err := resolveCwd(root, "missing"); err == nil || errors.Is(err, ErrOutsideRepo) {
+		t.Fatalf("missing cwd: got %v, want a non-outside error", err)
 	}
 }

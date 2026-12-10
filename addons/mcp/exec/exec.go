@@ -193,7 +193,20 @@ func resolveCwd(repoDir, cwd string) (string, error) {
 	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", fmt.Errorf("%w: %q resolves outside %s", ErrOutsideRepo, cwd, root)
 	}
-	return joined, nil
+	// The lexical check cannot see symlinks: resolve both sides and re-check.
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", fmt.Errorf("%w: resolve repository %s: %v", Error, root, err)
+	}
+	realJoined, err := filepath.EvalSymlinks(joined)
+	if err != nil {
+		return "", fmt.Errorf("%w: cwd %q: %v", Error, cwd, err)
+	}
+	rel, err = filepath.Rel(realRoot, realJoined)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("%w: %q resolves outside %s", ErrOutsideRepo, cwd, root)
+	}
+	return realJoined, nil
 }
 
 func interpolateAll(in []string, inputs map[string]any, declared map[string]bool) ([]string, error) {
@@ -219,6 +232,11 @@ func interpolate(s string, inputs map[string]any, declared map[string]bool) (str
 	if s == "" || !strings.Contains(s, "{{") {
 		return s, nil
 	}
+	// Leftover "{{" is judged on the template, never on substituted values:
+	// a value is data and may legitimately contain "{{".
+	if strings.Contains(placeholder.ReplaceAllString(s, ""), "{{") {
+		return "", fmt.Errorf("%w: unresolved placeholder in %q", Error, s)
+	}
 	var bad string
 	out := placeholder.ReplaceAllStringFunc(s, func(match string) string {
 		name := placeholder.FindStringSubmatch(match)[1]
@@ -233,9 +251,6 @@ func interpolate(s string, inputs map[string]any, declared map[string]bool) (str
 	})
 	if bad != "" {
 		return "", fmt.Errorf("%w: %q is not among the declared inputs", ErrUnknownArg, bad)
-	}
-	if strings.Contains(out, "{{") {
-		return "", fmt.Errorf("%w: unresolved placeholder in %q", Error, s)
 	}
 	return out, nil
 }
