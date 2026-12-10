@@ -294,7 +294,11 @@ func saveTranslation(sess *session.Context, lang language.Tag, key, value string
 	}
 	l10nDir := filepath.Join(moduleRoot, "l10n")
 
-	isDep, err := isDependencyKey(sess, key)
+	deps, err := getDependencyIdentifiers(sess)
+	if err != nil {
+		return "", fmt.Errorf("failed to check if key is dependency: %w", err)
+	}
+	isDep, err := isDependencyKeyForEntry(key, deps)
 	if err != nil {
 		return "", fmt.Errorf("failed to check if key is dependency: %w", err)
 	}
@@ -303,7 +307,7 @@ func saveTranslation(sess *session.Context, lang language.Tag, key, value string
 		// Extract the root key (package identifier) from the full translation key
 		// Example: "com.github.happy-sdk.happy.sdk.cli.flags.version"
 		//          -> root key: "com.github.happy-sdk.happy.sdk.cli"
-		rootKey := extractRootKey(key)
+		rootKey := extractRootKeyFromDeps(key, deps)
 		keyWithoutRoot := strings.TrimPrefix(key, rootKey+".")
 		path, err = writeDependencyTranslation(l10nDir, rootKey, lang, keyWithoutRoot, value)
 	} else {
@@ -437,6 +441,22 @@ func writeJSONMap(path string, m map[string]any) error {
 		return fmt.Errorf("failed to write JSON file: %w", err)
 	}
 	return nil
+}
+
+// extractRootKeyFromDeps returns the root of a dependency key: the longest
+// dependency identifier (see getDependencyIdentifiers) that prefixes key on a
+// segment boundary. If none matches it falls back to extractRootKey.
+func extractRootKeyFromDeps(key string, deps map[string]bool) string {
+	best := ""
+	for id := range deps {
+		if (key == id || strings.HasPrefix(key, id+".")) && len(id) > len(best) {
+			best = id
+		}
+	}
+	if best == "" {
+		return extractRootKey(key)
+	}
+	return best
 }
 
 // extractRootKey extracts the root package identifier from a full translation key.

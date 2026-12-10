@@ -39,6 +39,33 @@ func TestExtractRootKey(t *testing.T) {
 	}
 }
 
+func TestExtractRootKeyFromDeps(t *testing.T) {
+	deps := map[string]bool{
+		"com.github.vendor.lib":              true,
+		"com.github.happy-sdk.happy":         true,
+		"com.github.happy-sdk.happy.sdk.cli": true,
+	}
+	tests := []struct {
+		key  string
+		want string
+	}{
+		{"com.github.vendor.lib.flags.version", "com.github.vendor.lib"},
+		{"com.github.vendor.lib.a.b.c.d", "com.github.vendor.lib"},
+		// longest matching dependency wins
+		{"com.github.happy-sdk.happy.sdk.cli.flags.version", "com.github.happy-sdk.happy.sdk.cli"},
+		{"com.github.happy-sdk.happy.pkg.vars.foo", "com.github.happy-sdk.happy"},
+		// no match: fall back to the segment heuristic
+		{"org.other.a.b.c.d", "org.other.a.b.c"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.key, func(t *testing.T) {
+			if got := extractRootKeyFromDeps(tt.key, deps); got != tt.want {
+				t.Errorf("extractRootKeyFromDeps(%q) = %q, want %q", tt.key, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestSetNestedValue(t *testing.T) {
 	t.Run("creates nested structure", func(t *testing.T) {
 		m := map[string]any{}

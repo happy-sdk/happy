@@ -230,7 +230,7 @@ func TestSaveTranslationLayouts(t *testing.T) {
 	})
 
 	t.Run("dependency key goes to dependencies.json", func(t *testing.T) {
-		sess, root, _ := setup(t, "", "github.com/happy-sdk/happy v1.0.0")
+		sess, root, _ := setup(t, "", "github.com/happy-sdk/happy/sdk/cli v1.0.0")
 		path := filepath.Join(root, "l10n", "dependencies.json")
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -250,7 +250,7 @@ func TestSaveTranslationLayouts(t *testing.T) {
 		if m["keepme"] != "x" {
 			t.Errorf("existing key lost: %s", readFile(t, path))
 		}
-		// extractRootKey splits the full key, then setNestedValue nests per dot.
+		// extractRootKeyFromDeps splits the full key at the go.mod dependency, then setNestedValue nests per dot.
 		cur := any(m)
 		for _, p := range strings.Split("com.github.happy-sdk.happy.sdk.cli.et.flags.version", ".") {
 			next, ok := cur.(map[string]any)[p]
@@ -267,6 +267,29 @@ func TestSaveTranslationLayouts(t *testing.T) {
 		}
 		if _, err := os.Stat(filepath.Join(root, "l10n", "et.json")); !os.IsNotExist(err) {
 			t.Errorf("dependency key must not create et.json, stat err: %v", err)
+		}
+	})
+
+	t.Run("four-segment dependency nests lang right after the module root", func(t *testing.T) {
+		sess, root, _ := setup(t, "", "github.com/vendor/lib v1.0.0")
+		key := "com.github.vendor.lib.flags.version"
+		path, err := saveTranslation(sess, language.Estonian, key, "Versioon")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if path != filepath.Join(root, "l10n", "dependencies.json") {
+			t.Fatalf("unexpected path %q", path)
+		}
+		cur := any(readJSONFile(t, path))
+		for _, p := range strings.Split("com.github.vendor.lib.et.flags.version", ".") {
+			next, ok := cur.(map[string]any)[p]
+			if !ok {
+				t.Fatalf("path segment %q missing: %s", p, readFile(t, path))
+			}
+			cur = next
+		}
+		if cur != "Versioon" {
+			t.Errorf("value = %v, want Versioon", cur)
 		}
 	})
 }
