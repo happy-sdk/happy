@@ -30,9 +30,21 @@ func verifyEnv() []string {
 	return append(os.Environ(), "GOWORK=off", "GOPROXY=direct", "GOSUMDB=off")
 }
 
+// nothingToVerify is the result of a module the verify step has nothing to do
+// for: only modules actually released this run need verifying. It is not a
+// tr.Skip, which the runner treats like a failure for whatever depends on the
+// task: the verify tasks are chained, so one unchanged module used to leave
+// every module after it unverified, and the changelog unwritten.
+func nothingToVerify(pkg *gomodule.Package) (tr.Result, bool) {
+	skip, reason := verifySkip(pkg)
+	if !skip {
+		return tr.Result{}, false
+	}
+	return tr.Info(reason).WithDesc(pkg.Import), true
+}
+
 // verifySkip reports whether pkg should be skipped by the verify step, and
-// why. Only modules actually released this run need verifying - unreleased
-// modules and internal-only packages have nothing new to prove.
+// why. Unreleased modules and internal-only packages have nothing new to prove.
 func verifySkip(pkg *gomodule.Package) (bool, string) {
 	if pkg.IsInternal {
 		return true, "internal package"
@@ -78,8 +90,8 @@ func (prj *Project) verifyTasks(sess *session.Context) []tr.Task {
 		}
 
 		t := tr.NewTask(name, func(ex *tr.Executor) (res tr.Result) {
-			if skip, reason := verifySkip(pkg); skip {
-				return tr.Skip(reason).WithDesc(pkg.Import)
+			if res, nothing := nothingToVerify(pkg); nothing {
+				return res
 			}
 
 			env := verifyEnv()
