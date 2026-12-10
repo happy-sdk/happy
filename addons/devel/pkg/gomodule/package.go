@@ -15,7 +15,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/happy-sdk/happy/lib/changelog"
@@ -750,31 +749,19 @@ func extractPathFromTag(tag string) string {
 }
 
 func bumpMinor(prefix, tag string) (string, error) {
-
-	clean := strings.TrimPrefix(tag, prefix+"v")
-	parts := strings.Split(clean, ".")
-	if len(parts) != 3 {
-		return "", fmt.Errorf("invalid version: %s", tag)
-	}
-	minor, err := strconv.Atoi(parts[1])
+	v, err := parseTag(prefix, tag)
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%s%s", prefix, fmt.Sprintf("v%s.%d.0", parts[0], minor+1)), nil
+	return fmt.Sprintf("%sv%d.%d.0", prefix, v.major, v.minor+1), nil
 }
 
 func bumpPatch(prefix, tag string) (string, error) {
-
-	clean := strings.TrimPrefix(tag, prefix+"v")
-	parts := strings.Split(clean, ".")
-	if len(parts) != 3 {
-		return "", fmt.Errorf("invalid version: %s", tag)
-	}
-	patch, err := strconv.Atoi(parts[2])
+	v, err := parseTag(prefix, tag)
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%s%s", prefix, fmt.Sprintf("v%s.%s.%d", parts[0], parts[1], patch+1)), nil
+	return fmt.Sprintf("%sv%d.%d.%d", prefix, v.major, v.minor, v.patch+1), nil
 }
 
 // ModuleInfo represents the JSON output from go list -m -json

@@ -4,7 +4,10 @@
 
 package gomodule
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseBumpKind(t *testing.T) {
 	tests := []struct {
@@ -139,4 +142,53 @@ func TestBumpSignificantInvalidComponents(t *testing.T) {
 			t.Fatal("expected an error for a non-numeric minor component")
 		}
 	})
+}
+
+func TestBumpTable(t *testing.T) {
+	tests := []struct {
+		name           string
+		prefix, tag    string
+		patch, minor   string
+		major, wantErr string // major is bumpSignificant(major, single)
+	}{
+		{name: "plain", tag: "v1.2.3", patch: "v1.2.4", minor: "v1.3.0", major: "v2.0.0"},
+		{name: "prefixed", prefix: "lib/", tag: "lib/v1.2.3", patch: "lib/v1.2.4", minor: "lib/v1.3.0", major: "lib/v2.0.0"},
+		{name: "prerelease", prefix: "lib/", tag: "lib/v1.2.3-rc.1", patch: "lib/v1.2.4", minor: "lib/v1.3.0", major: "lib/v2.0.0"},
+		{name: "build metadata", tag: "v1.2.3+meta.1", patch: "v1.2.4", minor: "v1.3.0", major: "v2.0.0"},
+		{name: "prerelease and build", tag: "v1.2.3-beta.2+meta", patch: "v1.2.4", minor: "v1.3.0", major: "v2.0.0"},
+		{name: "malformed v1.2", tag: "v1.2", wantErr: "v1.2"},
+		{name: "malformed v1", tag: "v1", wantErr: "v1"},
+		{name: "four parts", tag: "v1.2.3.4", wantErr: "v1.2.3.4"},
+		{name: "prefix mismatch", prefix: "lib/", tag: "other/v1.2.3", wantErr: "other/v1.2.3"},
+		{name: "missing prefix", prefix: "lib/", tag: "v1.2.3", wantErr: "v1.2.3"},
+		{name: "non-numeric", tag: "v1.x.3", wantErr: "v1.x.3"},
+		{name: "empty", tag: "", wantErr: "invalid version"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			type fn func() (string, error)
+			cases := map[string]struct {
+				f    fn
+				want string
+			}{
+				"patch": {func() (string, error) { return bumpPatch(tt.prefix, tt.tag) }, tt.patch},
+				"minor": {func() (string, error) { return bumpMinor(tt.prefix, tt.tag) }, tt.minor},
+				"significant": {func() (string, error) {
+					return bumpSignificant(tt.prefix, tt.tag, BumpKindMajor, BumpStrategySingle)
+				}, tt.major},
+			}
+			for name, c := range cases {
+				got, err := c.f()
+				if tt.wantErr != "" {
+					if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+						t.Errorf("%s: err = %v, want containing %q", name, err, tt.wantErr)
+					}
+					continue
+				}
+				if err != nil || got != c.want {
+					t.Errorf("%s: got %q, %v; want %q", name, got, err, c.want)
+				}
+			}
+		})
+	}
 }

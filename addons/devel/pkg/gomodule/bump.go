@@ -8,7 +8,51 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"golang.org/x/mod/semver"
 )
+
+// tagVersion is the numeric core of a release tag.
+type tagVersion struct{ major, minor, patch int }
+
+// parseTag parses a release tag of the form <prefix>vMAJOR.MINOR.PATCH, the
+// single parser shared by all bump helpers.
+//
+// Prerelease policy: a prerelease suffix (-rc.1) and build metadata (+meta)
+// are ignored and only the numeric core is used, so bumping v1.2.3-rc.1
+// yields v1.2.4 (patch), v1.3.0 (minor) or v2.0.0 (major). Every result is
+// strictly greater than the prerelease tag, and a bump never produces a
+// prerelease. A patch bump therefore skips the final v1.2.3; release that
+// version manually if it is wanted.
+//
+// Errors name the tag: it must start with prefix+"v", be valid semver and
+// carry all three numeric components (the shorthand v1.2 is rejected).
+func parseTag(prefix, tag string) (tagVersion, error) {
+	rest, ok := strings.CutPrefix(tag, prefix+"v")
+	if !ok {
+		return tagVersion{}, fmt.Errorf("invalid version: %s: missing prefix %q", tag, prefix+"v")
+	}
+	if !semver.IsValid("v" + rest) {
+		return tagVersion{}, fmt.Errorf("invalid version: %s: not a semantic version", tag)
+	}
+	core := rest
+	if i := strings.IndexAny(core, "-+"); i >= 0 {
+		core = core[:i]
+	}
+	parts := strings.Split(core, ".")
+	if len(parts) != 3 {
+		return tagVersion{}, fmt.Errorf("invalid version: %s: want MAJOR.MINOR.PATCH", tag)
+	}
+	var n [3]int
+	for i, s := range parts {
+		x, err := strconv.Atoi(s)
+		if err != nil {
+			return tagVersion{}, fmt.Errorf("invalid version: %s: %w", tag, err)
+		}
+		n[i] = x
+	}
+	return tagVersion{n[0], n[1], n[2]}, nil
+}
 
 // BumpKind selects which version component a breaking change or Go version
 // sync bumps - the release policy equivalent of "is this treated like a
@@ -76,19 +120,11 @@ func nextBumpValue(current int, strategy BumpStrategy) int {
 // jump straight to the next full hundred/thousand minor instead of just
 // incrementing by one (see the compatibility-block release policy).
 func bumpSignificant(prefix, tag string, kind BumpKind, strategy BumpStrategy) (string, error) {
-	clean := strings.TrimPrefix(tag, prefix+"v")
-	parts := strings.Split(clean, ".")
-	if len(parts) != 3 {
-		return "", fmt.Errorf("invalid version: %s", tag)
-	}
-	major, err := strconv.Atoi(parts[0])
+	v, err := parseTag(prefix, tag)
 	if err != nil {
 		return "", err
 	}
-	minor, err := strconv.Atoi(parts[1])
-	if err != nil {
-		return "", err
-	}
+	major, minor := v.major, v.minor
 
 	if kind == BumpKindMinor {
 		return fmt.Sprintf("%sv%d.%d.0", prefix, major, nextBumpValue(minor, strategy)), nil
