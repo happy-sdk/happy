@@ -22,8 +22,8 @@ github.com/go-git/go-git-fixtures/v6 v6.0.0-alpha.1.0.20261119064959-a5796c55ab4
 github.com/go-git/go-git-fixtures/v6 v6.0.0-alpha.1.0.20261119064959-a5796c55ab4e/go.mod h1:DvqXlJDOI/eY7inoU6CuBwNJjwHRJEcTHsJSoT41Wzc=
 github.com/go-git/go-git/v6 v6.0.0-beta.2 h1:xPClEAR83zK7f63A0YS+QnECgeQl+GvsAD7UkJKqDEo=
 github.com/go-git/go-git/v6 v6.0.0-beta.2/go.mod h1:U8gYDezgjxZN/TRHewlAXfwNUHGiH4GPW/kuPa/aCtg=
-github.com/happy-sdk/happy v1.202.4 h1:VIQCyGWL4Ip5mTvbdI7gBlV4RFotYoDBNSpqcqchePU=
-github.com/happy-sdk/happy v1.202.4/go.mod h1:A6jJXqWeVHlx8s0FY0tQOxgpcdZFhT31gKIrZAlqH9c=
+github.com/happy-sdk/happy v1.203.0 h1:AEp1lvHEK56DwtKjpGwV+hCJoVBm0z1S5hiYnEJLWNI=
+github.com/happy-sdk/happy v1.203.0/go.mod h1:kKyUtglIVq5i533Gskb29yHGM5MBXo9QkYAsS6qW954=
 github.com/happy-sdk/happy/pkg/bitutils v1.100.0 h1:r2x4QghR133VU/CWxjyhaA/jOw+5uyfuHFw+wv7fhv8=
 github.com/happy-sdk/happy/pkg/bitutils v1.100.0/go.mod h1:k6JAuAcgJb2RjUbS5eCo9WgC2Zwv78SUhdzudVjufEQ=
 github.com/happy-sdk/happy/pkg/devel/testutils v1.100.0 h1:V0rIJf/gqYUdkYxjhggeCJypXK15K5hxyXUl+02CWwE=
@@ -34,8 +34,8 @@ github.com/happy-sdk/happy/pkg/logging v1.100.1 h1:k1MV5/IFwkmV4Tm/5dXyIrQ5C6DT1
 github.com/happy-sdk/happy/pkg/logging v1.100.1/go.mod h1:pCvK2tgbkdkKmowesJUExfLKlSAM25n/srSHjMtndbs=
 github.com/happy-sdk/happy/pkg/networking v1.100.0 h1:mmquYXN4fYLmbA0D1Ihy0jLYJ2wkySyFbGIzrEBrNUg=
 github.com/happy-sdk/happy/pkg/networking v1.100.0/go.mod h1:gK68NI/KP8gwiwwSpRZuhlgoL2goJ5aMBIcFaoGvtiU=
-github.com/happy-sdk/happy/pkg/options v1.100.2 h1:Y1RfkFm62nVb+ABjTKRw08QE2kV2DDrOYvXPhsKvZ94=
-github.com/happy-sdk/happy/pkg/options v1.100.2/go.mod h1:9LurvrmuafOLpLmdomHMsH2j4F8lHwnB2ZJErPq0zlE=
+github.com/happy-sdk/happy/pkg/options v1.100.3 h1:a1DuBcH9rDe9YuCriCIuV8M9hXti3iVFECSzhLCEvxI=
+github.com/happy-sdk/happy/pkg/options v1.100.3/go.mod h1:QaspeBOHpG0qsJLKyViJmfmACcSRRnMZCJt0fiPQkvA=
 github.com/happy-sdk/happy/pkg/settings v1.100.5 h1:pYoEzJf1yu2UDyflVGEggl3IHCp3Z+bO3Agbhju6QTk=
 github.com/happy-sdk/happy/pkg/settings v1.100.5/go.mod h1:Rkw+FQr3bT4hht84KGvMF3rXyXNBH7pyYOK1ej+poqU=
 github.com/happy-sdk/happy/pkg/strings/bexp v1.100.0 h1:fY6nwYfCeaDjb35heABPR0Qb70Va61qIJ6dVpsl+h6g=
