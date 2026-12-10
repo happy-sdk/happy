@@ -172,7 +172,7 @@ func (s *Server) registerBaseline() {
 			}
 		}
 		for _, r := range s.repos {
-			if filter != "" && r.Namespace != filter {
+			if len(r.Issues) > 0 || (filter != "" && r.Namespace != filter) {
 				continue
 			}
 			for _, sk := range r.Skills {
@@ -219,7 +219,7 @@ func (s *Server) registerBaseline() {
 			return errorResult("no built-in skill %q", skill), nil
 		}
 		for _, r := range s.repos {
-			if r.Namespace != ns {
+			if len(r.Issues) > 0 || r.Namespace != ns {
 				continue
 			}
 			for _, sk := range r.Skills {

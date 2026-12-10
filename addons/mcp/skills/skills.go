@@ -26,9 +26,8 @@ import (
 //go:embed */SKILL.md
 var files embed.FS
 
-// Namespace is the prefix built-in skills are exposed under. It cannot collide
-// with a repository namespace, which is derived from a checkout directory name
-// and can never contain a dot.
+// Namespace is the prefix built-in skills are exposed under. It is reserved:
+// discovery.ResolveCollisions rejects a repository that uses it as namespace.
 const Namespace = "builtin"
 
 // Skill is one built-in skill, kept deliberately close to what a repository

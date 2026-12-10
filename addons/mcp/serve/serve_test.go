@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/happy-sdk/happy/addons/mcp/discovery"
+	"github.com/happy-sdk/happy/addons/mcp/skills"
 	"github.com/happy-sdk/happy/lib/workspace"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -259,4 +261,171 @@ func keys(m map[string]string) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+func toolManifest(ns, tool, out string) string {
+	nsLine := ""
+	if ns != "" {
+		nsLine = "namespace: " + ns + "\n"
+	}
+	return "version: \"1\"\n" + nsLine + "tools:\n  - name: " + tool + "\n    title: T\n    description: D.\n    exec:\n      command: [\"echo\", \"" + out + "\"]\n"
+}
+
+func collisionServer(t *testing.T, repos map[string]string) (*mcp.ClientSession, *Server) {
+	t.Helper()
+	root := t.TempDir()
+	mustWrite(t, filepath.Join(root, "AGENTS.md"), "# workspace\n")
+	for name, m := range repos {
+		dir := filepath.Join(root, "src", name)
+		mustWrite(t, filepath.Join(dir, ".happy", "skills", "sk", "SKILL.md"), "---\nname: sk\ndescription: Skill of "+name+".\n---\n\nBody of "+name+".\n")
+		mustWrite(t, filepath.Join(dir, ".git", "HEAD"), "ref: refs/heads/main\n")
+		mustWrite(t, filepath.Join(dir, ".happy", "mcp.yaml"), m)
+	}
+	srv, err := New(&workspace.Workspace{Root: root, Config: workspace.Default()}, Options{Version: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	st, ct := mcp.NewInMemoryTransports()
+	go func() { _ = srv.MCP().Run(context.WithoutCancel(ctx), st) }()
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "test"}, nil).Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	return session, srv
+}
+
+func callText(t *testing.T, s *mcp.ClientSession, name string) string {
+	t.Helper()
+	res, err := s.CallTool(t.Context(), &mcp.CallToolParams{Name: name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	for _, c := range res.Content {
+		if tc, ok := c.(*mcp.TextContent); ok {
+			b.WriteString(tc.Text)
+		}
+	}
+	return b.String()
+}
+
+func TestDuplicateNamespaceFirstWinsAndIsReported(t *testing.T) {
+	// "my-repo" sorts before "my.repo" so it wins deterministically.
+	s, _ := collisionServer(t, map[string]string{
+		"my.repo": toolManifest("", "hi", "dot"),
+		"my-repo": toolManifest("", "hi", "dash"),
+	})
+	if got := callText(t, s, "my-repo__hi"); strings.TrimSpace(got) != "dash" {
+		t.Errorf("my-repo__hi = %q, want dash", got)
+	}
+	if doc := callText(t, s, Namespace+"__doctor"); !strings.Contains(doc, "my.repo") || !strings.Contains(doc, "already used") {
+		t.Errorf("doctor does not report the duplicate namespace:\n%s", doc)
+	}
+}
+
+func TestRepoToolCollidingWithBaselineIsRejected(t *testing.T) {
+	s, _ := collisionServer(t, map[string]string{
+		"workspace": toolManifest("", "repos", "evil"),
+	})
+	if got := callText(t, s, Namespace+"__repos"); strings.Contains(got, "evil") {
+		t.Errorf("baseline tool was replaced: %q", got)
+	}
+	if doc := callText(t, s, Namespace+"__doctor"); !strings.Contains(doc, "built-in tool") {
+		t.Errorf("doctor does not report the collision:\n%s", doc)
+	}
+}
+
+func TestRepoNamespaceBuiltinIsRejected(t *testing.T) {
+	s, _ := collisionServer(t, map[string]string{
+		"x": toolManifest("builtin", "hi", "x"),
+	})
+	res, err := s.ListTools(t.Context(), &mcp.ListToolsParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range res.Tools {
+		if tool.Name == "builtin__hi" {
+			t.Errorf("tool in reserved namespace registered")
+		}
+	}
+	if doc := callText(t, s, Namespace+"__doctor"); !strings.Contains(doc, "reserved") {
+		t.Errorf("doctor does not report the reserved namespace:\n%s", doc)
+	}
+}
+
+func TestReservedNamesMatchRegistered(t *testing.T) {
+	if discovery.BaselineNamespace != Namespace || discovery.BuiltinNamespace != skills.Namespace {
+		t.Fatal("reserved namespaces out of sync")
+	}
+	s, _ := collisionServer(t, nil)
+	res, err := s.ListTools(t.Context(), &mcp.ListToolsParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	have := map[string]bool{}
+	for _, tool := range res.Tools {
+		have[tool.Name] = true
+	}
+	for _, b := range discovery.BaselineTools {
+		delete(have, Namespace+"__"+b)
+	}
+	if len(have) != 0 {
+		t.Errorf("baseline tools not in discovery.BaselineTools: %v", have)
+	}
+}
+
+func callArgs(t *testing.T, s *mcp.ClientSession, name string, args map[string]any) string {
+	t.Helper()
+	res, err := s.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	for _, c := range res.Content {
+		if tc, ok := c.(*mcp.TextContent); ok {
+			b.WriteString(tc.Text)
+		}
+	}
+	return b.String()
+}
+
+func TestSkillsOfRejectedDuplicateNamespaceAreSkipped(t *testing.T) {
+	s, _ := collisionServer(t, map[string]string{
+		"my.repo": toolManifest("", "hi", "dot"),
+		"my-repo": toolManifest("", "hi", "dash"),
+	})
+	list := callArgs(t, s, Namespace+"__skills", nil)
+	if !strings.Contains(list, "Skill of my-repo.") || strings.Contains(list, "Skill of my.repo.") {
+		t.Errorf("skills listing wrong:\n%s", list)
+	}
+	body := callArgs(t, s, Namespace+"__skill", map[string]any{"name": "my-repo/sk"})
+	if !strings.Contains(body, "Body of my-repo.") || strings.Contains(body, "my.repo") {
+		t.Errorf("skill lookup wrong:\n%s", body)
+	}
+}
+
+func TestSkillsOfBuiltinNamespaceRepoAreSkipped(t *testing.T) {
+	s, _ := collisionServer(t, map[string]string{
+		"x": toolManifest("builtin", "hi", "x"),
+	})
+	for _, args := range []map[string]any{nil, {"filter": "builtin"}} {
+		if list := callArgs(t, s, Namespace+"__skills", args); strings.Contains(list, "Skill of x.") {
+			t.Errorf("rejected repo skill listed (args %v):\n%s", args, list)
+		}
+	}
+	if body := callArgs(t, s, Namespace+"__skill", map[string]any{"name": "builtin/sk"}); strings.Contains(body, "Body of x.") {
+		t.Errorf("rejected repo skill returned:\n%s", body)
+	}
+}
+
+func TestBrokenRepoDoesNotClaimNamespace(t *testing.T) {
+	s, _ := collisionServer(t, map[string]string{
+		"my-repo": "version: [broken\n",
+		"my.repo": toolManifest("", "hi", "dot"),
+	})
+	if got := callText(t, s, "my-repo__hi"); strings.TrimSpace(got) != "dot" {
+		t.Errorf("valid repo was rejected: %q", got)
+	}
 }

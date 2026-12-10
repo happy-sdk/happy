@@ -111,7 +111,63 @@ func Load(ws *workspace.Workspace) ([]*Repo, error) {
 		repos = append(repos, LoadRepo(c.Dir))
 	}
 	sort.Slice(repos, func(i, j int) bool { return repos[i].Name < repos[j].Name })
+	ResolveCollisions(repos)
 	return repos, nil
+}
+
+// Names the server reserves for itself. They are duplicated from the serve and
+// skills packages, which discovery cannot import; serve's tests assert they
+// match what is actually registered.
+const (
+	BaselineNamespace = "workspace"
+	BuiltinNamespace  = "builtin"
+)
+
+// BaselineTools are the tool names registered under BaselineNamespace.
+var BaselineTools = []string{"repos", "skills", "skill", "doctor"}
+
+// ResolveCollisions records an Issue on every repository whose namespace or
+// tools would shadow another's or the server's own. Repositories are expected
+// in stable order: the earlier one wins, the later one is reported and (having
+// an issue) contributes nothing. Baseline tools and the builtin skill
+// namespace always win. Nothing is ever silently overwritten.
+func ResolveCollisions(repos []*Repo) {
+	owner := map[string]string{}
+	for _, r := range repos {
+		if len(r.Issues) > 0 {
+			// Already rejected; it must not claim a namespace from a valid repo.
+			continue
+		}
+		if r.Namespace == BuiltinNamespace {
+			r.Issues = append(r.Issues, Issue{
+				Repo:    r.Name,
+				Message: fmt.Sprintf("namespace %q is reserved for built-in skills", r.Namespace),
+			})
+			continue
+		}
+		if first, ok := owner[r.Namespace]; ok {
+			r.Issues = append(r.Issues, Issue{
+				Repo:    r.Name,
+				Message: fmt.Sprintf("namespace %q is already used by repository %s; set a distinct namespace in the manifest", r.Namespace, first),
+			})
+			continue
+		}
+		owner[r.Namespace] = r.Name
+
+		if r.Namespace != BaselineNamespace {
+			continue
+		}
+		for _, t := range r.Tools {
+			for _, b := range BaselineTools {
+				if t.Name == b {
+					r.Issues = append(r.Issues, Issue{
+						Repo:    r.Name,
+						Message: fmt.Sprintf("tool %q would replace the built-in tool %s__%s", t.Name, BaselineNamespace, b),
+					})
+				}
+			}
+		}
+	}
 }
 
 // LoadRepo reads one checkout. It never returns nil and never reports a hard
