@@ -66,7 +66,7 @@ func applyReplaceIter(
 			child := current.attrs[current.index]
 			current.index++
 			child = replace(current.groups, child)
-			if child.Key == "" {
+			if !keep(child) {
 				continue
 			}
 			if child.Value.Kind() != slog.KindGroup {
@@ -94,11 +94,15 @@ func applyReplaceIter(
 	return result
 }
 
+// keep reports whether an attribute is written: one without a key is dropped, except a group, whose attributes a
+// handler inlines.
+func keep(a slog.Attr) bool { return a.Key != "" || a.Value.Kind() == slog.KindGroup }
+
 func (p *attrProcessor) processAttrs(in []slog.Attr) []slog.Attr {
 	var attrs []slog.Attr
 	for _, a := range in {
 		a = applyReplaceIter([]string{}, a, p.config.replaceAttr)
-		if a.Key != "" {
+		if keep(a) {
 			attrs = append(attrs, a)
 		}
 	}
@@ -130,7 +134,7 @@ func (p *attrProcessor) process(ctx context.Context, src slog.Record) (r *Record
 			return true
 		}
 		a = applyReplaceIter([]string{}, a, p.config.replaceAttr)
-		if a.Key != "" {
+		if keep(a) {
 			attrs = append(attrs, a)
 			*attrsPtr = attrs // Update the pooled slice
 		}

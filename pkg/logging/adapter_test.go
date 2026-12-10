@@ -434,7 +434,8 @@ func TestDerivedDisposedAdapter(t *testing.T) {
 	testutils.IsType(t, discardAdapter{}, h2.WithGroup("noop"))
 	testutils.IsType(t, discardAdapter{}, h2.WithAttrs([]slog.Attr{slog.String("key", "val")}))
 	line1 := buf.String()
-	testutils.Equal(t, "level=info msg=\"logger message\" g1.g3.key=val g1.g3.key=value g1.g3.key=val\n", line1)
+	// the attribute given with With once, then the record's own
+	testutils.Equal(t, "level=info msg=\"logger message\" g1.g3.key=val g1.g3.key=value\n", line1)
 }
 
 func TestReplaceAdaptersStdout(t *testing.T) {

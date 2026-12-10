@@ -185,7 +185,13 @@ func (c *ConsoleAdapter) BatchHandle(records []logging.Record) error {
 func (c *ConsoleAdapter) WithAttrs(attrs []slog.Attr) slog.Handler {
 	clone := c.clone()
 	clone.attrs = slices.Clone(c.attrs)
-	clone.attrs = append(clone.attrs, attrs...)
+	// each attribute belongs to the group open when it is given, not to one opened later (log/slog)
+	for _, a := range attrs {
+		if c.group != "" && a.Key != "" {
+			a.Key = c.group + "." + a.Key
+		}
+		clone.attrs = append(clone.attrs, a)
+	}
 	return clone
 }
 
@@ -268,22 +274,12 @@ func (c *ConsoleAdapter) buildLine(buf *logging.LineBuffer, record slog.Record) 
 	// Merge adapter attributes with record attributes
 	attrs := NewAttrMap()
 	defer attrs.Free()
-	if len(c.attrs) > 0 {
-		for _, a := range c.attrs {
-			if c.group != "" {
-				// Prefix attribute keys with group name
-				if a.Value.Kind() == slog.KindGroup {
-					attrs.Set(c.group+"."+a.Key, AttrGroupToMap(a.Value.Group()))
-				} else {
-					attrs.Set(c.group+"."+a.Key, a.Value.Any())
-				}
-			} else {
-				if a.Value.Kind() == slog.KindGroup {
-					attrs.Set(a.Key, AttrGroupToMap(a.Value.Group()))
-				} else {
-					attrs.Set(a.Key, a.Value.Any())
-				}
-			}
+	// their keys carry their group already (WithAttrs)
+	for _, a := range c.attrs {
+		if a.Value.Kind() == slog.KindGroup {
+			attrs.Set(a.Key, AttrGroupToMap(a.Value.Group()))
+		} else {
+			attrs.Set(a.Key, a.Value.Any())
 		}
 	}
 
@@ -298,13 +294,15 @@ func (c *ConsoleAdapter) buildLine(buf *logging.LineBuffer, record slog.Record) 
 					return true
 				}
 			}
-			if c.group != "" && a.Value.Kind() != slog.KindGroup {
-				// Prefix non-group record attributes with group name
-				attrs.Set(c.group+"."+a.Key, a.Value.Any())
-			} else if a.Value.Kind() == slog.KindGroup {
-				attrs.Set(a.Key, AttrGroupToMap(a.Value.Group()))
+			// the record's own attributes are inside every open group, groups of their own included
+			key := a.Key
+			if c.group != "" {
+				key = c.group + "." + key
+			}
+			if a.Value.Kind() == slog.KindGroup {
+				attrs.Set(key, AttrGroupToMap(a.Value.Group()))
 			} else {
-				attrs.Set(a.Key, a.Value.Any())
+				attrs.Set(key, a.Value.Any())
 			}
 			return true
 		})
@@ -352,22 +350,12 @@ func (c *ConsoleAdapter) buildHttpLine(buf *logging.LineBuffer, method string, s
 	// Merge adapter attributes with record attributes
 	attrs := NewAttrMap()
 	defer attrs.Free()
-	if len(c.attrs) > 0 {
-		for _, a := range c.attrs {
-			if c.group != "" {
-				// Prefix attribute keys with group name
-				if a.Value.Kind() == slog.KindGroup {
-					attrs.Set(c.group+"."+a.Key, AttrGroupToMap(a.Value.Group()))
-				} else {
-					attrs.Set(c.group+"."+a.Key, a.Value.Any())
-				}
-			} else {
-				if a.Value.Kind() == slog.KindGroup {
-					attrs.Set(a.Key, AttrGroupToMap(a.Value.Group()))
-				} else {
-					attrs.Set(a.Key, a.Value.Any())
-				}
-			}
+	// their keys carry their group already (WithAttrs)
+	for _, a := range c.attrs {
+		if a.Value.Kind() == slog.KindGroup {
+			attrs.Set(a.Key, AttrGroupToMap(a.Value.Group()))
+		} else {
+			attrs.Set(a.Key, a.Value.Any())
 		}
 	}
 
@@ -382,13 +370,15 @@ func (c *ConsoleAdapter) buildHttpLine(buf *logging.LineBuffer, method string, s
 					return true
 				}
 			}
-			if c.group != "" && a.Value.Kind() != slog.KindGroup {
-				// Prefix non-group record attributes with group name
-				attrs.Set(c.group+"."+a.Key, a.Value.Any())
-			} else if a.Value.Kind() == slog.KindGroup {
-				attrs.Set(a.Key, AttrGroupToMap(a.Value.Group()))
+			// the record's own attributes are inside every open group, groups of their own included
+			key := a.Key
+			if c.group != "" {
+				key = c.group + "." + key
+			}
+			if a.Value.Kind() == slog.KindGroup {
+				attrs.Set(key, AttrGroupToMap(a.Value.Group()))
 			} else {
-				attrs.Set(a.Key, a.Value.Any())
+				attrs.Set(key, a.Value.Any())
 			}
 			return true
 		})

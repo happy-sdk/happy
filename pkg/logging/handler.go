@@ -139,20 +139,26 @@ func (h *handler) collectErrors(adapters []*adapter) error {
 	return errors.Join(errs...)
 }
 
-// WithAttrs creates derived handlers without
+// WithAttrs returns a handler that carries the attributes on every adapter.
 func (h *handler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	if h.disposed.Load() {
 		return DiscardAdapter
 	}
-	return newDerivedAdapter(h, "", attrs)
+	if attrs = h.state.Load().processor.processAttrs(attrs); len(attrs) == 0 {
+		return h
+	}
+	return derive(h, rootHandlers(h), func(a slog.Handler) slog.Handler { return a.WithAttrs(attrs) })
 }
 
-// WithGroup creates derived handlers
+// WithGroup returns a handler that puts what follows into the named group.
 func (h *handler) WithGroup(name string) slog.Handler {
 	if h.disposed.Load() {
 		return DiscardAdapter
 	}
-	return newDerivedAdapter(h, name, nil)
+	if name == "" {
+		return h
+	}
+	return derive(h, rootHandlers(h), func(a slog.Handler) slog.Handler { return a.WithGroup(name) })
 }
 
 func (h *handler) Dispose() error {

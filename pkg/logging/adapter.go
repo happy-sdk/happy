@@ -476,39 +476,31 @@ func (discardAdapter) Handle(context.Context, slog.Record) error { return nil }
 func (d discardAdapter) WithAttrs([]slog.Attr) slog.Handler      { return d }
 func (d discardAdapter) WithGroup(string) slog.Handler           { return d }
 
-// derivedAdapter efficiently handles WithAttrs/WithGroup without new adapters.
+// derivedAdapter is the handler of a logger made with With or WithGroup: every adapter of the root with those calls
+// applied to it in the order they were made, as log/slog defines them. The adapters alone carry the attributes and
+// groups; nothing is added to the record, which would write them a second time and inside the wrong group.
 type derivedAdapter struct {
-	root  *handler
-	attrs []slog.Attr
-	group string
-
-	// Cached derived adapters (created lazily)
-	derivedAdapters []slog.Handler
+	root     *handler
+	handlers []slog.Handler
 }
 
-// newDerivedAdapter creates a derived adapter with group and attributes.
-func newDerivedAdapter(root *handler, group string, attrs []slog.Attr) Adapter {
-	state := root.state.Load()
-	d := &derivedAdapter{
-		root:  root,
-		group: group,
-		attrs: attrs,
+// derive applies one WithAttrs or WithGroup call to each of the handlers.
+func derive(root *handler, handlers []slog.Handler, apply func(slog.Handler) slog.Handler) *derivedAdapter {
+	d := &derivedAdapter{root: root, handlers: make([]slog.Handler, len(handlers))}
+	for i, h := range handlers {
+		d.handlers[i] = apply(h)
 	}
-	d.derivedAdapters = make([]slog.Handler, len(state.adapters))
-	for i, adapter := range state.adapters {
-		hasGroup, hasAttr := d.group != "", len(d.attrs) > 0
-		handler := adapter.handler
-		if hasGroup && hasAttr {
-			handler = adapter.WithGroup(d.group).WithAttrs(d.attrs)
-		} else if hasGroup {
-			handler = adapter.WithGroup(d.group)
-		} else if hasAttr {
-			handler = adapter.WithAttrs(d.attrs)
-		}
-		d.derivedAdapters[i] = handler
-	}
-
 	return d
+}
+
+// rootHandlers are the adapters a first With or WithGroup applies to.
+func rootHandlers(root *handler) []slog.Handler {
+	state := root.state.Load()
+	handlers := make([]slog.Handler, len(state.adapters))
+	for i, adapter := range state.adapters {
+		handlers[i] = adapter
+	}
+	return handlers
 }
 
 // Enabled checks if the root handler enables the given level.
@@ -516,7 +508,7 @@ func (d *derivedAdapter) Enabled(ctx context.Context, level slog.Level) bool {
 	return d.root.Enabled(ctx, level)
 }
 
-// Handle processes a log record with added attributes and group.
+// Handle passes a record to the adapters that take its level.
 func (d *derivedAdapter) Handle(ctx context.Context, record slog.Record) error {
 	state := d.root.state.Load()
 	if state.disposed {
@@ -525,12 +517,13 @@ func (d *derivedAdapter) Handle(ctx context.Context, record slog.Record) error {
 
 	// Process record
 	pr := state.processor.process(ctx, record)
-	pr.Record.AddAttrs(d.attrs...)
 
-	// Handle with derived adapters
 	var errs []error
 
-	for _, handler := range d.derivedAdapters {
+	for _, handler := range d.handlers {
+		if !handler.Enabled(ctx, pr.Record.Level) {
+			continue
+		}
 		if pr.isHTTP {
 			if httpAdapter, ok := handler.(AdapterWithHTTPHandle); ok {
 				if err := httpAdapter.HTTP(ctx, pr.http.Method, pr.http.Code, pr.http.Path, pr.Record); err != nil {
@@ -545,7 +538,7 @@ func (d *derivedAdapter) Handle(ctx context.Context, record slog.Record) error {
 			}
 			continue
 		}
-		if err := handler.Handle(ctx, pr.Record); err != nil {
+		if err := handler.Handle(ctx, pr.Record.Clone()); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -558,21 +551,11 @@ func (d *derivedAdapter) WithAttrs(attrs []slog.Attr) slog.Handler {
 	if state.disposed {
 		return DiscardAdapter
 	}
+	attrs = state.processor.processAttrs(attrs)
 	if len(attrs) == 0 {
 		return d
 	}
-	attrs = state.processor.processAttrs(attrs)
-
-	// Chain attributes
-	combinedAttrs := make([]slog.Attr, 0, len(d.attrs)+len(attrs))
-	combinedAttrs = append(combinedAttrs, d.attrs...)
-	combinedAttrs = append(combinedAttrs, attrs...)
-
-	return newDerivedAdapter(
-		d.root,
-		d.group,
-		combinedAttrs,
-	)
+	return derive(d.root, d.handlers, func(h slog.Handler) slog.Handler { return h.WithAttrs(attrs) })
 }
 
 // WithGroup returns a new derived adapter with the specified group name.
@@ -584,10 +567,5 @@ func (d *derivedAdapter) WithGroup(name string) slog.Handler {
 	if state.disposed {
 		return DiscardAdapter
 	}
-
-	return newDerivedAdapter(
-		d.root,
-		d.group+"."+name,
-		d.attrs,
-	)
+	return derive(d.root, d.handlers, func(h slog.Handler) slog.Handler { return h.WithGroup(name) })
 }
