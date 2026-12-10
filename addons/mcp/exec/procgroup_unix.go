@@ -31,3 +31,13 @@ func terminateGroup(cmd *exec.Cmd) error {
 	}
 	return nil
 }
+
+// killGroup sends SIGKILL to the process group. It is a no-op if the group no
+// longer exists, so it is safe to call after the leader has been reaped: it
+// catches grandchildren that survived SIGTERM.
+func killGroup(cmd *exec.Cmd) {
+	if cmd.Process == nil {
+		return
+	}
+	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+}

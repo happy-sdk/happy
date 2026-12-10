@@ -19,3 +19,6 @@ func terminateGroup(cmd *exec.Cmd) error {
 	}
 	return cmd.Process.Kill()
 }
+
+// killGroup is a no-op on Windows; terminateGroup already kills the process.
+func killGroup(cmd *exec.Cmd) {}

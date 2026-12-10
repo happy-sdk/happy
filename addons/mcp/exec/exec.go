@@ -37,6 +37,10 @@ var (
 // DefaultTimeout bounds a tool that declares none.
 const DefaultTimeout = 2 * time.Minute
 
+// killGrace is how long a timed-out command gets to exit after SIGTERM before
+// it is killed.
+const killGrace = 500 * time.Millisecond
+
 // MaxOutput caps captured output so a runaway command cannot exhaust memory or
 // blow past what a client will accept in one response.
 const MaxOutput = 1 << 20 // 1 MiB
@@ -129,6 +133,10 @@ func Run(ctx context.Context, req Request) (*Result, error) {
 	// cancelling only the parent leaves them running past the timeout.
 	configureProcessGroup(cmd)
 	cmd.Cancel = func() error { return terminateGroup(cmd) }
+	// A command may trap SIGTERM or leave grandchildren holding the output
+	// pipe. After the grace period Wait force-kills the leader and closes the
+	// pipes, and killGroup below finishes off the rest of the group.
+	cmd.WaitDelay = killGrace
 
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
@@ -137,6 +145,9 @@ func Run(ctx context.Context, req Request) (*Result, error) {
 	started := time.Now()
 	runErr := cmd.Run()
 	elapsed := time.Since(started)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		killGroup(cmd)
+	}
 
 	res := &Result{Duration: elapsed}
 	out := buf.Bytes()
