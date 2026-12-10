@@ -234,3 +234,25 @@ func TestResolveCwdRejectsSymlinkEscape(t *testing.T) {
 		t.Fatalf("missing cwd: got %v, want a non-outside error", err)
 	}
 }
+
+func TestCappedBuffer(t *testing.T) {
+	b := &cappedBuffer{max: 10}
+	for _, w := range []string{"01234", "56789"} {
+		if n, err := b.Write([]byte(w)); n != 5 || err != nil {
+			t.Fatalf("Write = %d, %v", n, err)
+		}
+	}
+	if b.truncated || string(b.buf) != "0123456789" {
+		t.Fatalf("exactly max: truncated=%v buf=%q", b.truncated, b.buf)
+	}
+	if n, err := b.Write([]byte("x")); n != 1 || err != nil {
+		t.Fatalf("Write = %d, %v", n, err)
+	}
+	if !b.truncated || len(b.buf) != 10 {
+		t.Fatalf("over max: truncated=%v len=%d", b.truncated, len(b.buf))
+	}
+	big := &cappedBuffer{max: 4}
+	if n, _ := big.Write(make([]byte, 1<<20)); n != 1<<20 || len(big.buf) != 4 || cap(big.buf) > 1024 {
+		t.Fatalf("large write retained len=%d cap=%d", len(big.buf), cap(big.buf))
+	}
+}

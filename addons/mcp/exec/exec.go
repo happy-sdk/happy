@@ -16,7 +16,6 @@
 package exec
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -138,9 +137,9 @@ func Run(ctx context.Context, req Request) (*Result, error) {
 	// pipes, and killGroup below finishes off the rest of the group.
 	cmd.WaitDelay = killGrace
 
-	var buf bytes.Buffer
-	cmd.Stdout = &buf
-	cmd.Stderr = &buf
+	buf := &cappedBuffer{max: MaxOutput}
+	cmd.Stdout = buf
+	cmd.Stderr = buf
 
 	started := time.Now()
 	runErr := cmd.Run()
@@ -150,12 +149,8 @@ func Run(ctx context.Context, req Request) (*Result, error) {
 	}
 
 	res := &Result{Duration: elapsed}
-	out := buf.Bytes()
-	if len(out) > MaxOutput {
-		out = out[:MaxOutput]
-		res.Truncated = true
-	}
-	res.Output = string(out)
+	res.Output = string(buf.buf)
+	res.Truncated = buf.truncated
 
 	if runErr != nil {
 		var exitErr *exec.ExitError
@@ -169,6 +164,26 @@ func Run(ctx context.Context, req Request) (*Result, error) {
 		}
 	}
 	return res, nil
+}
+
+// cappedBuffer retains at most max bytes and discards the rest, while still
+// reporting full writes so the child never blocks on a full pipe.
+type cappedBuffer struct {
+	buf       []byte
+	max       int
+	truncated bool
+}
+
+func (c *cappedBuffer) Write(p []byte) (int, error) {
+	if room := c.max - len(c.buf); len(p) <= room {
+		c.buf = append(c.buf, p...)
+	} else {
+		if room > 0 {
+			c.buf = append(c.buf, p[:room]...)
+		}
+		c.truncated = true
+	}
+	return len(p), nil
 }
 
 // resolveCwd confines the working directory to the repository. A manifest that
