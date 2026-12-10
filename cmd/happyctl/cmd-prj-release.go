@@ -6,7 +6,6 @@ package main
 
 import (
 	"fmt"
-	"os/exec"
 
 	"github.com/happy-sdk/happy/addons/devel/project"
 	"github.com/happy-sdk/happy/sdk/action"
@@ -22,8 +21,10 @@ func (s *state) cmdProjectRelease() *command.Command {
 			Category:    "project",
 		}).
 		Disable(func(sess *session.Context) error {
-			_, err := exec.LookPath("go")
-			if err != nil {
+			if err := s.disableUnlessProject(); err != nil {
+				return err
+			}
+			if err := requireGo(); err != nil {
 				return err
 			}
 			prj, err := s.Project()
@@ -34,7 +35,7 @@ func (s *state) cmdProjectRelease() *command.Command {
 			if !prj.Config().Get("releaser.enabled").Value().Bool() {
 				return fmt.Errorf("%w: releaser disabled", project.Error)
 			}
-			return err
+			return nil
 		}).
 		WithFlags(
 			cli.NewBoolFlag("skip-lint", false, "skip running linters"),

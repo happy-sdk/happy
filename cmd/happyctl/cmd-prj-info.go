@@ -23,10 +23,7 @@ func (s *state) cmdProjectInfo() *command.Command {
 			Category:    "project",
 		}).
 		Disable(func(sess *session.Context) error {
-			if !s.Found() {
-				return fmt.Errorf("project not found")
-			}
-			return nil
+			return s.disableUnlessProject()
 		}).
 		Do(func(sess *session.Context, args action.Args) error {
 			prj, err := s.Project()

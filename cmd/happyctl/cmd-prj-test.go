@@ -5,9 +5,6 @@
 package main
 
 import (
-	"fmt"
-	"os/exec"
-
 	"github.com/happy-sdk/happy/sdk/action"
 	"github.com/happy-sdk/happy/sdk/cli/command"
 	"github.com/happy-sdk/happy/sdk/session"
@@ -20,11 +17,10 @@ func (s *state) cmdProjectTest() *command.Command {
 			Category:    "project",
 		}).
 		Disable(func(sess *session.Context) error {
-			if !s.Found() {
-				return fmt.Errorf("project not found")
+			if err := s.disableUnlessProject(); err != nil {
+				return err
 			}
-			_, err := exec.LookPath("go")
-			return err
+			return requireGo()
 		}).
 		Do(func(sess *session.Context, args action.Args) error {
 			prj, err := s.Project()

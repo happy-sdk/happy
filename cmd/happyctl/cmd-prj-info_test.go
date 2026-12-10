@@ -5,6 +5,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -60,4 +61,32 @@ func sliceVar(t *testing.T, name string, items ...string) vars.Variable {
 		t.Fatal(err)
 	}
 	return variable
+}
+
+func TestDisableReasons(t *testing.T) {
+	s := &state{}
+	if err := s.disableUnlessProject(); err == nil || !strings.Contains(err.Error(), "not inside a happy project") {
+		t.Errorf("expected project-not-found reason, got %v", err)
+	}
+	s.markFound(t.TempDir())
+	if err := s.disableUnlessProject(); err != nil {
+		t.Errorf("unexpected error %v", err)
+	}
+}
+
+func TestCheckWorkDir(t *testing.T) {
+	dir := t.TempDir()
+	if err := checkWorkDir(dir); err != nil {
+		t.Errorf("dir: %v", err)
+	}
+	if err := checkWorkDir(dir + "/nonexistent"); err == nil || !strings.Contains(err.Error(), "--wd") {
+		t.Errorf("missing dir: got %v", err)
+	}
+	f := dir + "/file"
+	if err := os.WriteFile(f, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkWorkDir(f); err == nil || !strings.Contains(err.Error(), "not a directory") {
+		t.Errorf("file: got %v", err)
+	}
 }

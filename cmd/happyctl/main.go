@@ -5,6 +5,9 @@
 package main
 
 import (
+	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
 
@@ -119,6 +122,9 @@ func main() {
 			if err != nil {
 				return err
 			}
+			if err := checkWorkDir(wd); err != nil {
+				return err
+			}
 
 			if err := sess.Opts().Set("app.fs.path.wd", wd); err != nil {
 				return err
@@ -188,4 +194,33 @@ func (s *state) open(sess *session.Context) error {
 		return nil
 	}
 	return project.ErrOpeningProject
+}
+
+// checkWorkDir returns an error unless dir is an existing directory.
+func checkWorkDir(dir string) error {
+	fi, err := os.Stat(dir)
+	if err != nil {
+		return fmt.Errorf("invalid --wd: %w", err)
+	}
+	if !fi.IsDir() {
+		return fmt.Errorf("invalid --wd: %s is not a directory", dir)
+	}
+	return nil
+}
+
+// disableUnlessProject is the shared first check of project command Disable
+// funcs. It must run before any call to Project().
+func (s *state) disableUnlessProject() error {
+	if !s.Found() {
+		return fmt.Errorf("%w: not inside a happy project (no project found from the working directory)", project.Error)
+	}
+	return nil
+}
+
+// requireGo returns an error naming the missing go toolchain.
+func requireGo() error {
+	if _, err := exec.LookPath("go"); err != nil {
+		return fmt.Errorf("go toolchain not found in PATH: %w", err)
+	}
+	return nil
 }

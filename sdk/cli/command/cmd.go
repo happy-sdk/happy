@@ -316,11 +316,7 @@ func (c *Cmd) ExecBefore(sess *session.Context) (err error) {
 	}
 
 	if c.CheckDisabled(sess) {
-		if c.cnf.Get("fail_disabled").Value().Bool() {
-			return fmt.Errorf("%w: %s", ErrCommandNotAllowed, c.name)
-		} else {
-			return fmt.Errorf("%w: %s disabled", Error, c.name)
-		}
+		return c.disabledError()
 	}
 	// dereference parent
 	c.parent = nil
@@ -437,6 +433,21 @@ func (c *Cmd) ExecAfterAlways(sess *session.Context, err error) error {
 	// dereference after always action
 	c.afterAlwaysAction = nil
 	return nil
+}
+
+// disabledError builds the error returned when a disabled command is invoked.
+// It includes the reason reported by the Disable action when there is one.
+func (c *Cmd) disabledError() error {
+	if c.cnf.Get("fail_disabled").Value().Bool() {
+		if c.err != nil {
+			return fmt.Errorf("%w: %s: %w", ErrCommandNotAllowed, c.name, c.err)
+		}
+		return fmt.Errorf("%w: %s", ErrCommandNotAllowed, c.name)
+	}
+	if c.err != nil {
+		return fmt.Errorf("%w: %s disabled: %w", Error, c.name, c.err)
+	}
+	return fmt.Errorf("%w: %s disabled", Error, c.name)
 }
 
 func (c *Cmd) callSharedBeforeAction(sess *session.Context) error {

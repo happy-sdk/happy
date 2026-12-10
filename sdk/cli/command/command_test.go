@@ -6,8 +6,12 @@ package command
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"strings"
 	"testing"
+
+	"github.com/happy-sdk/happy/pkg/settings"
 )
 
 // recordingHandler is a minimal slog.Handler that records whether it
@@ -58,5 +62,25 @@ func TestNewValidCommand(t *testing.T) {
 	}
 	if cmd.Name() != "valid-name" {
 		t.Errorf("Name() = %q, want %q", cmd.Name(), "valid-name")
+	}
+}
+
+// TestDisabledErrorIncludesReason: the error returned for a disabled command
+// must carry the reason returned by its Disable action.
+func TestDisabledErrorIncludesReason(t *testing.T) {
+	reason := errors.New("project not found")
+	for _, fail := range []bool{false, true} {
+		c := &Cmd{name: "info", cnf: New("info", Config{FailDisabled: settings.Bool(fail)}).cnf, err: reason}
+		err := c.disabledError()
+		if !errors.Is(err, reason) || !strings.Contains(err.Error(), "project not found") {
+			t.Errorf("fail_disabled=%v: error %q does not include reason", fail, err)
+		}
+		if !strings.Contains(err.Error(), "info") {
+			t.Errorf("error %q does not name the command", err)
+		}
+	}
+	c := &Cmd{name: "info", cnf: New("info", Config{}).cnf}
+	if err := c.disabledError(); !strings.Contains(err.Error(), "info disabled") {
+		t.Errorf("unexpected error %q", err)
 	}
 }

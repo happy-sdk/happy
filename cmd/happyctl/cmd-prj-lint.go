@@ -20,8 +20,8 @@ func (s *state) cmdProjectLint() *command.Command {
 			Category:    "project",
 		}).
 		Disable(func(sess *session.Context) error {
-			if !s.Found() {
-				return fmt.Errorf("project not found")
+			if err := s.disableUnlessProject(); err != nil {
+				return err
 			}
 			prj, err := s.Project()
 			if err != nil {
