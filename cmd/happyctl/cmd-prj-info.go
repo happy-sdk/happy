@@ -6,8 +6,10 @@ package main
 
 import (
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/happy-sdk/happy/pkg/strings/textfmt"
+	"github.com/happy-sdk/happy/pkg/vars"
 	"github.com/happy-sdk/happy/pkg/version"
 	"github.com/happy-sdk/happy/sdk/action"
 	"github.com/happy-sdk/happy/sdk/cli/command"
@@ -55,7 +57,7 @@ func (s *state) cmdProjectInfo() *command.Command {
 			infotbl.AddRow("KEY", "VALUE", "KIND", "IS SET", "DEFAULT")
 			infotbl.AddDivider()
 			for c := range cnf.All() {
-				infotbl.AddRow(fmt.Sprintf("config.%s", c.Key()), c.Value().String(), c.Kind().String(), fmt.Sprint(c.IsSet()), truncate(c.Default().String(), 12))
+				infotbl.AddRow(configRow(fmt.Sprintf("config.%s", c.Key()), c.Value(), c.Kind(), c.IsSet(), c.Default())...)
 			}
 
 			fmt.Println(infotbl.String())
@@ -64,12 +66,22 @@ func (s *state) cmdProjectInfo() *command.Command {
 		})
 }
 
+// configRow renders a config entry as table columns using human readable values.
+func configRow(key string, value vars.Variable, kind fmt.Stringer, isSet bool, def vars.Variable) []string {
+	return []string{key, value.Display(), kind.String(), fmt.Sprint(isSet), truncate(def.Display(), 12)}
+}
+
+// truncate shortens s to at most maxLen runes, never splitting a rune.
 func truncate(s string, maxLen int) string {
-	if len(s) <= maxLen {
+	if maxLen < 0 {
+		maxLen = 0
+	}
+	if utf8.RuneCountInString(s) <= maxLen {
 		return s
 	}
+	r := []rune(s)
 	if maxLen <= 3 {
-		return s[:maxLen]
+		return string(r[:maxLen])
 	}
-	return s[:maxLen-3] + "..."
+	return string(r[:maxLen-3]) + "..."
 }
