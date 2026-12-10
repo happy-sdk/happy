@@ -103,3 +103,26 @@ func TestSaveToCacheMissingDir(t *testing.T) {
 		t.Fatal("saveToCache must not create the cache directory")
 	}
 }
+
+func TestSaveToCacheRoundTripEmptyVersions(t *testing.T) {
+	cacheDir, wd := t.TempDir(), t.TempDir()
+	sess := cacheSession(t, cacheDir, wd, time.Hour)
+	api := New()
+
+	in := []project.DirInfo{
+		{Path: "/novers", HasGit: true},
+		{Path: "/full", HappyVersion: "v1.2.3", Version: "v0.1.0", DependsOnHappy: true},
+	}
+	if err := api.saveToCache(sess, in, false, false); err != nil {
+		t.Fatal(err)
+	}
+	got, found := api.loadFromCache(sess, false, false)
+	if !found || len(got) != 2 {
+		t.Fatalf("round trip failed: found=%v got=%+v", found, got)
+	}
+	for i := range in {
+		if got[i] != in[i] {
+			t.Errorf("project %d = %+v, want %+v", i, got[i], in[i])
+		}
+	}
+}

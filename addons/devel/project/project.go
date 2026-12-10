@@ -5,6 +5,7 @@
 package project
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -77,6 +78,38 @@ type DirInfo struct {
 	Version        version.Version `json:"version"`
 	DependsOnHappy bool            `json:"depends_on_happy"`
 	HasGit         bool            `json:"has_git"`
+}
+
+// UnmarshalJSON decodes a DirInfo, treating empty version strings as unset
+// (version.Version itself rejects them). Projects without a happy dependency
+// or version are marshaled with empty versions.
+func (d *DirInfo) UnmarshalJSON(b []byte) error {
+	type plain DirInfo
+	aux := struct {
+		*plain
+		HappyVersion string `json:"happy_version"`
+		Version      string `json:"version"`
+	}{plain: (*plain)(d)}
+	if err := json.Unmarshal(b, &aux); err != nil {
+		return err
+	}
+	d.HappyVersion, d.Version = "", ""
+	for _, f := range []struct {
+		in  string
+		out *version.Version
+	}{{aux.HappyVersion, &d.HappyVersion}, {aux.Version, &d.Version}} {
+		if f.in == "" {
+			continue
+		}
+		raw, err := json.Marshal(f.in)
+		if err != nil {
+			return err
+		}
+		if err := f.out.UnmarshalJSON(raw); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func Detect(dir string) (info DirInfo, found bool, err error) {
