@@ -191,6 +191,10 @@ func (rt *Runtime) Start() {
 	rt.evch = nil
 
 	canRecover := rt.sess.CanRecover(err)
+	if !canRecover && err == nil {
+		// the command returned, but the session was ended under it
+		err = rt.sess.Err()
+	}
 
 	if !canRecover {
 		if e := rt.cmd.ExecAfterFailure(rt.sess, err); e != nil {

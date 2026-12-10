@@ -5,6 +5,7 @@
 package session
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -455,4 +456,25 @@ func TestCreateTestSession_ConcurrentAccess(t *testing.T) {
 	// Verify logs were written
 	logOutput := buf.String()
 	testutils.Assert(t, logOutput != "", "expected concurrent logs to be written")
+}
+
+// How the session ended decides, not only what the command returned: a signal
+// the application waited for is a successful exit, any other end is not.
+func TestCanRecoverFollowsHowTheSessionEnded(t *testing.T) {
+	for name, test := range map[string]struct {
+		ended, returned error
+		want            bool
+	}{
+		"stopped by the user":                     {ErrExitSuccess, nil, true},
+		"stopped by the user, returning why":      {ErrExitSuccess, ErrExitSuccess, true},
+		"stopped by the user, but failing":        {ErrExitSuccess, errors.New("broke"), false},
+		"interrupted":                             {context.Canceled, nil, false},
+		"interrupted, claiming a successful exit": {context.Canceled, ErrExitSuccess, false},
+	} {
+		sess, _, cleanup, err := CreateTestSession(nil)
+		testutils.NoError(t, err)
+		sess.Destroy(test.ended)
+		testutils.Equal(t, test.want, sess.CanRecover(test.returned), name)
+		cleanup()
+	}
 }

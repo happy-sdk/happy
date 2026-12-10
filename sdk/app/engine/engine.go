@@ -772,7 +772,7 @@ func (e *Engine) serviceStart(sess *session.Context, svcurl string) {
 			slog.String("err", err.Error()),
 			sarg,
 		)
-		if e.state == engineRunning && svcc.CanRetry() && sess.CanRecover(nil) {
+		if e.state == engineRunning && svcc.CanRetry() && sess.Err() == nil {
 			sess.Log().Log(sess.Context(), logging.LevelNotice.Level(), "retrying to start the service 1", sarg, slog.Int("retry", svcc.Retries()))
 			go e.serviceStart(sess, svcaddr.String())
 		}
@@ -864,7 +864,7 @@ func (e *Engine) serviceStop(sess *session.Context, svcurl string, err error) {
 	if stoperr := svcc.Stop(sess, serr); stoperr != nil {
 		sess.Log().Error("failed to stop service", slog.String("err", stoperr.Error()), sarg)
 	} else {
-		if err == nil && e.state == engineRunning && svcc.CanRetry() && sess.CanRecover(nil) {
+		if err == nil && e.state == engineRunning && svcc.CanRetry() && sess.Err() == nil {
 			sess.Log().Log(sess.Context(), logging.LevelNotice.Level(), "retrying to start the service 2", sarg, slog.Int("retry", svcc.Retries()))
 			go e.serviceStart(sess, svcurl)
 		}

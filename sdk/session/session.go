@@ -66,9 +66,8 @@ type Context struct {
 	readyCancel context.CancelFunc
 	readyEvent  events.Event
 
-	terminated bool
-	sigCtx     context.Context // os signal listener
-	sigCancel  context.CancelFunc
+	sigCtx    context.Context // os signal listener
+	sigCancel context.CancelFunc
 
 	svss map[string]*service.Info
 	apis map[string]api.Provider
@@ -342,24 +341,16 @@ func (c *Context) Dispatch(ev events.Event) {
 	c.mu.Unlock()
 }
 
+// CanRecover reports whether a command that returned err ended well: it did not
+// fail, and the session was not ended by anything but a successful exit, which
+// is what a SIGINT or SIGTERM is once the application waits for it (see Wait).
 func (c *Context) CanRecover(err error) bool {
-
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	if c.err != nil && !errors.Is(err, ErrExitSuccess) {
+	if c.err != nil && !errors.Is(c.err, ErrExitSuccess) {
 		return false
 	}
-
-	if c.allowUserCancel && c.terminated {
-		c.Log().Warn("session terminated by user")
-		return true
-	}
-
-	if err == nil {
-		return true
-	}
-
-	return false
+	return err == nil || errors.Is(err, ErrExitSuccess)
 }
 
 func (c *Context) ServiceInfo(svcaddr string) (*service.Info, error) {
