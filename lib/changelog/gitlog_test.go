@@ -148,3 +148,23 @@ func TestFromCommitsBreakingStopsAtFooter(t *testing.T) {
 	testutils.NoError(t, err)
 	testutils.Equal(t, "gone more", r.Breaking()[0].Subject, "footer must end breaking")
 }
+
+func TestParseGitLogMessageBodyFieldMarkers(t *testing.T) {
+	log := ":COMMIT_START:\nSHORT:a\nLONG:along\nAUTHOR:Jane\nMESSAGE:fix: a\n\nSHORT: not a field\nLONG: x\nAUTHOR: y\nMESSAGE: z\n:COMMIT_END:\n"
+
+	r, err := ParseGitLog(log)
+	testutils.NoError(t, err)
+	testutils.Equal(t, 1, len(r.Entries()), "unexpected entry count")
+	e := r.Entries()[0]
+	testutils.Equal(t, "a", e.ShortHash, "short hash overwritten by message body")
+	testutils.Equal(t, "along", e.LongHash, "long hash overwritten by message body")
+	testutils.Equal(t, "Jane", e.Author, "author overwritten by message body")
+}
+
+func TestParseGitLogLongLine(t *testing.T) {
+	log := ":COMMIT_START:\nMESSAGE:fix: " + strings.Repeat("x", 100000) + "\n:COMMIT_END:\n"
+
+	r, err := ParseGitLog(log)
+	testutils.NoError(t, err)
+	testutils.Equal(t, 1, len(r.Entries()), "unexpected entry count")
+}

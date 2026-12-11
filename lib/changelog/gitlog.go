@@ -6,6 +6,7 @@ package changelog
 
 import (
 	"bufio"
+	"io"
 	"regexp"
 	"strings"
 )
@@ -25,19 +26,41 @@ type Commit struct {
 //
 // into a Release, classifying each conventional-commit message into regular
 // changes or breaking changes.
+//
+// Field markers (SHORT:, LONG:, AUTHOR:, MESSAGE:) are recognised only outside
+// the MESSAGE field. Once MESSAGE: has started, every line belongs to the
+// message, whatever it looks like, until a line starting with :COMMIT_END: or
+// :COMMIT_START: terminates it; hash and author fields are never overwritten
+// from message lines. Lines of any length are accepted.
 func ParseGitLog(log string) (*Release, error) {
 	var commits []Commit
-	scanner := bufio.NewScanner(strings.NewReader(log))
+	reader := bufio.NewReader(strings.NewReader(log))
 	var currentCommit Commit
 	var currentField *string
+	inMessage := false
 
-	for scanner.Scan() {
-		line := scanner.Text()
+	for {
+		line, err := reader.ReadString('\n')
+		if err != nil && err != io.EOF {
+			return nil, err
+		}
+		if line == "" && err == io.EOF {
+			break
+		}
+		line = strings.TrimSuffix(line, "\n")
+		line = strings.TrimSuffix(line, "\r")
 
 		switch {
 		case strings.HasPrefix(line, ":COMMIT_START:"):
 			currentCommit = Commit{}
 			currentField = nil
+			inMessage = false
+		case strings.HasPrefix(line, ":COMMIT_END:"):
+			commits = append(commits, currentCommit)
+			currentField = nil
+			inMessage = false
+		case inMessage:
+			*currentField += "\n" + line
 		case strings.HasPrefix(line, "SHORT:"):
 			currentField = &currentCommit.shortHash
 			*currentField = strings.TrimPrefix(line, "SHORT:")
@@ -50,15 +73,14 @@ func ParseGitLog(log string) (*Release, error) {
 		case strings.HasPrefix(line, "MESSAGE:"):
 			currentField = &currentCommit.message
 			*currentField = strings.TrimPrefix(line, "MESSAGE:")
-		case strings.HasPrefix(line, ":COMMIT_END:"):
-			commits = append(commits, currentCommit)
+			inMessage = true
 		case currentField != nil:
 			*currentField += "\n" + line
 		}
-	}
 
-	if err := scanner.Err(); err != nil {
-		return nil, err
+		if err == io.EOF {
+			break
+		}
 	}
 
 	return FromCommits(commits)
