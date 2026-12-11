@@ -165,24 +165,27 @@ func (tr *Runner) Run() error {
 }
 
 func (tr *Runner) captureOutput(pr *os.File) {
-	scanner := bufio.NewScanner(pr)
+	// bufio.Reader has no line length limit (unlike bufio.Scanner), so a long
+	// line can never stop us from draining the pipe and block the writer.
+	reader := bufio.NewReader(pr)
 	for {
 		select {
 		case <-tr.ctx.Done():
 			return
 		default:
-			if !scanner.Scan() {
-				return
-			}
-			output := strings.TrimRight(scanner.Text(), " ")
-			if output != "" {
-				for line := range strings.SplitSeq(output, "\n") {
-					line := strings.TrimRight(line, " ")
-					if line != "" {
-						tr.program.Send(OutputMsg("\r" + line))
-					}
+		}
+		text, err := reader.ReadString('\n')
+		output := strings.TrimRight(text, " \r\n")
+		if output != "" {
+			for line := range strings.SplitSeq(output, "\n") {
+				line := strings.TrimRight(line, " ")
+				if line != "" {
+					tr.program.Send(OutputMsg("\r" + line))
 				}
 			}
+		}
+		if err != nil {
+			return
 		}
 	}
 }
