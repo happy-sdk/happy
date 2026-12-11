@@ -462,15 +462,20 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 					}
 					lastSize = info.Size()
 
-					// Read any existing content in the new file
-					if lastSize > 0 && !scanTerminated(ctx, currentFile, false, yield) {
-						return
-					}
-
 					err = watcher.Add(absPath)
 					if err != nil {
 						yield("", err)
 						return
+					}
+
+					// Read any content already in the new file. Done after
+					// watcher.Add: data written between open and Add produces
+					// no event, so it must be picked up here.
+					if !scanTerminated(ctx, currentFile, false, yield) {
+						return
+					}
+					if info, err := currentFile.Stat(); err == nil {
+						lastSize = info.Size()
 					}
 				}
 			case err, ok := <-watcher.Errors():

@@ -32,7 +32,8 @@ import (
 type fakeWatcher struct {
 	mu           sync.Mutex
 	addCalls     int
-	failAddAt    int // 1-indexed Add() call to fail; 0 = never
+	failAddAt    int            // 1-indexed Add() call to fail; 0 = never
+	onAdd        func(call int) // optional hook run on each Add, before it returns
 	events       chan fsnotify.Event
 	errors       chan error
 	attached     chan struct{}
@@ -51,7 +52,12 @@ func (f *fakeWatcher) Add(string) error {
 	f.mu.Lock()
 	f.addCalls++
 	failNow := f.failAddAt != 0 && f.addCalls == f.failAddAt
+	hook := f.onAdd
+	call := f.addCalls
 	f.mu.Unlock()
+	if hook != nil {
+		hook(call)
+	}
 	f.attachedOnce.Do(func() { close(f.attached) })
 	if failNow {
 		return errors.New("add failure")
@@ -1492,6 +1498,9 @@ func TestTailFileRotationWaitsForNewFile(t *testing.T) {
 		fake.events <- fsnotify.Event{Op: fsnotify.Rename}
 		time.Sleep(150 * time.Millisecond)
 		_ = os.WriteFile(path, []byte("new\n"), 0644)
+		// A real watcher reports the write; the fake must too, since the
+		// file may have been opened while still empty.
+		fake.events <- fsnotify.Event{Op: fsnotify.Write}
 	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -1508,6 +1517,40 @@ func TestTailFileRotationWaitsForNewFile(t *testing.T) {
 		}
 	}
 	testutils.Equal(t, "late-old,new", strings.Join(got, ","), "old content must be drained, then new file read")
+}
+
+// TestTailFileRotationContentLandsAfterReopen: the new file is empty when
+// reopened and its content arrives before the watcher is re-added, so no
+// further Write event will ever be sent for it.
+func TestTailFileRotationContentLandsAfterReopen(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "app.log")
+	testutils.NoError(t, os.WriteFile(path, []byte("x\n"), 0644))
+
+	fake := newFakeWatcher()
+	fake.onAdd = func(call int) {
+		if call == 2 {
+			appendToFileNoErr(path, "new\n")
+		}
+	}
+	withFakeWatcher(t, fake)
+	mutateAfterAttach(fake, func() {
+		_ = os.Rename(path, path+".1")
+		_ = os.WriteFile(path, nil, 0644)
+		fake.events <- fsnotify.Event{Op: fsnotify.Rename}
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	var got []string
+	for line, err := range TailFile(ctx, path, -1) {
+		if !testutils.NoError(t, err) {
+			return
+		}
+		got = append(got, line)
+		break
+	}
+	testutils.Equal(t, "new", strings.Join(got, ","))
 }
 
 func TestTailFileRotationNewFileNeverAppearsCtxCancel(t *testing.T) {
