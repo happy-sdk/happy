@@ -1,2 +1,4 @@
+github.com/happy-sdk/happy/pkg/devel/testutils v1.100.0 h1:V0rIJf/gqYUdkYxjhggeCJypXK15K5hxyXUl+02CWwE=
+github.com/happy-sdk/happy/pkg/devel/testutils v1.100.0/go.mod h1:neqQCJrkhJjB/rWJLEtZAXu9aGp8DX7JsKQFN0xSAJI=
 github.com/happy-sdk/happy/pkg/tui v1.100.0 h1:oMBXZfNi+BWq0FNJWH1a0ZXhcinviSLOW6UGL1w/OOI=
 github.com/happy-sdk/happy/pkg/tui v1.100.0/go.mod h1:xmaqbJ9ig3L1naEQ268TAN5nns9KU0up151ZQoPGRr4=

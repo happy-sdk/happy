@@ -7,6 +7,7 @@ package branding
 import (
 	"testing"
 
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/tui/ansicolor"
 )
 
@@ -83,4 +84,28 @@ func TestDefaultANSITheme(t *testing.T) {
 	if !brand.ANSI().Primary.Valid() {
 		t.Error("expected default ANSI theme to have a valid Primary color")
 	}
+}
+
+func TestBuildReturnsIndependentCopy(t *testing.T) {
+	b := New(Info{Name: "a"})
+	first, err := b.Build()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	theme := first.ANSI()
+
+	b.WithPalette(ColorPalette{Primary: "x"})
+	b.WithANSI(ansicolor.Theme{})
+	testutils.Equal(t, "", first.Colors().Primary, "earlier Brand palette mutated")
+	testutils.EqualAny(t, theme, first.ANSI(), "earlier Brand ANSI theme mutated")
+
+	second, err := b.Build()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.NotEqual(t, first, second, "two Builds returned the same pointer")
+
+	b.WithPalette(ColorPalette{Primary: "y"})
+	testutils.Equal(t, "x", second.Colors().Primary, "second Brand mutated")
+	testutils.Equal(t, "", first.Colors().Primary, "first Brand affected")
 }
