@@ -773,8 +773,9 @@ func TestBufferedAdapterFlush(t *testing.T) {
 					}
 				} else if tt.config.Adapter.Policy != AdapterPolicyDrop &&
 					i >= tt.config.Adapter.BufferSize && tt.expectError {
+					// A drop is not sticky: once the worker drains the buffer new
+					// records are accepted again, so only a dropped record errors.
 					expectDroppedErr = true
-					testutils.Error(t, err, "Handle() expected error for exhausted buffer")
 				} else if tt.config.Adapter.Policy == AdapterPolicyBlock && errors.Is(err, ErrAdapterBufferFull) {
 					expectDroppedErr = true
 				}
@@ -806,6 +807,13 @@ func TestBufferedAdapterFlush(t *testing.T) {
 
 			str := buf.String()
 			testutils.Assert(t, len(str) > 0, "expected reader to read more than 0 bytes")
+			if tt.expectError {
+				// Which records get dropped depends on worker timing, but every
+				// record is either written or counted as dropped.
+				lines := int64(strings.Count(str, "\n"))
+				testutils.Equal(t, int64(tt.recordsCount*2), lines+droppedRecords.Value(), "every record must be written or counted as dropped")
+				return
+			}
 			testutils.Equal(t, tt.expectedLines, strings.Count(str, "\n"), "Flush() should process expected number of records")
 		})
 	}

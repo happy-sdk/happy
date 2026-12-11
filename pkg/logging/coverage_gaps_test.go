@@ -28,7 +28,7 @@ func TestBufferedAdapterRecordHandleDropPolicyIncrementsDropped(t *testing.T) {
 	testutils.ErrorIs(t, b.RecordHandle(rec), ErrAdapterBufferFull)
 	testutils.Equal(t, int64(1), b.Dropped())
 	testutils.Equal(t, 2, b.records.Len())
-	testutils.ErrorIs(t, b.Err(), ErrAdapterBufferFull)
+	testutils.NoError(t, b.Err(), "a drop is counted, not sticky")
 }
 
 type batchRecorder struct {

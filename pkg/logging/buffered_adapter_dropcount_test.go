@@ -29,3 +29,23 @@ func TestBufferedAdapterDroppedCount(t *testing.T) {
 		})
 	}
 }
+
+// A drop is reported to the caller and counted; it must not poison the adapter
+// so that records are accepted again once the buffer has drained.
+func TestBufferedAdapterRecoversAfterDrop(t *testing.T) {
+	b := NewBufferedAdapter[Adapter](&DefaultAdapter{}, AdapterConfig{BufferSize: 2, Policy: AdapterPolicyDrop}, nil)
+	// keep the worker from starting so the buffer only drains when we say so
+	b.workerStart.Do(func() {})
+
+	for range 2 {
+		if !testutils.NoError(t, b.RecordHandle(Record{})) {
+			return
+		}
+	}
+	testutils.ErrorIs(t, b.RecordHandle(Record{}), ErrAdapterBufferFull)
+	testutils.NoError(t, b.Err(), "a drop must not set a sticky error")
+
+	b.records.TakeBatch(2) // drain
+	testutils.NoError(t, b.RecordHandle(Record{}), "record after drain must be accepted")
+	testutils.Equal(t, int64(1), b.Dropped())
+}

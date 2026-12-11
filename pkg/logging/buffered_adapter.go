@@ -168,7 +168,7 @@ func (b *BufferedAdapter[A]) RecordHandle(record Record) error {
 	if err := b.tryToBuffer(record); err == nil {
 		return nil
 	} else if !errors.Is(err, ErrAdapterBufferFullRetry) {
-		b.err.Store(NewAdapterError(err))
+		// a drop (already counted by tryToBuffer) is not a sticky adapter error
 		return err
 	}
 
@@ -187,7 +187,6 @@ func (b *BufferedAdapter[A]) RecordHandle(record Record) error {
 
 		if elapsed+backoffDuration >= b.config.RetryTimeout {
 			err := fmt.Errorf("%w: timeout after %d/%d attempts in %s", ErrAdapterBufferFull, attempt+1, b.config.MaxRetries, elapsed)
-			b.err.Store(NewAdapterError(err))
 			b.drop()
 			return err
 		}
@@ -197,8 +196,8 @@ func (b *BufferedAdapter[A]) RecordHandle(record Record) error {
 			continue
 		case <-retryCtx.Done():
 			err := fmt.Errorf("%w: retry failed after %d attempts elapsed %s", ErrAdapterBufferFull, attempt+1, time.Since(startTime))
-			b.err.Store(NewAdapterError(err))
 			b.drop()
+			return err
 		case <-b.stopCh:
 			b.drop()
 			return ErrAdapterDisposed
@@ -206,7 +205,6 @@ func (b *BufferedAdapter[A]) RecordHandle(record Record) error {
 	}
 	err := fmt.Errorf("%w max attempts reached %d record dropped", ErrAdapterBufferFull, b.config.MaxRetries)
 	b.drop()
-	b.err.Store(NewAdapterError(err))
 	return err
 }
 
@@ -318,9 +316,7 @@ func (b *BufferedAdapter[A]) tryToBuffer(record Record) (err error) {
 
 	if b.config.Policy == AdapterPolicyDrop {
 		b.drop()
-		err := ErrAdapterBufferFull
-		b.err.Store(NewAdapterError(err))
-		return err
+		return ErrAdapterBufferFull
 	}
 	select {
 	case b.flushCh <- 0:
