@@ -10,13 +10,15 @@ type Builder struct {
 	brand *Brand
 }
 
-// Build returns the configured Brand. The error return exists for forward
+// Build returns a copy of the configured Brand, so later Builder calls do not
+// affect Brands already built. The error return exists for forward
 // compatibility (e.g. future validation); it is currently always nil. An
 // empty Info (no name, no slug) is accepted, since some bootstrap paths
 // (e.g. under testing.Testing()) construct a Brand before a name or slug
 // has been resolved.
 func (b *Builder) Build() (*Brand, error) {
-	return b.brand, nil
+	c := *b.brand
+	return &c, nil
 }
 
 func (b *Builder) WithANSI(ansi ansicolor.Theme) *Builder {
