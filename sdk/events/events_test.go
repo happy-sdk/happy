@@ -8,35 +8,27 @@ import (
 	"testing"
 	"time"
 
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/vars"
 )
 
 func TestNew(t *testing.T) {
 	ev := New("scope", "key")
-	if ev.Scope() != "scope" || ev.Key() != "key" {
-		t.Errorf("got %q/%q", ev.Scope(), ev.Key())
-	}
-	if !ev.Time().IsZero() {
-		t.Error("template event must have zero Time")
-	}
-	if ev.Payload() != nil {
-		t.Error("template event must have no payload")
-	}
+	testutils.Assert(t, ev.Scope() == "scope" && ev.Key() == "key", "got %q/%q", ev.Scope(), ev.Key())
+	testutils.Assert(t, ev.Time().IsZero(), "template event must have zero Time")
+	testutils.Assert(t, ev.Payload() == nil, "template event must have no payload")
 }
 
 func TestNewStringValueDoNotPanic(t *testing.T) {
 	ev := New("s", "k")
 	defer func() {
 		if r := recover(); r != nil {
-			t.Fatalf("panic: %v", r)
+			testutils.Assert(t, false, "panic: %v", r)
+			t.FailNow()
 		}
 	}()
-	if s := ev.String(); s != "" {
-		t.Errorf("String() = %q, want empty", s)
-	}
-	if !ev.Value().Empty() {
-		t.Error("Value() of template event should be empty")
-	}
+	testutils.Equal(t, "", ev.String(), "String()")
+	testutils.Assert(t, ev.Value().Empty(), "Value() of template event should be empty")
 }
 
 func TestCreateKeepsScopeKeyAndSetsTime(t *testing.T) {
@@ -44,41 +36,27 @@ func TestCreateKeepsScopeKeyAndSetsTime(t *testing.T) {
 	before := time.Now()
 	ev := tpl.Create("val", nil)
 	after := time.Now()
-	if ev.Scope() != "scope" || ev.Key() != "key" {
-		t.Errorf("got %q/%q", ev.Scope(), ev.Key())
-	}
-	if ev.Time().Before(before) || ev.Time().After(after) {
-		t.Errorf("Time %v not in [%v,%v]", ev.Time(), before, after)
-	}
-	if ev.String() != "val" || ev.Value().String() != "val" {
-		t.Errorf("value = %q", ev.String())
-	}
-	if ev.Payload() != nil {
-		t.Error("nil payload should yield nil Payload")
-	}
-	if !tpl.Time().IsZero() {
-		t.Error("Create must not mutate the template")
-	}
+	testutils.Assert(t, ev.Scope() == "scope" && ev.Key() == "key", "got %q/%q", ev.Scope(), ev.Key())
+	testutils.Assert(t, !ev.Time().Before(before) && !ev.Time().After(after), "Time %v not in [%v,%v]", ev.Time(), before, after)
+	testutils.Assert(t, ev.String() == "val" && ev.Value().String() == "val", "value = %q", ev.String())
+	testutils.Assert(t, ev.Payload() == nil, "nil payload should yield nil Payload")
+	testutils.Assert(t, tpl.Time().IsZero(), "Create must not mutate the template")
 }
 
 func TestCreateWithPayload(t *testing.T) {
 	m := new(vars.Map)
-	if err := m.Store("a", "b"); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, m.Store("a", "b")) {
+		t.FailNow()
 	}
 	ev := New("s", "k").Create(nil, m)
-	if ev.Payload() == nil {
-		t.Fatal("expected payload")
+	if !testutils.Assert(t, ev.Payload() != nil, "expected payload") {
+		t.FailNow()
 	}
-	if got := ev.Payload().Get("a").String(); got != "b" {
-		t.Errorf("payload a = %q, want b", got)
-	}
+	testutils.Equal(t, "b", ev.Payload().Get("a").String(), "payload a")
 }
 
 func TestCreateInvalidValueIsNilValue(t *testing.T) {
 	ev := New("s", "k").Create(vars.NilValue, nil)
-	if ev.Value() != vars.NilValue {
-		t.Errorf("Value = %#v, want NilValue", ev.Value())
-	}
+	testutils.Assert(t, ev.Value() == vars.NilValue, "Value = %#v, want NilValue", ev.Value())
 	_ = ev.String() // must not panic
 }

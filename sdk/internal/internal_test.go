@@ -7,26 +7,21 @@ package internal
 import (
 	"strings"
 	"testing"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 func TestRuntimeCallerStr(t *testing.T) {
 	s, ok := RuntimeCallerStr(1)
-	if !ok {
-		t.Fatal("expected ok")
+	if !testutils.Assert(t, ok, "expected ok") {
+		t.FailNow()
 	}
-	if !strings.Contains(s, "internal_test.go:") {
-		t.Errorf("got %q, want caller file:line", s)
-	}
-	if _, ok := RuntimeCallerStr(1000); ok {
-		t.Error("absurd depth must report !ok")
-	}
+	testutils.Assert(t, strings.Contains(s, "internal_test.go:"), "got %q, want caller file:line", s)
+	_, ok = RuntimeCallerStr(1000)
+	testutils.Assert(t, !ok, "absurd depth must report !ok")
 }
 
 func TestLogLevels(t *testing.T) {
-	if LogLevelHappyInit != LogLevelHappy+1 {
-		t.Error("init level must directly follow happy level")
-	}
-	if TerminateSessionEvent.Scope() != "session" || TerminateSessionEvent.Key() != "terminate" {
-		t.Error("unexpected terminate event")
-	}
+	testutils.Assert(t, LogLevelHappyInit == LogLevelHappy+1, "init level must directly follow happy level")
+	testutils.Assert(t, TerminateSessionEvent.Scope() == "session" && TerminateSessionEvent.Key() == "terminate", "unexpected terminate event")
 }

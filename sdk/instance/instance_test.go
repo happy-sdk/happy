@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/options"
 	"github.com/happy-sdk/happy/pkg/settings"
 	"github.com/happy-sdk/happy/sdk/session"
@@ -32,8 +33,8 @@ func newSess(t *testing.T, dir string, max uint) *session.Context {
 		options.NewOption("app.instance.id", "abc"),
 		options.NewOption("app.pid", "1"),
 	)
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	t.Cleanup(cleanup)
 	return sess
@@ -49,51 +50,46 @@ func TestNewRemovesInvalidPidFiles(t *testing.T) {
 		"instance-trunc.pid":   "12x",
 	}
 	for n, c := range files {
-		if err := os.WriteFile(filepath.Join(dir, n), []byte(c), 0644); err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, os.WriteFile(filepath.Join(dir, n), []byte(c), 0644)) {
+			t.FailNow()
 		}
 	}
 	other := filepath.Join(dir, "other.txt")
 	_ = os.WriteFile(other, []byte("x"), 0644)
 
 	inst, err := New(newSess(t, dir, 1))
-	if err != nil {
-		t.Fatalf("New: %v", err)
+	if !testutils.NoError(t, err, "New") {
+		t.FailNow()
 	}
 	for n := range files {
-		if _, err := os.Stat(filepath.Join(dir, n)); !os.IsNotExist(err) {
-			t.Errorf("%s should be removed, stat err=%v", n, err)
-		}
+		_, err := os.Stat(filepath.Join(dir, n))
+		testutils.Assert(t, os.IsNotExist(err), "%s should be removed, stat err=%v", n, err)
 	}
-	if _, err := os.Stat(other); err != nil {
-		t.Errorf("unrelated file must stay: %v", err)
+	_, err = os.Stat(other)
+	testutils.NoError(t, err, "unrelated file must stay")
+	_, err = os.Stat(inst.pidfile)
+	testutils.NoError(t, err, "own pid file missing")
+	if !testutils.NoError(t, inst.Dispose()) {
+		t.FailNow()
 	}
-	if _, err := os.Stat(inst.pidfile); err != nil {
-		t.Errorf("own pid file missing: %v", err)
-	}
-	if err := inst.Dispose(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(inst.pidfile); !os.IsNotExist(err) {
-		t.Errorf("Dispose should remove pid file, err=%v", err)
-	}
+	_, err = os.Stat(inst.pidfile)
+	testutils.Assert(t, os.IsNotExist(err), "Dispose should remove pid file, err=%v", err)
 }
 
 func TestLivePidCountsTowardMax(t *testing.T) {
 	dir := t.TempDir()
 	live := filepath.Join(dir, "instance-live.pid")
-	if err := os.WriteFile(live, []byte(fmt.Sprint(os.Getpid())), 0644); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, os.WriteFile(live, []byte(fmt.Sprint(os.Getpid())), 0644)) {
+		t.FailNow()
 	}
-	if _, err := New(newSess(t, dir, 1)); err == nil {
-		t.Fatal("expected max instances error")
+	if _, err := New(newSess(t, dir, 1)); !testutils.Error(t, err, "expected max instances error") {
+		t.FailNow()
 	}
-	if _, err := os.Stat(live); err != nil {
-		t.Errorf("live pid file must be kept: %v", err)
-	}
+	_, err := os.Stat(live)
+	testutils.NoError(t, err, "live pid file must be kept")
 	inst, err := New(newSess(t, dir, 2))
-	if err != nil {
-		t.Fatalf("New with max 2: %v", err)
+	if !testutils.NoError(t, err, "New with max 2") {
+		t.FailNow()
 	}
 	_ = inst.Dispose()
 }
@@ -102,11 +98,12 @@ func TestNewIDUnique(t *testing.T) {
 	seen := make(map[ID]struct{})
 	for i := 0; i < 1000; i++ {
 		id := NewID()
-		if len(id) != 8 {
-			t.Fatalf("unexpected id length %q", id)
+		if !testutils.Equal(t, 8, len(id), "unexpected id length %q", id) {
+			t.FailNow()
 		}
-		if _, ok := seen[id]; ok {
-			t.Fatalf("duplicate id %s at call %d", id, i)
+		_, ok := seen[id]
+		if !testutils.Assert(t, !ok, "duplicate id %s at call %d", id, i) {
+			t.FailNow()
 		}
 		seen[id] = struct{}{}
 	}

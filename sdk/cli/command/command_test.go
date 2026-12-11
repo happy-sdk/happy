@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/settings"
 	"github.com/happy-sdk/happy/sdk/action"
 	"github.com/happy-sdk/happy/sdk/session"
@@ -51,22 +52,18 @@ func TestToInvalidDoesNotLeakToGlobalSlog(t *testing.T) {
 	// toInvalid().
 	cmd := New("Invalid_Name", Config{})
 
-	if cmd.Err() == nil {
-		t.Fatal("expected New to mark the command invalid for a bad name")
+	if !testutils.Error(t, cmd.Err(), "expected New to mark the command invalid for a bad name") {
+		t.FailNow()
 	}
-	if rec.called {
-		t.Error("expected no log records on the global slog default logger, but toInvalid logged to it")
-	}
+	testutils.Assert(t, !rec.called, "expected no log records on the global slog default logger, but toInvalid logged to it")
 }
 
 func TestNewValidCommand(t *testing.T) {
 	cmd := New("valid-name", Config{Description: "a valid command"})
-	if cmd.Err() != nil {
-		t.Fatalf("expected no error for a valid command, got %v", cmd.Err())
+	if !testutils.NoError(t, cmd.Err(), "expected no error for a valid command") {
+		t.FailNow()
 	}
-	if cmd.Name() != "valid-name" {
-		t.Errorf("Name() = %q, want %q", cmd.Name(), "valid-name")
-	}
+	testutils.Equal(t, "valid-name", cmd.Name(), "Name()")
 }
 
 // TestDisabledErrorIncludesReason: the error returned for a disabled command
@@ -76,17 +73,13 @@ func TestDisabledErrorIncludesReason(t *testing.T) {
 	for _, fail := range []bool{false, true} {
 		c := &Cmd{name: "info", cnf: New("info", Config{FailDisabled: settings.Bool(fail)}).cnf, err: reason}
 		err := c.disabledError()
-		if !errors.Is(err, reason) || !strings.Contains(err.Error(), "project not found") {
-			t.Errorf("fail_disabled=%v: error %q does not include reason", fail, err)
-		}
-		if !strings.Contains(err.Error(), "info") {
-			t.Errorf("error %q does not name the command", err)
-		}
+		testutils.Assert(t, errors.Is(err, reason) && strings.Contains(err.Error(), "project not found"),
+			"fail_disabled=%v: error %q does not include reason", fail, err)
+		testutils.Assert(t, strings.Contains(err.Error(), "info"), "error %q does not name the command", err)
 	}
 	c := &Cmd{name: "info", cnf: New("info", Config{}).cnf}
-	if err := c.disabledError(); !strings.Contains(err.Error(), "info disabled") {
-		t.Errorf("unexpected error %q", err)
-	}
+	err := c.disabledError()
+	testutils.Assert(t, strings.Contains(err.Error(), "info disabled"), "unexpected error %q", err)
 }
 
 func TestCompileCategories(t *testing.T) {
@@ -99,12 +92,12 @@ func TestCompileCategories(t *testing.T) {
 		root := New("app", Config{}).DescribeCategory("tools", "Tool things").Do(do)
 		root.WithSubCommands(New("sub", Config{Category: "tools"}).Do(do))
 		cmd, _, err := Compile(root)
-		if err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, err) {
+			t.FailNow()
 		}
 		want := map[string]string{"tools": "Tool things"}
-		if got := cmd.Categories(); !maps.Equal(got, want) {
-			t.Fatalf("got %v, want %v", got, want)
+		if got := cmd.Categories(); !testutils.Assert(t, maps.Equal(got, want), "got %v, want %v", got, want) {
+			t.FailNow()
 		}
 	})
 
@@ -119,15 +112,15 @@ func TestCompileCategories(t *testing.T) {
 		sub.WithSubCommands(New("leaf", Config{Category: "own"}).Do(do))
 		root.WithSubCommands(sub)
 		cmd, _, err := Compile(root)
-		if err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, err) {
+			t.FailNow()
 		}
-		if cmd.Name() != "sub" {
-			t.Fatalf("active command %q, want sub", cmd.Name())
+		if !testutils.Equal(t, "sub", cmd.Name(), "active command") {
+			t.FailNow()
 		}
 		want := map[string]string{"tools": "child tools", "misc": "parent misc", "own": "child own"}
-		if got := cmd.Categories(); !maps.Equal(got, want) {
-			t.Fatalf("got %v, want %v", got, want)
+		if got := cmd.Categories(); !testutils.Assert(t, maps.Equal(got, want), "got %v, want %v", got, want) {
+			t.FailNow()
 		}
 	})
 }

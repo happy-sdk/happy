@@ -9,6 +9,8 @@ import (
 	"io/fs"
 	"path"
 	"testing"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 // The package embeds its bundles in init (MustEmbed panics on a broken
@@ -16,11 +18,11 @@ import (
 // the embedded files are what the loader expects.
 func TestEmbeddedLocales(t *testing.T) {
 	entries, err := fs.ReadDir(locales, "locales")
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
-	if len(entries) == 0 {
-		t.Fatal("no embedded locales")
+	if !testutils.Assert(t, len(entries) != 0, "no embedded locales") {
+		t.FailNow()
 	}
 	var haveEN bool
 	for _, e := range entries {
@@ -28,14 +30,10 @@ func TestEmbeddedLocales(t *testing.T) {
 			haveEN = true
 		}
 		b, err := fs.ReadFile(locales, path.Join("locales", e.Name()))
-		if err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, err) {
+			t.FailNow()
 		}
-		if !json.Valid(b) {
-			t.Errorf("%s is not valid JSON", e.Name())
-		}
+		testutils.Assert(t, json.Valid(b), "%s is not valid JSON", e.Name())
 	}
-	if !haveEN {
-		t.Error("en.json missing")
-	}
+	testutils.Assert(t, haveEN, "en.json missing")
 }
