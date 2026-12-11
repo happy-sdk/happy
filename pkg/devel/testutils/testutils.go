@@ -9,7 +9,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"maps"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -569,7 +568,10 @@ func ExtractTotalCoverage(s string) (string, error) {
 	return "", fmt.Errorf("no coverage info found")
 }
 
-// Containable defines types that can be searched for containment
+// Containable defines types that can be searched for containment.
+// Slices and map keys (including defined types) are supported. The ~string
+// member is kept for API compatibility; Contains fails for strings, use
+// ContainsString.
 type Containable[T comparable] interface {
 	~[]T | ~string | ~map[T]any
 }
@@ -609,26 +611,50 @@ func containsExact[Container SliceOrMap[Item], Item comparable](
 ) bool {
 	tt.Helper()
 
-	switch c := any(container).(type) {
-	case []Item:
-		if slices.Contains(c, item) {
+	// Reflection is used (rather than a type switch on []Item) so that
+	// defined types such as `type Names []string` are handled too.
+	rv := reflect.ValueOf(container)
+	switch rv.Kind() {
+	case reflect.Slice:
+		if sliceHasItem(rv, item) {
 			return true
 		}
 		return fail(tt, fmt.Sprintf("Slice does not contain item:\n"+
 			"slice: %v\n"+
-			"item: %v", c, item), msgAndArgs...)
+			"item: %v", container, item), msgAndArgs...)
 
-	case map[Item]any:
-		if _, exists := c[item]; exists {
+	case reflect.Map:
+		if mapHasKey(rv, item) {
 			return true
 		}
 		return fail(tt, fmt.Sprintf("Map does not contain key:\n"+
 			"map keys: %v\n"+
-			"key: %v", maps.Keys(c), item), msgAndArgs...)
+			"key: %v", mapKeys(rv), item), msgAndArgs...)
 
 	default:
 		return fail(tt, fmt.Sprintf("Unsupported container type: %T", container), msgAndArgs...)
 	}
+}
+
+func sliceHasItem[Item comparable](rv reflect.Value, item Item) bool {
+	for i := 0; i < rv.Len(); i++ {
+		if rv.Index(i).Interface() == any(item) {
+			return true
+		}
+	}
+	return false
+}
+
+func mapKeys(rv reflect.Value) []any {
+	keys := make([]any, 0, rv.Len())
+	for _, k := range rv.MapKeys() {
+		keys = append(keys, k.Interface())
+	}
+	return keys
+}
+
+func mapHasKey[Item comparable](rv reflect.Value, item Item) bool {
+	return rv.MapIndex(reflect.ValueOf(&item).Elem()).IsValid()
 }
 
 func contains[Container Containable[Item], Item comparable](
@@ -639,32 +665,33 @@ func contains[Container Containable[Item], Item comparable](
 ) bool {
 	tt.Helper()
 
-	// Use type switching on the actual value to dispatch
-	switch c := any(container).(type) {
-	case []Item:
-		if len(c) == 0 {
+	rv := reflect.ValueOf(container)
+	switch rv.Kind() {
+	case reflect.Slice:
+		if rv.Len() == 0 {
 			return fail(tt, fmt.Sprintf("Slice is empty so can not contain item:\n"+
 				"slice: %v\n"+
-				"item: %v", c, item), msgAndArgs...)
+				"item: %v", container, item), msgAndArgs...)
 		}
-		// Slice contains - use slices.Contains
-		if slices.Contains(c, item) {
+		if sliceHasItem(rv, item) {
 			return true
 		}
 		return fail(tt, fmt.Sprintf("Slice does not contain item:\n"+
 			"slice: %v\n"+
-			"item: %v", c, item), msgAndArgs...)
+			"item: %v", container, item), msgAndArgs...)
 
-	case string:
-		return fail(tt, "use ContainsString instead")
-	case map[Item]any:
-		// Map key contains
-		if _, exists := c[item]; exists {
+	case reflect.String:
+		// ~string is part of Containable for API compatibility only; string
+		// containment is not an item lookup, see ContainsString.
+		return fail(tt, "use ContainsString instead", msgAndArgs...)
+
+	case reflect.Map:
+		if mapHasKey(rv, item) {
 			return true
 		}
 		return fail(tt, fmt.Sprintf("Map does not contain key:\n"+
 			"map keys: %v\n"+
-			"key: %v", maps.Keys(c), item), msgAndArgs...)
+			"key: %v", mapKeys(rv), item), msgAndArgs...)
 
 	default:
 		return fail(tt, fmt.Sprintf("Unsupported container type for Contains: %T", container), msgAndArgs...)
