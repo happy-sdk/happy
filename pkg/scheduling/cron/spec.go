@@ -3,7 +3,10 @@
 // Copyright © 2023 The Happy Authors
 package cron
 
-import "time"
+import (
+	"math/bits"
+	"time"
+)
 
 // ScheduleSpec specifies a duty cycle (to the second granularity), based on a
 // traditional crontab specification. It is computed initially and stored as bit sets.
@@ -226,55 +229,114 @@ WRAP:
 	return t.In(origLocation)
 }
 
-// Interval returns the shortest duration between consecutive times the schedule would trigger.
-// If the schedule is irregular (e.g., specific days of the month or weekdays), it returns the
-// smallest possible interval based on the finest granularity specified.
+// Interval returns the shortest duration between consecutive times the schedule
+// would trigger, or -1 when the schedule is disabled.
+//
+// For Second, Minute and Hour the result is exact: the smallest circular gap
+// between set values of the finest field that has more than one value (wrapping
+// around the field's range), or one full period of that field when it has a
+// single value and every finer field has a single value too. For example
+// "@hourly" is 1h, "0 0 * * *" is 24h and "*/5 * * * *" is 5m.
+//
+// Day and month fields are approximated, because real gaps depend on the calendar:
+//   - Dow gaps are exact in days (a single weekday is 7 days).
+//   - Dom gaps between listed days are exact in days; a single day, or any
+//     "L" (last day / last weekday of month) expression, counts a month as the
+//     shortest one, 28 days.
+//   - Month: when the days recur at most monthly, each month step counts as
+//     28 days and a single month counts as 365 days.
+//   - If both Dom and Dow are restricted, the smaller of the two is returned.
 func (s *ScheduleSpec) Interval() time.Duration {
 	if s.Disabled {
 		return -1
 	}
-	// Helper function to count set bits in a uint64
-	countSetBits := func(n uint64) int {
-		count := 0
-		for n != 0 {
-			count += int(n & 1)
-			n >>= 1
+	const day = 24 * time.Hour
+	const month = 28 * day
+
+	if g, ok := multiGap(s.Second, seconds); ok {
+		return time.Duration(g) * time.Second
+	}
+	if g, ok := multiGap(s.Minute, minutes); ok {
+		return time.Duration(g) * time.Minute
+	}
+	if g, ok := multiGap(s.Hour, hours); ok {
+		return time.Duration(g) * time.Hour
+	}
+
+	// Single time of day: the period is determined by the day/month fields.
+	domFull := isFull(s.Dom, dom)
+	dowFull := isFull(s.Dow, dow)
+	if domFull && dowFull {
+		return day
+	}
+	period := time.Duration(-1)
+	use := func(d time.Duration) {
+		if period < 0 || d < period {
+			period = d
 		}
-		return count
 	}
-
-	// Check if the starBit is set (indicating a wildcard)
-	hasStar := func(field uint64) bool {
-		return field&starBit != 0
+	if !domFull {
+		if s.Dom&lastDomBit != 0 {
+			use(month)
+		} else if g, ok := multiGap(s.Dom, dom); ok {
+			use(time.Duration(g) * day)
+		} else {
+			use(month)
+		}
 	}
-
-	// If seconds are specified (not all set or not a wildcard), return 1s as the finest granularity
-	if !hasStar(s.Second) && countSetBits(s.Second) < 60 {
-		return time.Second
+	if !dowFull {
+		if s.Dow&lastDowBit != 0 {
+			use(month)
+		} else if g, ok := multiGap(s.Dow, dow); ok {
+			use(time.Duration(g) * day)
+		} else {
+			use(7 * day)
+		}
 	}
-
-	// If minutes are specified, return 1m
-	if !hasStar(s.Minute) && countSetBits(s.Minute) < 60 {
-		return time.Minute
+	if period >= month && !isFull(s.Month, months) {
+		if g, ok := multiGap(s.Month, months); ok {
+			return time.Duration(g) * month
+		}
+		return 365 * day
 	}
+	return period
+}
 
-	// If hours are specified, return 1h
-	if !hasStar(s.Hour) && countSetBits(s.Hour) < 24 {
-		return time.Hour
+// fieldBits strips the special (star, last) bits and bits outside the bounds.
+func fieldBits(v uint64, r bounds) uint64 {
+	return v & getBits(r.min, r.max, 1)
+}
+
+func isFull(v uint64, r bounds) bool {
+	return fieldBits(v, r) == getBits(r.min, r.max, 1)
+}
+
+// multiGap returns the smallest circular gap between set values of the field
+// and true when more than one value is set. With one or no values it returns false.
+func multiGap(v uint64, r bounds) (uint, bool) {
+	v = fieldBits(v, r)
+	if bits.OnesCount64(v) < 2 {
+		return 0, false
 	}
-
-	// If days of month or days of week are specified, return 24h
-	if (!hasStar(s.Dom) && countSetBits(s.Dom) < 31) || (!hasStar(s.Dow) && countSetBits(s.Dow) < 7) {
-		return 24 * time.Hour
+	size := r.max - r.min + 1
+	first, prev := uint(0), uint(0)
+	min := size
+	seen := false
+	for i := r.min; i <= r.max; i++ {
+		if v&(1<<i) == 0 {
+			continue
+		}
+		if !seen {
+			first, seen = i, true
+		} else if i-prev < min {
+			min = i - prev
+		}
+		prev = i
 	}
-
-	// If months are specified, return a nominal 1-month duration (30 days for approximation)
-	if !hasStar(s.Month) && countSetBits(s.Month) < 12 {
-		return 30 * 24 * time.Hour
+	if wrap := first + size - prev; wrap < min {
+		min = wrap
 	}
-
-	// Default case: if all fields are wildcards or fully set, assume the finest granularity (1s)
-	return time.Second
+	return min, true
 }
 
 func (s *ScheduleSpec) IsDisabled() bool {
