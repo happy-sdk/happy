@@ -304,7 +304,9 @@ func (c *Cmd) ExecBefore(sess *session.Context) (err error) {
 	if c.parent != nil {
 		disabledParent = c.parent.CheckDisabled(sess)
 		if disabledParent {
-			_ = c.cnf.Set("fail_disabled", c.parent.cnf.Get("fail_disabled").Value().Bool())
+			if err := c.cnf.Set("fail_disabled", c.parent.cnf.Get("fail_disabled").Value().Bool()); err != nil {
+				sess.Log().Error(err.Error())
+			}
 			_ = c.cnf.Set("disabled", true)
 		}
 

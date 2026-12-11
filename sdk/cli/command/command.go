@@ -51,7 +51,7 @@ type Config struct {
 	// FailDisabled indicates that the command should fail when disabled.
 	// If Disable action is set, the command will fail with an error message returned by action.
 	// If Disable action is not set, but Disabled is true, the command will fail with an error message ErrCommandNotAllowed.
-	FailDisabled settings.Bool `key:"fail_disabled" default:"false"`
+	FailDisabled settings.Bool `key:"fail_disabled" default:"false" mutation:"mutable"`
 }
 
 func (s Config) Blueprint() (*settings.Blueprint, error) {

@@ -396,8 +396,8 @@ func TestDisabledAndDisableAction(t *testing.T) {
 			t.Fatal(err)
 		}
 		err = cmd.ExecBefore(sess)
-		if err == nil || !strings.Contains(err.Error(), "leaf disabled") {
-			t.Errorf("err = %v; child of disabled shared parent must be disabled", err)
+		if !errors.Is(err, ErrCommandNotAllowed) {
+			t.Errorf("err = %v; child of disabled FailDisabled parent must fail with ErrCommandNotAllowed", err)
 		}
 		if !cmd.Disabled() {
 			t.Error("child must be marked disabled")
