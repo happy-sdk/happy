@@ -70,7 +70,7 @@ func ErrorIs(tt TestingIface, err, target error, msgAndArgs ...any) bool {
 
 	chain := buildErrorChainString(err)
 
-	return fail(tt, fmt.Sprintf("Target error should be in err chain:\nexpected: %q\ngot chain: %q", expectedText, chain), msgAndArgs...)
+	return fail(tt, fmt.Sprintf("Target error should be in err chain:\nexpected: %q\ngot chain: %s", expectedText, chain), msgAndArgs...)
 }
 
 // Equal asserts comparables.

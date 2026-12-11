@@ -85,7 +85,7 @@ func TestRecorderAssertions(t *testing.T) {
 		{"ErrorIs fail", func(r *recorder) bool { return ErrorIs(r, fmt.Errorf("outer: %w", errors.New("inner")), boom) }, false,
 			[]string{"Target error should be in err chain", `expected: "boom"`, "outer: inner", "inner"}},
 		{"ErrorIs fail nil target", func(r *recorder) bool { return ErrorIs(r, boom, nil) }, false, []string{`expected: "<nil>"`, "boom"}},
-		{"ErrorIs fail nil err", func(r *recorder) bool { return ErrorIs(r, nil, boom) }, false, []string{`"<nil>"`, `"boom"`}},
+		{"ErrorIs fail nil err", func(r *recorder) bool { return ErrorIs(r, nil, boom) }, false, []string{"got chain: <nil>", `"boom"`}},
 		{"ErrorIs fail with msg", func(r *recorder) bool { return ErrorIs(r, boom, errors.New("x"), "while %s", "testing") }, false, []string{"while testing", `expected: "x"`}},
 		{"Equal ok", func(r *recorder) bool { return Equal(r, 1, 1) }, true, nil},
 		{"Equal fail", func(r *recorder) bool { return Equal(r, "a", "b") }, false, []string{"Not equal", "want: a", "got  : b"}},
@@ -406,4 +406,13 @@ func TestNonStringMessageArgs(t *testing.T) {
 		}()
 		expectFail(t, r, got, "5 6", "Target error should be in err chain")
 	})
+}
+
+func TestErrorIsChainNotDoubleQuoted(t *testing.T) {
+	r := &recorder{}
+	got := ErrorIs(r, fmt.Errorf("outer: %w", errors.New("inner")), errors.New("x"))
+	expectFail(t, r, got, `got chain: "outer: inner"`)
+	if strings.Contains(r.msg(), `\"`) {
+		t.Errorf("chain is quoted twice: %s", r.msg())
+	}
 }
