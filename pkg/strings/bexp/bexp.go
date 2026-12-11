@@ -231,13 +231,20 @@ func expand(str string, isTop bool) []string {
 // originating brace expansion unchanged rather than allocate unbounded
 // memory.
 func expandSequence(n []string, isAlphaSequence bool) (result []string, ok bool) {
-	x := numeric(n[0]) //nolint: ifshort
-	y := numeric(n[1]) //nolint: ifshort
+	x, okx := sequenceBound(n[0], isAlphaSequence)
+	y, oky := sequenceBound(n[1], isAlphaSequence)
+	if !okx || !oky {
+		return nil, false
+	}
 	width := max(len(n[0]), len(n[1]))
 
 	incr := uint64(1)
 	if len(n) == 3 {
-		incr = absUint64(numeric(n[2]))
+		step, ok := sequenceBound(n[2], false)
+		if !ok {
+			return nil, false
+		}
+		incr = absUint64(step)
 	}
 
 	count := sequenceLen(x, y, incr)
@@ -386,12 +393,18 @@ func embrace(str string) string {
 	return "{" + str + "}"
 }
 
-func numeric(str string) int64 {
-	v, err := strconv.Atoi(str)
-	if err != nil {
-		return int64(str[0])
+// sequenceBound converts a sequence bound or step to int64. Alpha sequences
+// use the code of the first byte for single letters. A numeric value that does
+// not fit int64 yields ok=false so the expansion is left unchanged.
+func sequenceBound(str string, alpha bool) (int64, bool) {
+	v, err := strconv.ParseInt(str, 10, 64)
+	if err == nil {
+		return v, true
 	}
-	return int64(v)
+	if alpha && str != "" {
+		return int64(str[0]), true
+	}
+	return 0, false
 }
 
 // escapeBraces is cheaper strings.NewReplacer to escape braces
