@@ -13,6 +13,20 @@ import (
 	"github.com/happy-sdk/happy/sdk/session"
 )
 
+func (s *state) disableLint() error {
+	if err := s.disableUnlessProject(); err != nil {
+		return err
+	}
+	prj, err := s.Project()
+	if err != nil {
+		return err
+	}
+	if !prj.Config().Get("linter.enabled").Value().Bool() {
+		return fmt.Errorf("%w: linting disabled", project.Error)
+	}
+	return nil
+}
+
 func (s *state) cmdProjectLint() *command.Command {
 	return command.New("lint",
 		command.Config{
@@ -20,17 +34,7 @@ func (s *state) cmdProjectLint() *command.Command {
 			Category:    "project",
 		}).
 		Disable(func(sess *session.Context) error {
-			if err := s.disableUnlessProject(); err != nil {
-				return err
-			}
-			prj, err := s.Project()
-			if err != nil {
-				return err
-			}
-			if !prj.Config().Get("linter.enabled").Value().Bool() {
-				return fmt.Errorf("%w: linting disabled", project.Error)
-			}
-			return nil
+			return s.disableLint()
 		}).
 		Do(func(sess *session.Context, args action.Args) error {
 			prj, err := s.Project()

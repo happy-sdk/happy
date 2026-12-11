@@ -131,18 +131,7 @@ func main() {
 			}
 		}
 
-		wd := sess.Get("app.fs.path.wd").String()
-		dir, found, err := project.FindProjectDir(wd)
-		if err != nil {
-			return err
-		}
-		if found {
-			s.markFound(dir)
-			if err := s.open(sess); err != nil {
-				return err
-			}
-		}
-		return nil
+		return s.discover(sess, sess.Get("app.fs.path.wd").String())
 	})
 
 	app.Run()
@@ -154,6 +143,11 @@ type state struct {
 
 	dir   string
 	found bool
+
+	// openProject opens the project at dir. nil means project.Open.
+	openProject func(sess *session.Context, dir string) (*project.Project, error)
+	// release runs the release. nil means prj.Release.
+	release func(sess *session.Context, prj *project.Project, allowDirty, skipRemoteChecks bool) error
 }
 
 func (s *state) Project() (*project.Project, error) {
@@ -186,7 +180,11 @@ func (s *state) open(sess *session.Context) error {
 	defer s.mu.Unlock()
 
 	if s.found {
-		prj, err := project.Open(sess, s.dir)
+		openFn := s.openProject
+		if openFn == nil {
+			openFn = project.Open
+		}
+		prj, err := openFn(sess, s.dir)
 		if err != nil {
 			return err
 		}
@@ -194,6 +192,20 @@ func (s *state) open(sess *session.Context) error {
 		return nil
 	}
 	return project.ErrOpeningProject
+}
+
+// discover looks for a project from wd and, when one is found, opens it.
+// Not finding a project is not an error: commands gate themselves via Disable.
+func (s *state) discover(sess *session.Context, wd string) error {
+	dir, found, err := project.FindProjectDir(wd)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return nil
+	}
+	s.markFound(dir)
+	return s.open(sess)
 }
 
 // checkWorkDir returns an error unless dir is an existing directory.

@@ -21,21 +21,7 @@ func (s *state) cmdProjectRelease() *command.Command {
 			Category:    "project",
 		}).
 		Disable(func(sess *session.Context) error {
-			if err := s.disableUnlessProject(); err != nil {
-				return err
-			}
-			if err := requireGo(); err != nil {
-				return err
-			}
-			prj, err := s.Project()
-			if err != nil {
-				return err
-			}
-
-			if !prj.Config().Get("releaser.enabled").Value().Bool() {
-				return fmt.Errorf("%w: releaser disabled", project.Error)
-			}
-			return nil
+			return s.disableRelease()
 		}).
 		WithFlags(
 			cli.NewBoolFlag("skip-lint", false, "skip running linters"),
@@ -43,36 +29,60 @@ func (s *state) cmdProjectRelease() *command.Command {
 			cli.NewBoolFlag("skip-remote-checks", false, "skip running remote checks"),
 			cli.NewBoolFlag("dirty", false, "allow dirty working directory"),
 		).
-		Before(func(sess *session.Context, args action.Args) error {
-			prj, err := s.Project()
-			if err != nil {
-				return err
-			}
+		Before(s.beforeRelease).
+		Do(s.doRelease)
+}
 
-			if prj.Config().Get("linter.enabled").Value().Bool() &&
-				args.Flag("skip-lint").Var().Bool() {
-				if err := prj.Config().Set("linter.enabled", false); err != nil {
-					return err
-				}
-			}
+func (s *state) disableRelease() error {
+	if err := s.disableUnlessProject(); err != nil {
+		return err
+	}
+	if err := requireGo(); err != nil {
+		return err
+	}
+	prj, err := s.Project()
+	if err != nil {
+		return err
+	}
+	if !prj.Config().Get("releaser.enabled").Value().Bool() {
+		return fmt.Errorf("%w: releaser disabled", project.Error)
+	}
+	return nil
+}
 
-			if prj.Config().Get("tests.enabled").Value().Bool() &&
-				args.Flag("skip-tests").Var().Bool() {
-				if err := prj.Config().Set("tests.enabled", false); err != nil {
-					return err
-				}
-			}
+func (s *state) beforeRelease(sess *session.Context, args action.Args) error {
+	prj, err := s.Project()
+	if err != nil {
+		return err
+	}
+	if prj.Config().Get("linter.enabled").Value().Bool() &&
+		args.Flag("skip-lint").Var().Bool() {
+		if err := prj.Config().Set("linter.enabled", false); err != nil {
+			return err
+		}
+	}
+	if prj.Config().Get("tests.enabled").Value().Bool() &&
+		args.Flag("skip-tests").Var().Bool() {
+		if err := prj.Config().Set("tests.enabled", false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
-			return nil
-		}).
-		Do(func(sess *session.Context, args action.Args) error {
-			prj, err := s.Project()
-			if err != nil {
-				return err
-			}
-			return prj.Release(sess,
-				args.Flag("dirty").Var().Bool(),
-				args.Flag("skip-remote-checks").Var().Bool(),
-			)
-		})
+func (s *state) doRelease(sess *session.Context, args action.Args) error {
+	prj, err := s.Project()
+	if err != nil {
+		return err
+	}
+	releaseFn := s.release
+	if releaseFn == nil {
+		releaseFn = func(sess *session.Context, prj *project.Project, allowDirty, skipRemoteChecks bool) error {
+			return prj.Release(sess, allowDirty, skipRemoteChecks)
+		}
+	}
+	return releaseFn(sess, prj,
+		args.Flag("dirty").Var().Bool(),
+		args.Flag("skip-remote-checks").Var().Bool(),
+	)
 }

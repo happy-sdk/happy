@@ -10,6 +10,13 @@ import (
 	"github.com/happy-sdk/happy/sdk/session"
 )
 
+func (s *state) disableTest() error {
+	if err := s.disableUnlessProject(); err != nil {
+		return err
+	}
+	return requireGo()
+}
+
 func (s *state) cmdProjectTest() *command.Command {
 	return command.New("test",
 		command.Config{
@@ -17,10 +24,7 @@ func (s *state) cmdProjectTest() *command.Command {
 			Category:    "project",
 		}).
 		Disable(func(sess *session.Context) error {
-			if err := s.disableUnlessProject(); err != nil {
-				return err
-			}
-			return requireGo()
+			return s.disableTest()
 		}).
 		Do(func(sess *session.Context, args action.Args) error {
 			prj, err := s.Project()
