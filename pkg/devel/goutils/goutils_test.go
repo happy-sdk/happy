@@ -139,3 +139,18 @@ func TestIsGoRunPath(t *testing.T) {
 		})
 	}
 }
+
+func TestGoModIsDirectory(t *testing.T) {
+	dir := t.TempDir()
+	if !testutils.NoError(t, os.Mkdir(filepath.Join(dir, "go.mod"), 0o755)) {
+		return
+	}
+
+	got, ok := ContainsGoModfile(dir)
+	testutils.Equal(t, "", got)
+	testutils.Equal(t, false, ok)
+
+	_, yes, err := DependsOnHappy(dir)
+	testutils.NoError(t, err)
+	testutils.Equal(t, false, yes)
+}

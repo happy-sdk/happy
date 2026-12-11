@@ -16,11 +16,12 @@ import (
 	"golang.org/x/mod/modfile"
 )
 
-// ContainsGoModfile reports whether dir contains a go.mod file, returning
-// its path if so.
+// ContainsGoModfile reports whether dir contains a regular go.mod file (not a
+// directory), returning its path if so.
 func ContainsGoModfile(dir string) (string, bool) {
-	if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-		return filepath.Join(dir, "go.mod"), true
+	gomod := filepath.Join(dir, "go.mod")
+	if info, err := os.Stat(gomod); err == nil && info.Mode().IsRegular() {
+		return gomod, true
 	}
 	return "", false
 }
