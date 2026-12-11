@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 var secondParser = NewParser(Second | Minute | Hour | Dom | Month | DowOptional | Descriptor)
@@ -456,4 +458,17 @@ func every5min(loc *time.Location) *ScheduleSpec {
 
 func every5min5s(loc *time.Location) *ScheduleSpec {
 	return &ScheduleSpec{1 << 5, 1 << 5, all(hours), all(dom), all(months), all(dow), loc, false}
+}
+
+func TestParseRejectsInvalidEveryAndEmptyListElements(t *testing.T) {
+	for _, spec := range []string{"@every -1s", "@every 0s", "@every 0", "@every 1,,2", "1,,2 * * * *", ",1 * * * *", "1, * * * *", ", * * * *"} {
+		_, err := ParseStandard(spec)
+		testutils.Error(t, err, spec)
+	}
+	// positive sub-second values keep the documented clamp to 1s
+	s, err := ParseStandard("@every 500ms")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, time.Second, s.(ConstantDelaySchedule).Delay)
 }

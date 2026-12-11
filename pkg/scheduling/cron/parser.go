@@ -317,7 +317,12 @@ func ParseMinimalWithOptionalDow(spec string) (Schedule, error) {
 // list of "ranges".
 func getField(field string, r bounds, fieldOpt ParseOption) (uint64, error) {
 	var bits uint64
-	ranges := strings.FieldsFunc(field, func(r rune) bool { return r == ',' })
+	ranges := strings.Split(field, ",")
+	for _, expr := range ranges {
+		if expr == "" {
+			return 0, fmt.Errorf("empty list element in field: %q", field)
+		}
+	}
 	if fieldOpt == Dom || fieldOpt == Dow {
 		// "L" (last day / last weekday of month) selects a single computed day
 		// and cannot be combined with other values, offsets or steps.
@@ -496,6 +501,9 @@ func parseDescriptor(descriptor string, loc *time.Location) (Schedule, error) {
 		duration, err := time.ParseDuration(descriptor[len(every):])
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse duration %s: %s", descriptor, err)
+		}
+		if duration <= 0 {
+			return nil, fmt.Errorf("invalid duration %s: must be positive", descriptor)
 		}
 		return Every(duration), nil
 	}
