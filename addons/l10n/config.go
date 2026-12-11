@@ -5,6 +5,7 @@
 package l10n
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,22 +75,17 @@ type happyYAML struct {
 }
 
 // defaultL10nFileConfig is the configuration used when .happy.yaml is
-// missing entirely, has no "l10n:" key, or fails to parse - today's
+// missing entirely or has no "l10n:" key - today's
 // existing per-lang behavior, unchanged.
 func defaultL10nFileConfig() l10nFileConfig {
 	return l10nFileConfig{Layout: string(layoutPerLang)}
 }
 
 // loadL10nFileConfig reads the "l10n:" key out of moduleRoot's .happy.yaml,
-// if any. It never returns an error: a missing file, a missing "l10n:" key,
-// or a malformed YAML document all fall back to defaultL10nFileConfig
-// exactly as if nothing had been configured. This is deliberate - unlike
-// addons/devel/project's Config, which is central to that tool's own
-// operation and so must fail loudly on a broken project config,
-// addons/l10n's file layout config is a narrow, optional refinement of
-// where translations already live; a typo or a half-written .happy.yaml
-// should never prevent `l10n report`/`translate`/`tui` from working
-// against the plain default layout.
+// if any. A missing file or a missing "l10n:" key yields
+// defaultL10nFileConfig. A malformed YAML document is an error: silently
+// falling back to the defaults would make a typo write translations to the
+// default files instead of the configured ones.
 //
 // pkg/settings' Blueprint/Schema/Profile machinery (as used by
 // addons/devel/project) is not used here: Profile.load hard-errors on any
@@ -108,7 +104,7 @@ func loadL10nFileConfig(moduleRoot string) (l10nFileConfig, error) {
 
 	var doc happyYAML
 	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return cnf, nil
+		return cnf, fmt.Errorf("l10n: failed to parse .happy.yaml: %w", err)
 	}
 
 	if doc.L10n.Layout != "" {
@@ -143,10 +139,21 @@ func (c l10nFileConfig) filenamePattern() string {
 // layout every language resolves to the same shared path; the lang
 // parameter still has to be accepted so callers don't need to branch on
 // layout themselves.
-func (c l10nFileConfig) appFilePath(l10nDir string, lang language.Tag) string {
+//
+// It returns an error if a per-lang pattern has no "{lang}" placeholder
+// (every language would share, and overwrite, one file) or if the resolved
+// path is absolute or would fall outside l10nDir.
+func (c l10nFileConfig) appFilePath(l10nDir string, lang language.Tag) (string, error) {
 	pattern := c.filenamePattern()
-	if c.isUnified() {
-		return filepath.Join(l10nDir, pattern)
+	name := pattern
+	if !c.isUnified() {
+		if !strings.Contains(pattern, "{lang}") {
+			return "", fmt.Errorf("l10n: filename %q for layout %q must contain a {lang} placeholder", pattern, layoutPerLang)
+		}
+		name = strings.ReplaceAll(pattern, "{lang}", lang.String())
 	}
-	return filepath.Join(l10nDir, strings.ReplaceAll(pattern, "{lang}", lang.String()))
+	if !filepath.IsLocal(name) {
+		return "", fmt.Errorf("l10n: filename %q resolves outside the l10n directory", pattern)
+	}
+	return filepath.Join(l10nDir, name), nil
 }

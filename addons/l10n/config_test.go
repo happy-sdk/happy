@@ -69,7 +69,7 @@ l10n:
 		t.Errorf("filenamePattern() = %q, want %q", got, defaultUnifiedFilename)
 	}
 	want := filepath.Join(dir, "l10n", defaultUnifiedFilename)
-	if got := cnf.appFilePath(filepath.Join(dir, "l10n"), language.German); got != want {
+	if got, err := cnf.appFilePath(filepath.Join(dir, "l10n"), language.German); err != nil || got != want {
 		t.Errorf("appFilePath() = %q, want %q", got, want)
 	}
 }
@@ -87,7 +87,7 @@ l10n:
 		t.Fatalf("unexpected error: %v", err)
 	}
 	want := filepath.Join(dir, "l10n", "app.et.strings.json")
-	if got := cnf.appFilePath(filepath.Join(dir, "l10n"), language.Estonian); got != want {
+	if got, err := cnf.appFilePath(filepath.Join(dir, "l10n"), language.Estonian); err != nil || got != want {
 		t.Errorf("appFilePath() = %q, want %q", got, want)
 	}
 }
@@ -95,7 +95,7 @@ l10n:
 func TestAppFilePathPerLangDefault(t *testing.T) {
 	cnf := defaultL10nFileConfig()
 	want := filepath.Join("l10n", "fr.json")
-	if got := cnf.appFilePath("l10n", language.French); got != want {
+	if got, err := cnf.appFilePath("l10n", language.French); err != nil || got != want {
 		t.Errorf("appFilePath() = %q, want %q", got, want)
 	}
 }

@@ -354,10 +354,13 @@ func saveTranslation(sess *session.Context, lang language.Tag, key, value string
 // read-modify-write is mostly about preserving sibling keys within that
 // one language rather than sibling languages.
 func writeAppTranslation(l10nDir string, cnf l10nFileConfig, lang language.Tag, jsonKey, value string) (string, error) {
+	path, err := cnf.appFilePath(l10nDir, lang)
+	if err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(l10nDir, 0755); err != nil {
 		return "", fmt.Errorf("failed to create l10n directory: %w", err)
 	}
-	path := cnf.appFilePath(l10nDir, lang)
 
 	translations, err := readJSONMap(path)
 	if err != nil {
@@ -431,13 +434,39 @@ func readJSONMap(path string) (map[string]any, error) {
 	return m, nil
 }
 
-// writeJSONMap marshals m as indented JSON and writes it to path.
+// writeJSONMap marshals m as indented JSON and writes it to path atomically:
+// the data goes to a temp file in the same directory which is then renamed
+// over path, so a crash mid-write never leaves a truncated file.
 func writeJSONMap(path string, m map[string]any) error {
 	data, err := json.Marshal(m, jsontext.WithIndent("  "))
 	if err != nil {
 		return fmt.Errorf("failed to marshal JSON: %w", err)
 	}
-	if err := os.WriteFile(path, data, 0644); err != nil {
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return fmt.Errorf("failed to write JSON file: %w", err)
+	}
+	tmpName := tmp.Name()
+	fail := func(err error) error {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return fmt.Errorf("failed to write JSON file: %w", err)
+	}
+	if _, err := tmp.Write(data); err != nil {
+		return fail(err)
+	}
+	if err := tmp.Sync(); err != nil {
+		return fail(err)
+	}
+	if err := tmp.Chmod(0644); err != nil {
+		return fail(err)
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		return fmt.Errorf("failed to write JSON file: %w", err)
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		_ = os.Remove(tmpName)
 		return fmt.Errorf("failed to write JSON file: %w", err)
 	}
 	return nil
