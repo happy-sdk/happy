@@ -236,11 +236,22 @@ func TestCommitRelease(t *testing.T) {
 // testGit implements releaseGit with the real git binary.
 func testGit(git func(*testing.T, string, ...string) string, t *testing.T) releaseGit {
 	return releaseGit{
-		dirty: func(wd, p string) bool { return git(t, wd, "status", "--porcelain", p) != "" },
+		dirty: func(wd, p string) (bool, error) { return git(t, wd, "status", "--porcelain", p) != "", nil },
 		commit: func(wd string, args []string, msg string) error {
 			git(t, wd, append([]string{"add"}, args...)...)
 			git(t, wd, "commit", "-sqm", msg)
 			return nil
 		},
+	}
+}
+
+func TestCommitReleaseStatusError(t *testing.T) {
+	g := releaseGit{
+		dirty:  func(wd, p string) (bool, error) { return false, fmt.Errorf("status failed") },
+		commit: func(wd string, args []string, msg string) error { t.Fatal("must not commit"); return nil },
+	}
+	res := resultString(commitRelease(t.TempDir(), g))
+	if !strings.Contains(res, "status failed") || strings.Contains(res, "clean") {
+		t.Errorf("status failure must surface as failure, got %s", res)
 	}
 }

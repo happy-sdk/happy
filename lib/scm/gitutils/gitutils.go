@@ -85,14 +85,24 @@ func NewIgnoreMatcher(patterns []string, domain []string) gitignore.Matcher {
 	return gitignore.NewMatcher(ps)
 }
 
+// Dirty reports whether path has uncommitted changes under wd. It reports
+// false when git status fails; callers that must not treat a failure as
+// "clean" (release, commit paths) should use CheckDirty instead.
 func Dirty(sess *session.Context, wd string, path string) bool {
-	statusCmd := exec.Command("git", "status", "--porcelain", path)
+	dirty, err := CheckDirty(sess, wd, path)
+	return err == nil && dirty
+}
+
+// CheckDirty is like Dirty but returns the git status failure (wrapping
+// Error) instead of reporting a clean tree.
+func CheckDirty(sess *session.Context, wd string, path string) (bool, error) {
+	statusCmd := exec.Command("git", "status", "--porcelain", "--", path)
 	statusCmd.Dir = wd
 	status, err := execRaw(sess, statusCmd)
 	if err != nil {
-		return false
+		return false, fmt.Errorf("%w: status: %w", Error, err)
 	}
-	return len(bytes.TrimSpace(status)) > 0
+	return len(bytes.TrimSpace(status)) > 0, nil
 }
 
 func CurrentBranch(sess *session.Context, wd string) (string, error) {
@@ -156,24 +166,44 @@ func CommitterIdentity(sess *session.Context, wd string) (name, email string, er
 	return name, email, nil
 }
 
+// RemoteTagExists reports whether tag exists on origin. It reports false
+// when the remote cannot be queried, which is indistinguishable from a
+// missing tag; release code must use CheckRemoteTagExists.
 func RemoteTagExists(sess *session.Context, wd string, origin, tag string) bool {
+	ok, err := CheckRemoteTagExists(sess, wd, origin, tag)
+	return err == nil && ok
+}
+
+// CheckRemoteTagExists is like RemoteTagExists but returns the ls-remote
+// failure (wrapping Error), so an unreachable remote is not mistaken for a
+// missing tag.
+func CheckRemoteTagExists(sess *session.Context, wd string, origin, tag string) (bool, error) {
 	tagCmd := exec.Command("git", "ls-remote", "--tags", origin, tag)
 	tagCmd.Dir = wd
 	tagOutput, err := execRaw(sess, tagCmd)
 	if err != nil {
-		return false
+		return false, fmt.Errorf("%w: ls-remote %s: %w", Error, origin, err)
 	}
-	return tagRefMatches(string(tagOutput), tag)
+	return tagRefMatches(string(tagOutput), tag), nil
 }
 
+// TagExists reports whether tag exists locally. It reports false when git
+// fails; release code must use CheckTagExists.
 func TagExists(sess *session.Context, wd string, tag string) bool {
+	ok, err := CheckTagExists(sess, wd, tag)
+	return err == nil && ok
+}
+
+// CheckTagExists is like TagExists but returns the git failure (wrapping
+// Error) instead of reporting a missing tag.
+func CheckTagExists(sess *session.Context, wd string, tag string) (bool, error) {
 	tagCmd := exec.Command("git", "tag", "-l", tag)
 	tagCmd.Dir = wd
 	tagOutput, err := execRaw(sess, tagCmd)
 	if err != nil {
-		return false
+		return false, fmt.Errorf("%w: tag list: %w", Error, err)
 	}
-	return tagRefMatches(string(tagOutput), tag)
+	return tagRefMatches(string(tagOutput), tag), nil
 }
 
 // tagRefMatches reports whether output (from `git tag -l <tag>`, which
@@ -207,7 +237,10 @@ func Commit(sess *session.Context, wd string, arg []string, commitMsg string) er
 	statusCmd := exec.Command("git", append([]string{"status", "--porcelain", "--"}, paths...)...)
 	statusCmd.Dir = wd
 	status, err := execRaw(sess, statusCmd)
-	if err != nil || len(bytes.TrimSpace(status)) == 0 {
+	if err != nil {
+		return fmt.Errorf("%w: status: %w", Error, err)
+	}
+	if len(bytes.TrimSpace(status)) == 0 {
 		return nil
 	}
 	gargs := []string{"add"}

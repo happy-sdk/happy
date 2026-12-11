@@ -113,7 +113,10 @@ func (prj *Project) Release(sess *session.Context, allowDirty, skipRemoteChecks 
 
 func (prj *Project) releaseAllowed(sess *session.Context, r *tr.Runner, allowDirty bool) tr.TaskID {
 	t1 := r.Add("starting releaser", func(ex *tr.Executor) (res tr.Result) {
-		gitDirty := gitutils.Dirty(sess, prj.Dir().Path, prj.Dir().Path)
+		gitDirty, err := gitutils.CheckDirty(sess, prj.Dir().Path, prj.Dir().Path)
+		if err != nil {
+			return tr.Failure(err.Error())
+		}
 		if gitDirty {
 			msg := "project repository is dirty"
 			if !allowDirty {
@@ -518,13 +521,13 @@ func interactiveTerminal() bool {
 // releaseGit is the git surface commitRelease needs. It exists as a seam so
 // the commit step can be tested against a temp repo without a full session.
 type releaseGit struct {
-	dirty  func(wd, path string) bool
+	dirty  func(wd, path string) (bool, error)
 	commit func(wd string, args []string, msg string) error
 }
 
 func sessionGit(sess *session.Context) releaseGit {
 	return releaseGit{
-		dirty: func(wd, p string) bool { return gitutils.Dirty(sess, wd, p) },
+		dirty: func(wd, p string) (bool, error) { return gitutils.CheckDirty(sess, wd, p) },
 		commit: func(wd string, args []string, msg string) error {
 			return gitutils.Commit(sess, wd, args, msg)
 		},
@@ -534,7 +537,11 @@ func sessionGit(sess *session.Context) releaseGit {
 // commitRelease commits pending changes under wd as the "prepare release"
 // commit. It skips when wd is clean.
 func commitRelease(wd string, g releaseGit) tr.Result {
-	if !g.dirty(wd, ".") {
+	dirty, err := g.dirty(wd, ".")
+	if err != nil {
+		return tr.Failure(err.Error())
+	}
+	if !dirty {
 		return tr.Skip("clean")
 	}
 	msg := fmt.Sprintf("chore(%s): :label: prepare release", path.Base(wd))

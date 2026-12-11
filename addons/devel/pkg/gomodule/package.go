@@ -351,7 +351,11 @@ func (p *Package) LoadReleaseInfo(sess *session.Context, rootPath, remoteName st
 		return p.getChangelog(sess, rootPath, bumpKind, bumpStrategy)
 	}
 
-	if gitutils.RemoteTagExists(sess, rootPath, remoteName, p.LastReleaseTag) {
+	exists, err := gitutils.CheckRemoteTagExists(sess, rootPath, remoteName, p.LastReleaseTag)
+	if err != nil {
+		return err
+	}
+	if exists {
 		p.NextReleaseTagRemoteExists = true
 		return p.getChangelog(sess, rootPath, bumpKind, bumpStrategy)
 	}
@@ -364,7 +368,11 @@ func (p *Package) LoadReleaseInfo(sess *session.Context, rootPath, remoteName st
 	tags = tags[:len(tags)-1]
 	for i := len(tags) - 1; i >= 0; i-- {
 		tag := fmt.Sprintf("%s%s", p.TagPrefix, tags[i])
-		if gitutils.RemoteTagExists(sess, rootPath, remoteName, tag) {
+		exists, err := gitutils.CheckRemoteTagExists(sess, rootPath, remoteName, tag)
+		if err != nil {
+			return err
+		}
+		if exists {
 			p.LastReleaseTag = tag
 			break
 		}
@@ -421,7 +429,12 @@ func (p *Package) ApplyTagTask(sess *session.Context, r *tr.Executor, dep tr.Tas
 				if !dep.NeedsRelease {
 					continue
 				}
-				if !gitutils.TagExists(sess, prjwd, dep.NextReleaseTag) {
+				tagExists, err := gitutils.CheckTagExists(sess, prjwd, dep.NextReleaseTag)
+				if err != nil {
+					failed = true
+					return tr.Failure("check tag").WithDesc(err.Error())
+				}
+				if !tagExists {
 					failed = true
 					return tr.Failure(fmt.Sprintf("tag %s does not exist", dep.NextReleaseTag))
 				}
@@ -491,7 +504,12 @@ func (p *Package) ApplyTagTask(sess *session.Context, r *tr.Executor, dep tr.Tas
 
 	_ = r.SubtaskD(t4, fmt.Sprintf("%s: commit", name),
 		func(ex *tr.Executor) tr.Result {
-			if !gitutils.Dirty(sess, prjwd, p.Dir) {
+			dirty, err := gitutils.CheckDirty(sess, prjwd, p.Dir)
+			if err != nil {
+				failed = true
+				return tr.Failure("git status").WithDesc(err.Error())
+			}
+			if !dirty {
 				return tr.Skip("git path clean")
 			}
 
