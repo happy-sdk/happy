@@ -111,61 +111,16 @@ WRAP:
 	}
 
 	// Handle last-weekday case.
+	year, month, day := t.Date()
 	if s.Dow&lastDowBit != 0 {
-		year, month, day := t.Date()
-		// Calculate last day of the current month.
-		lastDay := time.Date(year, month+1, 0, 0, 0, 0, 0, loc).Day()
 		// Find the last workday (Monday-Friday) or specific weekday in the month.
-		dowBits := s.Dow &^ lastDowBit            // Clear lastDowBit
-		isWorkdays := dowBits == getBits(1, 5, 1) // Check if Monday-Friday
-		lastDowDay := lastDay
-		for {
-			d := time.Date(year, month, lastDowDay, 0, 0, 0, 0, loc)
-			weekday := uint(d.Weekday())
-			if isWorkdays {
-				if weekday >= 1 && weekday <= 5 { // Monday to Friday
-					break
-				}
-			} else {
-				// Specific weekday (e.g., 5L for last Friday)
-				for i := uint(0); i <= 6; i++ {
-					if dowBits&(1<<i) != 0 && weekday == i {
-						goto found
-					}
-				}
-			}
-			lastDowDay--
-			continue
-		found:
-			break
-		}
+		dowBits := s.Dow &^ lastDowBit // Clear lastDowBit
+		lastDowDay := lastDowOfMonth(year, month, dowBits, loc)
 		// If current day is past the last Dow or after midnight on that day, move to next month.
 		if day > lastDowDay || (day == lastDowDay && (t.Hour() > 0 || t.Minute() > 0 || t.Second() > 0)) {
 			t = time.Date(year, month+1, 1, 0, 0, 0, 0, loc)
-			// See the analogous fix above: year must be refreshed too on a
-			// December->January rollover, not just month.
 			year, month, _ = t.Date()
-			lastDay = time.Date(year, month+1, 0, 0, 0, 0, 0, loc).Day()
-			lastDowDay = lastDay
-			for {
-				d := time.Date(year, month, lastDowDay, 0, 0, 0, 0, loc)
-				weekday := uint(d.Weekday())
-				if isWorkdays {
-					if weekday >= 1 && weekday <= 5 {
-						break
-					}
-				} else {
-					for i := uint(0); i <= 6; i++ {
-						if dowBits&(1<<i) != 0 && weekday == i {
-							goto foundNext
-						}
-					}
-				}
-				lastDowDay--
-				continue
-			foundNext:
-				break
-			}
+			lastDowDay = lastDowOfMonth(year, month, dowBits, loc)
 			added = true
 		}
 		// Set to midnight on the last Dow.
@@ -192,53 +147,20 @@ WRAP:
 	}
 
 	// Find the first applicable month.
+	monthAdvanced := false
 	for 1<<uint(t.Month())&s.Month == 0 {
-		if !added {
-			added = true
-			t = time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, loc)
-		}
-		t = t.AddDate(0, 1, 0)
+		added = true
+		monthAdvanced = true
+		// Always step from the 1st so that day overflow cannot skip a month.
+		t = time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, 0, loc)
 		if t.Month() == time.January {
-			if s.Dom&lastDomBit != 0 {
-				// Recalculate last day for new month.
-				year, month, _ := t.Date()
-				lastDay := time.Date(year, month+1, 0, 0, 0, 0, 0, loc).Day()
-				t = time.Date(year, month, lastDay, 0, 0, 0, 0, loc)
-			} else if s.Dow&lastDowBit != 0 {
-				// Recalculate last Dow for new month.
-				year, month, _ := t.Date()
-				lastDay := time.Date(year, month+1, 0, 0, 0, 0, 0, loc).Day()
-				dowBits := s.Dow &^ lastDowBit
-				isWorkdays := dowBits == getBits(1, 5, 1)
-				lastDowDay := lastDay
-				for {
-					d := time.Date(year, month, lastDowDay, 0, 0, 0, 0, loc)
-					weekday := uint(d.Weekday())
-					if isWorkdays {
-						if weekday >= 1 && weekday <= 5 {
-							break
-						}
-					} else {
-						for i := uint(0); i <= 6; i++ {
-							if dowBits&(1<<i) != 0 && weekday == i {
-								goto foundWrap
-							}
-						}
-					}
-					lastDowDay--
-					continue
-				foundWrap:
-					break
-				}
-				t = time.Date(year, month, lastDowDay, 0, 0, 0, 0, loc)
-			} else if isFirstWeekday {
-				// Recalculate first Monday for new month.
-				year, month, _ := t.Date()
-				firstDowDay := findFirstMonday(year, month, loc)
-				t = time.Date(year, month, firstDowDay, 0, 0, 0, 0, loc)
-			}
 			goto WRAP
 		}
+	}
+	if monthAdvanced && (isFirstWeekday || s.Dom&lastDomBit != 0 || s.Dow&lastDowBit != 0) {
+		// Snap to the special day (last day, last Dow, first Monday) of the
+		// selected month instead of leaving t on the 1st.
+		goto WRAP
 	}
 
 	// Handle non-last-day/non-last-Dow/non-first-weekday day matching.
@@ -270,44 +192,7 @@ WRAP:
 		}
 		t = t.Add(1 * time.Hour)
 		if t.Hour() == 0 {
-			if s.Dom&lastDomBit != 0 {
-				// Recalculate last day for next day.
-				year, month, _ := t.Date()
-				lastDay := time.Date(year, month+1, 0, 0, 0, 0, 0, loc).Day()
-				t = time.Date(year, month, lastDay, 0, 0, 0, 0, loc)
-			} else if s.Dow&lastDowBit != 0 {
-				// Recalculate last Dow for new month.
-				year, month, _ := t.Date()
-				lastDay := time.Date(year, month+1, 0, 0, 0, 0, 0, loc).Day()
-				dowBits := s.Dow &^ lastDowBit
-				isWorkdays := dowBits == getBits(1, 5, 1)
-				lastDowDay := lastDay
-				for {
-					d := time.Date(year, month, lastDowDay, 0, 0, 0, 0, loc)
-					weekday := uint(d.Weekday())
-					if isWorkdays {
-						if weekday >= 1 && weekday <= 5 {
-							break
-						}
-					} else {
-						for i := uint(0); i <= 6; i++ {
-							if dowBits&(1<<i) != 0 && weekday == i {
-								goto foundHour
-							}
-						}
-					}
-					lastDowDay--
-					continue
-				foundHour:
-					break
-				}
-				t = time.Date(year, month, lastDowDay, 0, 0, 0, 0, loc)
-			} else if isFirstWeekday {
-				// Recalculate first Monday for new month.
-				year, month, _ := t.Date()
-				firstDowDay := findFirstMonday(year, month, loc)
-				t = time.Date(year, month, firstDowDay, 0, 0, 0, 0, loc)
-			}
+			t = s.snapSpecialDay(t, loc)
 			goto WRAP
 		}
 	}
@@ -320,44 +205,7 @@ WRAP:
 		}
 		t = t.Add(1 * time.Minute)
 		if t.Minute() == 0 {
-			if s.Dom&lastDomBit != 0 {
-				// Recalculate last day for next day.
-				year, month, _ := t.Date()
-				lastDay := time.Date(year, month+1, 0, 0, 0, 0, 0, loc).Day()
-				t = time.Date(year, month, lastDay, 0, 0, 0, 0, loc)
-			} else if s.Dow&lastDowBit != 0 {
-				// Recalculate last Dow for new month.
-				year, month, _ := t.Date()
-				lastDay := time.Date(year, month+1, 0, 0, 0, 0, 0, loc).Day()
-				dowBits := s.Dow &^ lastDowBit
-				isWorkdays := dowBits == getBits(1, 5, 1)
-				lastDowDay := lastDay
-				for {
-					d := time.Date(year, month, lastDowDay, 0, 0, 0, 0, loc)
-					weekday := uint(d.Weekday())
-					if isWorkdays {
-						if weekday >= 1 && weekday <= 5 {
-							break
-						}
-					} else {
-						for i := uint(0); i <= 6; i++ {
-							if dowBits&(1<<i) != 0 && weekday == i {
-								goto foundMinute
-							}
-						}
-					}
-					lastDowDay--
-					continue
-				foundMinute:
-					break
-				}
-				t = time.Date(year, month, lastDowDay, 0, 0, 0, 0, loc)
-			} else if isFirstWeekday {
-				// Recalculate first Monday for new month.
-				year, month, _ := t.Date()
-				firstDowDay := findFirstMonday(year, month, loc)
-				t = time.Date(year, month, firstDowDay, 0, 0, 0, 0, loc)
-			}
+			t = s.snapSpecialDay(t, loc)
 			goto WRAP
 		}
 	}
@@ -370,44 +218,7 @@ WRAP:
 		}
 		t = t.Add(1 * time.Second)
 		if t.Second() == 0 {
-			if s.Dom&lastDomBit != 0 {
-				// Recalculate last day for new month.
-				year, month, _ := t.Date()
-				lastDay := time.Date(year, month+1, 0, 0, 0, 0, 0, loc).Day()
-				t = time.Date(year, month, lastDay, 0, 0, 0, 0, loc)
-			} else if s.Dow&lastDowBit != 0 {
-				// Recalculate last Dow for new month.
-				year, month, _ := t.Date()
-				lastDay := time.Date(year, month+1, 0, 0, 0, 0, 0, loc).Day()
-				dowBits := s.Dow &^ lastDowBit
-				isWorkdays := dowBits == getBits(1, 5, 1)
-				lastDowDay := lastDay
-				for {
-					d := time.Date(year, month, lastDowDay, 0, 0, 0, 0, loc)
-					weekday := uint(d.Weekday())
-					if isWorkdays {
-						if weekday >= 1 && weekday <= 5 {
-							break
-						}
-					} else {
-						for i := uint(0); i <= 6; i++ {
-							if dowBits&(1<<i) != 0 && weekday == i {
-								goto foundSecond
-							}
-						}
-					}
-					lastDowDay--
-					continue
-				foundSecond:
-					break
-				}
-				t = time.Date(year, month, lastDowDay, 0, 0, 0, 0, loc)
-			} else if isFirstWeekday {
-				// Recalculate first Monday for new month.
-				year, month, _ := t.Date()
-				firstDowDay := findFirstMonday(year, month, loc)
-				t = time.Date(year, month, firstDowDay, 0, 0, 0, 0, loc)
-			}
+			t = s.snapSpecialDay(t, loc)
 			goto WRAP
 		}
 	}
@@ -662,4 +473,33 @@ func hourly(loc *time.Location) *ScheduleSpec {
 		Dow:      all(dow),
 		Location: loc,
 	}
+}
+
+// lastDowOfMonth returns the last day of the month that falls on one of the
+// weekdays in dowBits (lastDowBit must already be cleared). When dowBits is
+// Monday-Friday it returns the last workday of the month.
+func lastDowOfMonth(year int, month time.Month, dowBits uint64, loc *time.Location) int {
+	day := time.Date(year, month+1, 0, 0, 0, 0, 0, loc).Day()
+	for ; day > 1; day-- {
+		wd := uint(time.Date(year, month, day, 0, 0, 0, 0, loc).Weekday())
+		if dowBits&(1<<wd) != 0 {
+			break
+		}
+	}
+	return day
+}
+
+// snapSpecialDay moves t to midnight of the special day (last day, last Dow or
+// first weekday) of t's month, according to the schedule.
+func (s *ScheduleSpec) snapSpecialDay(t time.Time, loc *time.Location) time.Time {
+	year, month, _ := t.Date()
+	switch {
+	case s.Dom&lastDomBit != 0:
+		return time.Date(year, month+1, 0, 0, 0, 0, 0, loc)
+	case s.Dow&lastDowBit != 0:
+		return time.Date(year, month, lastDowOfMonth(year, month, s.Dow&^lastDowBit, loc), 0, 0, 0, 0, loc)
+	case s.Dom == getBits(1, 7, 1) && s.Dow == (1<<1):
+		return time.Date(year, month, findFirstMonday(year, month, loc), 0, 0, 0, 0, loc)
+	}
+	return t
 }

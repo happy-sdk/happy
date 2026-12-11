@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Copyright © 2026 The Happy Authors
+package cron
+
+import (
+	"testing"
+	"time"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
+)
+
+// TestNextLastWithMonthRestriction covers L (last day) and nL (last Dow)
+// combined with a restricted month field.
+func TestNextLastWithMonthRestriction(t *testing.T) {
+	base := time.Date(2024, 1, 15, 10, 30, 0, 0, time.UTC)
+	tests := []struct {
+		spec string
+		want [3]string
+	}{
+		{"0 0 L 2 *", [3]string{"2024-02-29", "2025-02-28", "2026-02-28"}},
+		{"0 0 L 4,6 *", [3]string{"2024-04-30", "2024-06-30", "2025-04-30"}},
+		{"0 0 L 12 *", [3]string{"2024-12-31", "2025-12-31", "2026-12-31"}},
+		{"0 0 L */2 *", [3]string{"2024-01-31", "2024-03-31", "2024-05-31"}},
+		{"0 0 L * *", [3]string{"2024-01-31", "2024-02-29", "2024-03-31"}},
+		{"@lastday", [3]string{"2024-01-31", "2024-02-29", "2024-03-31"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.spec, func(t *testing.T) {
+			s, err := ParseStandard(tt.spec)
+			if !testutils.NoError(t, err) {
+				return
+			}
+			prev := base
+			for i, want := range tt.want {
+				next := s.Next(prev)
+				testutils.Equal(t, want+" 00:00", next.Format("2006-01-02 15:04"), "activation %d", i+1)
+				prev = next
+			}
+		})
+	}
+}
+
+// TestNextLastDowWithMonthRestriction builds specs directly because the
+// parser does not support the nL syntax. @lastweekday is, in its current
+// definition, the last Monday of the month.
+func TestNextLastDowWithMonthRestriction(t *testing.T) {
+	base := time.Date(2024, 1, 15, 10, 30, 0, 0, time.UTC)
+	month := func(m ...time.Month) uint64 {
+		var b uint64
+		for _, x := range m {
+			b |= 1 << uint(x)
+		}
+		return b
+	}
+	tests := []struct {
+		name   string
+		months uint64
+		dow    uint64
+		want   [3]string
+	}{
+		{"last Friday Feb", month(time.February), 1<<5 | lastDowBit, [3]string{"2024-02-23", "2025-02-28", "2026-02-27"}},
+		{"last Friday Apr,Jun", month(time.April, time.June), 1<<5 | lastDowBit, [3]string{"2024-04-26", "2024-06-28", "2025-04-25"}},
+		{"last Friday Dec", month(time.December), 1<<5 | lastDowBit, [3]string{"2024-12-27", "2025-12-26", "2026-12-25"}},
+		{"last Friday any month", getBits(1, 12, 1), 1<<5 | lastDowBit, [3]string{"2024-01-26", "2024-02-23", "2024-03-29"}},
+		{"last workday Mar,Aug", month(time.March, time.August), getBits(1, 5, 1) | lastDowBit, [3]string{"2024-03-29", "2024-08-30", "2025-03-31"}},
+		{"last workday Nov", month(time.November), getBits(1, 5, 1) | lastDowBit, [3]string{"2024-11-29", "2025-11-28", "2026-11-30"}},
+		{"@lastweekday Feb,Apr", month(time.February, time.April), 1<<1 | lastDowBit, [3]string{"2024-02-26", "2024-04-29", "2025-02-24"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := lastweekday(time.UTC)
+			s.Month = tt.months
+			s.Dow = tt.dow
+			prev := base
+			for i, want := range tt.want {
+				next := s.Next(prev)
+				testutils.Equal(t, want+" 00:00", next.Format("2006-01-02 15:04"), "activation %d", i+1)
+				prev = next
+			}
+		})
+	}
+}
