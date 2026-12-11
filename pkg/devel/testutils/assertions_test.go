@@ -380,3 +380,30 @@ func TestIndentMessageLinesKeepsEmptyLines(t *testing.T) {
 		t.Error("long first line lost content")
 	}
 }
+
+func TestNonStringMessageArgs(t *testing.T) {
+	t.Run("Equal", func(t *testing.T) {
+		r := &recorder{}
+		got := func() (ok bool) {
+			defer func() {
+				if p := recover(); p != nil {
+					t.Errorf("Equal panicked: %v", p)
+				}
+			}()
+			return Equal(r, 1, 2, 5, 6)
+		}()
+		expectFail(t, r, got, "5 6")
+	})
+	t.Run("ErrorIs", func(t *testing.T) {
+		r := &recorder{}
+		got := func() (ok bool) {
+			defer func() {
+				if p := recover(); p != nil {
+					t.Errorf("ErrorIs panicked: %v", p)
+				}
+			}()
+			return ErrorIs(r, errors.New("a"), errors.New("b"), 5, 6)
+		}()
+		expectFail(t, r, got, "5 6", "Target error should be in err chain")
+	})
+}

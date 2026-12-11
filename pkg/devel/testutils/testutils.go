@@ -70,18 +70,7 @@ func ErrorIs(tt TestingIface, err, target error, msgAndArgs ...any) bool {
 
 	chain := buildErrorChainString(err)
 
-	// If msgAndArgs is provided, use it to format the failure message.
-	// Otherwise, use the default message with the error chain.
-	var msg string
-	if len(msgAndArgs) > 0 {
-		// Format the user-provided message with their arguments.
-		msg = fmt.Sprintf(msgAndArgs[0].(string), msgAndArgs[1:]...)
-		msg = fmt.Sprintf("%s\nTarget error should be in err chain:\nexpected: %q\ngot chain: %q", msg, expectedText, chain)
-	} else {
-		msg = fmt.Sprintf("Target error should be in err chain:\nexpected: %q\ngot chain: %q", expectedText, chain)
-	}
-
-	return fail(tt, msg)
+	return fail(tt, fmt.Sprintf("Target error should be in err chain:\nexpected: %q\ngot chain: %q", expectedText, chain), msgAndArgs...)
 }
 
 // Equal asserts comparables.
@@ -376,10 +365,18 @@ func message(args ...any) string {
 		}
 		return fmt.Sprintf("%+v", msg)
 	}
-	if len(args) > 1 {
-		return fmt.Sprintf(args[0].(string), args[1:]...)
+	// More than one argument: the first is a format string if it is a string,
+	// otherwise there is nothing to format, so print all of them.
+	if format, ok := args[0].(string); ok {
+		return fmt.Sprintf(format, args[1:]...)
 	}
-	return ""
+	// Copy so vet does not infer message as a fmt.Print wrapper; its callers
+	// legitimately pass format strings.
+	parts := make([]string, len(args))
+	for i, a := range args {
+		parts[i] = fmt.Sprint(a)
+	}
+	return strings.Join(parts, " ")
 }
 
 type labeledContent struct {
