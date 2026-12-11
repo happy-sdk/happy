@@ -51,7 +51,7 @@ func NewQueueLogger(size int) *QueueLogger {
 	}
 	adapter := NewBufferedAdapter(queue, config, nil)
 	ql := &QueueLogger{
-		Logger:  slog.New(adapter),
+		Logger:  slog.New(newQueueHandler(adapter)),
 		adapter: adapter,
 		queue:   queue,
 	}
@@ -153,10 +153,94 @@ func (qa *queueAdapter) HandlerBatch(records []Record) error {
 	return nil
 }
 
+// WithAttrs returns a handler that adds attrs to every record before queueing.
 func (qa *queueAdapter) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return qa
+	return newQueueHandler(qa).WithAttrs(attrs)
 }
 
+// WithGroup returns a handler that qualifies record attrs with group name.
 func (qa *queueAdapter) WithGroup(name string) slog.Handler {
-	return qa
+	return newQueueHandler(qa).WithGroup(name)
+}
+
+// queueFrame holds the attrs added via WithAttrs at a given group level.
+// The first frame is the root (no group); each WithGroup opens a new frame.
+type queueFrame struct {
+	group string
+	attrs []slog.Attr
+}
+
+// queueHandler applies With attrs and groups to records before they are
+// passed to the underlying handler, so the data is retained in queued records.
+type queueHandler struct {
+	next   slog.Handler
+	frames []queueFrame
+}
+
+func newQueueHandler(next slog.Handler) *queueHandler {
+	return &queueHandler{next: next, frames: []queueFrame{{}}}
+}
+
+func (h *queueHandler) Enabled(ctx context.Context, level slog.Level) bool {
+	return h.next.Enabled(ctx, level)
+}
+
+func (h *queueHandler) Handle(ctx context.Context, r slog.Record) error {
+	if len(h.frames) == 1 && len(h.frames[0].attrs) == 0 {
+		return h.next.Handle(ctx, r)
+	}
+	cur := make([]slog.Attr, 0, r.NumAttrs())
+	r.Attrs(func(a slog.Attr) bool {
+		cur = append(cur, a)
+		return true
+	})
+	for i := len(h.frames) - 1; i >= 0; i-- {
+		f := h.frames[i]
+		items := make([]slog.Attr, 0, len(f.attrs)+len(cur))
+		items = append(items, f.attrs...)
+		items = append(items, cur...)
+		if i > 0 {
+			if len(items) == 0 {
+				cur = nil
+				continue
+			}
+			args := make([]any, len(items))
+			for j, a := range items {
+				args[j] = a
+			}
+			cur = []slog.Attr{slog.Group(f.group, args...)}
+		} else {
+			cur = items
+		}
+	}
+	nr := slog.NewRecord(r.Time, r.Level, r.Message, r.PC)
+	nr.AddAttrs(cur...)
+	return h.next.Handle(ctx, nr)
+}
+
+func (h *queueHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	if len(attrs) == 0 {
+		return h
+	}
+	nh := h.clone()
+	last := &nh.frames[len(nh.frames)-1]
+	last.attrs = append(last.attrs, attrs...)
+	return nh
+}
+
+func (h *queueHandler) WithGroup(name string) slog.Handler {
+	if name == "" {
+		return h
+	}
+	nh := h.clone()
+	nh.frames = append(nh.frames, queueFrame{group: name})
+	return nh
+}
+
+func (h *queueHandler) clone() *queueHandler {
+	nh := &queueHandler{next: h.next, frames: make([]queueFrame, len(h.frames))}
+	for i, f := range h.frames {
+		nh.frames[i] = queueFrame{group: f.group, attrs: append([]slog.Attr(nil), f.attrs...)}
+	}
+	return nh
 }
