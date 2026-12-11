@@ -68,6 +68,38 @@ go1.27rc2 toolchains).
 go tool happyvet ./...     # from inside a module
 ```
 
+## Test conventions: assert with `pkg/devel/testutils`
+
+Tests assert with `github.com/happy-sdk/happy/pkg/devel/testutils`, not with
+hand-written `if got != want { t.Fatalf(...) }` blocks. Requiring it in a
+module's `go.mod` is not a new third-party dependency (it is in this repo, and
+`pkg/` zero-dependency modules may use it in tests).
+
+**Assertions are non-fatal.** `testutils.TestingIface` is only
+`Errorf`, `Name` and `Helper`, so a failed assertion records the failure via
+`Errorf` and returns `false`; the test keeps running. Code after a failed
+assertion still executes, so a nil dereference or index panic can follow and bury
+the real failure. Guard anything that depends on the assertion:
+
+```go
+v, err := Parse(input)
+if !testutils.NoError(t, err) {
+	return // or t.FailNow() inside a helper
+}
+testutils.Equal(t, "want", v.Name) // Equal(tt, want, got): want comes first
+```
+
+- Every assertion returns `bool` (`true` = passed); use it in `if !… { return }`.
+  Inside helpers called from a test, use `t.FailNow()` since `return` would only
+  leave the helper.
+- Argument order is `want, got`, not `got, want`.
+- Available: `NoError`, `Error`, `ErrorIs`, `Equal`, `NotEqual`, `EqualAny`,
+  `True`, `False`, `Nil`, `NotNil`, `Len`, `HasPrefix`, `HasSuffix`, `Contains*`,
+  `IsType`, plus table helpers `NewResults`/`Results.Add`/`Results.Test`.
+- `Equal`/`NotEqual` require `comparable` types; use `EqualAny` otherwise.
+- Existing tests that still use `t.Fatalf` are older; convert them when touching
+  them, do not copy the pattern.
+
 ## Project root detection: repository boundary
 
 `project.FindProjectDir` recurses to the parent and **prefers the outermost**
