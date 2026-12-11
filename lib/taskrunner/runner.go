@@ -227,7 +227,7 @@ func (tr *Runner) executeTasks(originalStdout *os.File) {
 			}
 		}()
 
-		res := task.action(e)
+		res := runAction(task.action, e)
 		cancel()
 		tr.program.Send(addTickMsg{})
 

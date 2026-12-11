@@ -129,7 +129,7 @@ func (e *Executor) runSubtasks(trFailedTasks []TaskID) (state State, failedTasks
 			}
 		}()
 
-		res := task.action(ex)
+		res := runAction(task.action, ex)
 		cancel()
 		e.program.Send(addTickMsg{})
 
