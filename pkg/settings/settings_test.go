@@ -68,7 +68,7 @@ func TestExecutionMode_String(t *testing.T) {
 		{"Production", ModeProduction, "production"},
 		{"Devel", ModeDevel, "devel"},
 		{"Testing", ModeTesting, "testing"},
-		{"Unknown", ModeUnknown, "unkonown"},
+		{"Unknown", ModeUnknown, "unknown"},
 	}
 
 	for _, tt := range tests {

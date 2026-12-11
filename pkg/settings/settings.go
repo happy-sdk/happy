@@ -239,7 +239,7 @@ func (e ExecutionMode) String() string {
 	case ModeTesting:
 		return "testing"
 	default:
-		return "unkonown"
+		return "unknown"
 	}
 }
 
