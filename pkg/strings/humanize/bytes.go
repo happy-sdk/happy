@@ -144,30 +144,31 @@ func ParseBytes(s string) (uint64, error) {
 // tostr converts a byte count into a human-readable string with a specific base (1024 or 1000).
 // It supports various units such as B, kB, MB, etc., and dynamically chooses the appropriate unit based on the size.
 func bytesToStr(s uint64, base float64, sizes []string) string {
-	if s < KByte {
+	if float64(s) < base {
 		return strconv.FormatUint(s, 10) + " B"
 	}
 
-	e := math.Log(float64(s)) / math.Log(base)
-	eFloor := math.Floor(e)
-	power := math.Pow(base, eFloor)
-	val := float64(s) / power
+	e := 0
+	power := 1.0
+	for e < len(sizes)-1 && float64(s) >= power*base {
+		power *= base
+		e++
+	}
+	val := round1(float64(s) / power)
 
-	// Check if the value is exactly a whole number or very close to the next unit
-	isWholeNumber := math.Abs(val-math.Round(val)) < 0.1
-	nextUnitThreshold := math.Pow(base, eFloor+1) - power*0.05
-
-	// Adjust eFloor and val if the value is very close to the next unit
-	if float64(s) >= nextUnitThreshold {
-		eFloor++
-		val = float64(s) / math.Pow(base, eFloor)
-		isWholeNumber = true // Force whole number formatting
+	// One-decimal rounding reached the next unit (e.g. 999.95 kB), promote it.
+	if val >= base && e < len(sizes)-1 {
+		power *= base
+		e++
+		val = round1(float64(s) / power)
 	}
 
-	format := "%.0f %s"
-	if !isWholeNumber {
-		format = "%.1f %s"
+	if val == math.Trunc(val) {
+		return strconv.FormatFloat(val, 'f', 0, 64) + " " + sizes[e]
 	}
+	return strconv.FormatFloat(val, 'f', 1, 64) + " " + sizes[e]
+}
 
-	return fmt.Sprintf(format, val, sizes[int(eFloor)])
+func round1(v float64) float64 {
+	return math.Round(v*10) / 10
 }

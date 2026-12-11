@@ -130,3 +130,28 @@ func TestBytes(t *testing.T) {
 		testutils.Equal(t, test.Want, Bytes(test.In), test.Name)
 	}
 }
+
+func TestBytesRounding(t *testing.T) {
+	si := testutils.NamedData[uint64, string]{
+		{"1.09 kB keeps decimal", 1090, "1.1 kB"},
+		{"1.05 kB", 1050, "1.1 kB"},
+		{"1.04 kB rounds to whole", 1040, "1 kB"},
+		{"999.949 kB", 999949, "999.9 kB"},
+		{"999.95 kB promotes", 999950, "1 MB"},
+		{"1000 B boundary", 1000, "1 kB"},
+		{"999 B", 999, "999 B"},
+	}
+	for _, test := range si {
+		testutils.Equal(t, test.Want, Bytes(test.In), test.Name)
+	}
+	iec := testutils.NamedData[uint64, string]{
+		{"1100 B", 1100, "1.1 KiB"},
+		{"5.09 MiB", 5*MiByte + 90*KiByte, "5.1 MiB"},
+		{"1023.96 KiB promotes", MiByte - 40, "1 MiB"},
+		{"1023.9 KiB stays", MiByte - 100, "1023.9 KiB"},
+		{"1000 B", 1000, "1000 B"},
+	}
+	for _, test := range iec {
+		testutils.Equal(t, test.Want, IBytes(test.In), test.Name)
+	}
+}
