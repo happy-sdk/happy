@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 func TestContainsGoModfile(t *testing.T) {
@@ -109,5 +111,31 @@ func TestDependsOnHappy(t *testing.T) {
 func TestIsGoRun(t *testing.T) {
 	if !IsGoRun() {
 		t.Error("expected IsGoRun() to report true under `go test`")
+	}
+}
+
+func TestIsGoRunPath(t *testing.T) {
+	tests := []struct {
+		name string
+		exe  string
+		tmp  string
+		want bool
+	}{
+		{"go run binary", "/tmp/go-build123/b001/exe/app", "/tmp", true},
+		{"go run binary trailing slash tmp", "/tmp/go-build123/b001/exe/app", "/tmp/", true},
+		{"tmp in home path", "/home/u/tmp/app", "/tmp", false},
+		{"tmp prefix sibling", "/tmpfoo/app", "/tmp", false},
+		{"opt tmp", "/opt/tmp/app", "/tmp", false},
+		{"installed", "/usr/local/bin/app", "/tmp", false},
+		{"built under tmp without go-build", "/tmp/artifacts/app", "/tmp", false},
+		{"go-build outside tmp", "/home/u/go-build123/b001/exe/app", "/tmp", false},
+		{"go-build substring only", "/tmp/my-go-build-tools/app", "/tmp", false},
+		{"tmp itself", "/tmp", "/tmp", false},
+		{"empty tmp", "/tmp/go-build1/b001/exe/app", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testutils.Equal(t, tt.want, isGoRunPath(tt.exe, tt.tmp))
+		})
 	}
 }

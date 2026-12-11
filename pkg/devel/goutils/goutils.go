@@ -75,13 +75,44 @@ func DependsOnHappy(dir string) (ver version.Version, yes bool, err error) {
 	return
 }
 
-// IsGoRun detects if the program is running via 'go run'
+// IsGoRun detects if the program is running via 'go run', that is when the
+// executable lives in a go-build work directory inside the OS temp dir.
 func IsGoRun() bool {
 	executable, err := os.Executable()
 	if err != nil {
 		return false
 	}
+	return isGoRunPath(executable, os.TempDir())
+}
 
-	return strings.Contains(executable, os.TempDir()) ||
-		strings.Contains(executable, "go-build")
+// isGoRunPath reports whether exe is located inside tmp and one of its
+// path elements is a go-build work directory (go-build<digits>).
+func isGoRunPath(exe, tmp string) bool {
+	if exe == "" || tmp == "" {
+		return false
+	}
+	rel, err := filepath.Rel(filepath.Clean(tmp), filepath.Clean(exe))
+	if err != nil || rel == "." || rel == ".." ||
+		strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return false
+	}
+	for _, elem := range strings.Split(rel, string(filepath.Separator)) {
+		if isGoBuildDir(elem) {
+			return true
+		}
+	}
+	return false
+}
+
+func isGoBuildDir(name string) bool {
+	digits, ok := strings.CutPrefix(name, "go-build")
+	if !ok || digits == "" {
+		return false
+	}
+	for _, r := range digits {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
