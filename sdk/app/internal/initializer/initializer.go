@@ -581,11 +581,22 @@ func (init *Initializer) configureProfile() (err error) {
 
 			for _, dp := range defaultProfiles {
 				if !profileExists(dp) && (dp == defaultProfileName) {
-					if err := init.utilMkdir("create default profile directory", filepath.Join(profilesDir, dp), 0700); err != nil {
-						return fmt.Errorf("%w: failed to create default profile directory %s", Error, err)
+					err := init.utilMkdir("create default profile directory", filepath.Join(profilesDir, dp), 0700)
+					if err == nil {
+						err = init.utilWriteFile("write default profile preferences", filepath.Join(profilesDir, dp, prefFilename), []byte{}, 0600)
 					}
-					if err := init.utilWriteFile("write default profile preferences", filepath.Join(profilesDir, dp, prefFilename), []byte{}, 0600); err != nil {
-						return fmt.Errorf("%w: failed to write default profile preferences %s", Error, err)
+					if err != nil {
+						if !degradable(err) {
+							return fmt.Errorf("%w: failed to create default profile %s", Error, err)
+						}
+						// Config location is not writable (read-only or missing home):
+						// run with the profile defaults, nothing is saved.
+						init.log.Log(context.Background(), logging.LevelNotice.Level(),
+							"profile can not be saved, using defaults", slog.String("dir", profilesDir), slog.String("err", err.Error()))
+						if err := init.opts.Set("app.fs.path.profile.config", filepath.Join(profilesDir, loadSlug)); err != nil {
+							return err
+						}
+						goto LoadProfile
 					}
 					init.log.Log(context.Background(), logging.LevelHappy.Level(),
 						"created default profile", slog.String("profile", dp))
@@ -657,7 +668,7 @@ LoadProfile:
 	profileCacheDir := filepath.Join(init.opts.Get("app.fs.path.cache").String(), "profiles", loadSlug)
 	_, err = os.Stat(profileCacheDir)
 	if errors.Is(err, fs.ErrNotExist) && !init.defaults.configDisabled {
-		if err := init.utilMkdir("create cache directory", profileCacheDir, 0750); err != nil {
+		if err := init.mkdirTolerant("create cache directory", profileCacheDir, 0750); err != nil {
 			return fmt.Errorf("%w: failed to create cache directory %s", Error, err)
 		}
 	}
@@ -670,7 +681,7 @@ LoadProfile:
 	profileRunDir := filepath.Join(init.opts.Get("app.fs.path.run").String(), "profiles", loadSlug)
 	_, err = os.Stat(profileRunDir)
 	if errors.Is(err, fs.ErrNotExist) {
-		if err := init.utilMkdir("create profile run directory", profileRunDir, 0700); err != nil {
+		if err := init.mkdirTolerant("create profile run directory", profileRunDir, 0700); err != nil {
 			return fmt.Errorf("%w: failed to create profile run  directory %s", Error, err)
 		}
 	}
@@ -685,7 +696,7 @@ LoadProfile:
 	}
 	_, err = os.Stat(profileDataDir)
 	if errors.Is(err, fs.ErrNotExist) {
-		if err := init.utilMkdir("create profile data directory", profileDataDir, 0750); err != nil {
+		if err := init.mkdirTolerant("create profile data directory", profileDataDir, 0750); err != nil {
 			return fmt.Errorf("%w: failed to create profile data directory %s", Error, err)
 		}
 	}
@@ -697,7 +708,7 @@ LoadProfile:
 	}
 	_, err = os.Stat(profileBackupsDir)
 	if errors.Is(err, fs.ErrNotExist) {
-		if err := init.utilMkdir("create profile backups directory", profileBackupsDir, 0750); err != nil {
+		if err := init.mkdirTolerant("create profile backups directory", profileBackupsDir, 0750); err != nil {
 			return fmt.Errorf("%w: failed to create profile backups directory %s", Error, err)
 		}
 	}
@@ -709,7 +720,7 @@ LoadProfile:
 	}
 	_, err = os.Stat(profileStateDir)
 	if errors.Is(err, fs.ErrNotExist) {
-		if err := init.utilMkdir("create profile state directory", profileStateDir, 0750); err != nil {
+		if err := init.mkdirTolerant("create profile state directory", profileStateDir, 0750); err != nil {
 			return fmt.Errorf("%w: failed to create profile profile directory %s", Error, err)
 		}
 	}
@@ -721,7 +732,7 @@ LoadProfile:
 	}
 	_, err = os.Stat(profileLogsDir)
 	if errors.Is(err, fs.ErrNotExist) {
-		if err := init.utilMkdir("create profile logs directory", profileLogsDir, 0750); err != nil {
+		if err := init.mkdirTolerant("create profile logs directory", profileLogsDir, 0750); err != nil {
 			return fmt.Errorf("%w: failed to create profile logs directory %s", Error, err)
 		}
 	}

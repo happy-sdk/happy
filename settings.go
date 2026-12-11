@@ -208,6 +208,14 @@ func (s DateTimeSettings) Blueprint() (*settings.Blueprint, error) {
 
 type InstanceSettings struct {
 	// How many instances of the applications can be booted at the same time.
+	//
+	// The limit is app-wide: every process of the application that tracks
+	// itself in the pids directory counts, including short CLI and hook
+	// commands run beside a long-running service. Set it only when the
+	// application is meant to be the sole running process; leave it 0
+	// otherwise. When the limit is 0 and the pids directory is missing or not
+	// writable the instance runs untracked instead of failing; with a limit
+	// the start is refused because it can not be enforced.
 	Max settings.Uint `key:"max" default:"0" desc:"Maximum number of instances of the application that can be executed at the same time acquiring lockfile"`
 }
 

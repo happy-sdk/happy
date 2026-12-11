@@ -71,21 +71,27 @@ func New(sess *session.Context) (*Instance, error) {
 	}
 
 	pidsdir := sess.Opts().Get("app.fs.path.pids").String()
+	appInstanceMax := sess.Settings().Get("app.instance.max").Value().Int()
+	inst := &Instance{
+		id:   ID(sess.Opts().Get("app.instance.id").Value().String()),
+		sess: sess,
+	}
+
 	if _, err := os.Stat(pidsdir); err != nil {
-		return nil, fmt.Errorf("%w: pids directory not found: %s", Error, pidsdir)
+		if appInstanceMax > 0 {
+			return nil, fmt.Errorf("%w: pids directory not found: %s", Error, pidsdir)
+		}
+		// Nothing to enforce: run untracked, e.g. in a sandbox without a
+		// writable state directory.
+		sess.Log().Log(sess.Context(), logging.LevelNotice.Level(),
+			"pids directory not available, instance is not tracked", slog.String("dir", pidsdir))
+		return inst, nil
 	}
 
 	pidfiles, err := verifyPidFiles(sess, pidsdir)
 	if err != nil {
 		return nil, fmt.Errorf("%w: failed to read pids directory: %s", Error, err.Error())
 	}
-
-	inst := &Instance{
-		id:   ID(sess.Opts().Get("app.instance.id").Value().String()),
-		sess: sess,
-	}
-
-	appInstanceMax := sess.Settings().Get("app.instance.max").Value().Int()
 
 	if appInstanceMax > 0 && len(pidfiles) >= appInstanceMax {
 		sess.Log().Error("existing pid files")
@@ -103,6 +109,12 @@ func New(sess *session.Context) (*Instance, error) {
 	sess.Log().Log(sess.Context(), logging.LevelHappy.Level(), "create pid lock file", slog.String("file", inst.pidfile))
 
 	if err := os.WriteFile(inst.pidfile, []byte(inst.sess.Opts().Get("app.pid").Value().String()), 0644); err != nil {
+		if appInstanceMax == 0 && (errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.EROFS)) {
+			sess.Log().Log(sess.Context(), logging.LevelNotice.Level(),
+				"pids directory not writable, instance is not tracked", slog.String("dir", pidsdir))
+			inst.pidfile = ""
+			return inst, nil
+		}
 		return nil, fmt.Errorf("%w: failed to write intance PID file: %s", Error, err.Error())
 	}
 

@@ -5,6 +5,7 @@
 package initializer
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -323,17 +325,79 @@ func (init *Initializer) initSettingsAndOpts() (err error) {
 	return err
 }
 
+// isolatedPaths reports whether config and cache are kept under the temporary
+// directory instead of the user's real directories. It is true while testing
+// so that tests never touch the developer's profiles.
+var isolatedPaths = testing.Testing
+
+// degradable reports whether err only means that a location can not be used
+// (missing, read-only or inaccessible, for example under systemd
+// ProtectSystem=strict). Such errors must not stop applications that do not
+// need to write there. An unsafe directory is never degradable.
+func degradable(err error) bool {
+	if err == nil || errors.Is(err, fsutils.ErrUnsafeDir) {
+		return false
+	}
+	return errors.Is(err, fs.ErrPermission) ||
+		errors.Is(err, fs.ErrNotExist) ||
+		errors.Is(err, syscall.EROFS) ||
+		errors.Is(err, syscall.ENOTDIR)
+}
+
+// mkdirTolerant creates path. When the location can not be used it logs the
+// reason and carries on, the failure then surfaces only if something
+// really writes there.
+func (init *Initializer) mkdirTolerant(msg, path string, perm fs.FileMode) error {
+	err := init.utilMkdir(msg, path, perm)
+	if err == nil || !degradable(err) {
+		return err
+	}
+	init.log.Log(context.Background(), logging.LevelNotice.Level(),
+		"directory not available, continuing without it",
+		slog.String("dir", path), slog.String("err", err.Error()))
+	return nil
+}
+
+// initTempDir creates the instance temp directory. A directory under the
+// shared system temp dir is private to the user; when that is not writable
+// the runtime directory is used.
+func (init *Initializer) initTempDir(runDir, instanceID string) (string, error) {
+	slug := init.defaults.slug
+	instance := fmt.Sprintf("instance-%s", instanceID)
+
+	primary := filepath.Join(fsutils.UserTempDir(slug), instance)
+	var err error
+	if err = fsutils.EnsurePrivateDir(filepath.Dir(primary)); err == nil {
+		err = init.utilMkdir("create tmp directory", primary, 0700)
+	}
+	if err == nil {
+		return primary, nil
+	}
+	if !degradable(err) {
+		return "", err
+	}
+
+	fallback := filepath.Join(runDir, "tmp", instance)
+	if ferr := init.utilMkdir("create tmp directory", fallback, 0700); ferr == nil {
+		return fallback, nil
+	} else if !degradable(ferr) {
+		return "", ferr
+	}
+	init.log.Log(context.Background(), logging.LevelNotice.Level(),
+		"no writable temporary directory, continuing without it",
+		slog.String("dir", primary), slog.String("err", err.Error()))
+	return primary, nil
+}
+
 func (init *Initializer) initBasePaths() error {
 	_ = init.log.LogDepth(1, logging.LevelHappy, "initializing base paths")
 	if len(init.defaults.slug) == 0 {
 		return fmt.Errorf("%w: can not configure paths slug is empty", Error)
 	}
+	slug := init.defaults.slug
 
-	// User home
-	userHomeDir, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
+	// User home, may be unknown or read-only for service accounts.
+	userHomeDir, _ := os.UserHomeDir()
 	if err := init.opts.Set("app.fs.path.home", userHomeDir); err != nil {
 		return err
 	}
@@ -349,48 +413,92 @@ func (init *Initializer) initBasePaths() error {
 
 	instanceID := init.opts.Get("app.instance.id").String()
 
-	tempDir := filepath.Join(os.TempDir(), init.defaults.slug, fmt.Sprintf("instance-%s", instanceID))
-	if err := init.utilMkdir("create tmp directory", tempDir, 0700); err != nil {
+	// Runtime directory. In the shared temp dir fallback it is created
+	// with ownership checks so another user can not pre-create or symlink it.
+	runDir := fsutils.UserRuntimeDir(slug)
+	if runDir == fsutils.UserTempDir(slug) {
+		if err := fsutils.EnsurePrivateDir(runDir); err != nil {
+			if !degradable(err) {
+				return fmt.Errorf("%w: runtime directory: %w", Error, err)
+			}
+			init.log.Log(context.Background(), logging.LevelNotice.Level(),
+				"runtime directory not available, continuing without it",
+				slog.String("dir", runDir), slog.String("err", err.Error()))
+		}
+	} else if err := init.mkdirTolerant("create runtime directory", runDir, 0700); err != nil {
 		return err
 	}
-	if err := init.utilWriteFile("create tmp deletion control file", filepath.Join(tempDir, ".control"), []byte(instanceID), 0600); err != nil {
+	if err := init.opts.Set("app.fs.path.run", runDir); err != nil {
 		return err
+	}
+
+	// Temp directory
+	tempDir, err := init.initTempDir(runDir, instanceID)
+	if err != nil {
+		return fmt.Errorf("%w: temp directory: %w", Error, err)
+	}
+	if err := init.utilWriteFile("create tmp deletion control file", filepath.Join(tempDir, ".control"), []byte(instanceID), 0600); err != nil {
+		if !degradable(err) {
+			return err
+		}
+		init.log.Log(context.Background(), logging.LevelNotice.Level(),
+			"temp directory not writable", slog.String("dir", tempDir), slog.String("err", err.Error()))
 	}
 	if err := init.opts.Set("app.fs.path.tmp", tempDir); err != nil {
 		return err
 	}
 
-	// config dir
-	userConfigDir, err := os.UserConfigDir()
-	if err != nil {
+	// Data and state directories. Without any usable location (no home,
+	// no service manager directory) fall back to the runtime directory so
+	// paths are never relative to the working directory.
+	dataDir := fsutils.UserDataDir(slug)
+	if dataDir == "" {
+		dataDir = filepath.Join(runDir, "data")
+	}
+	if err := init.opts.Set("app.fs.path.data", dataDir); err != nil {
 		return err
 	}
 
+	stateDir := fsutils.UserStateDir(slug)
+	if stateDir == "" {
+		stateDir = filepath.Join(runDir, "state")
+	}
+	if err := init.opts.Set("app.fs.path.state", stateDir); err != nil {
+		return err
+	}
+
+	logsDir := fsutils.UserLogsDir()
+	if logsDir == "" {
+		logsDir = filepath.Join(stateDir, "logs")
+	}
+	if err := init.opts.Set("app.fs.path.logs", logsDir); err != nil {
+		return err
+	}
+
+	// config dir
 	var appConfigDir string
-	if testing.Testing() {
+	if isolatedPaths() {
 		appConfigDir = filepath.Join(init.opts.Get("app.fs.path.tmp").String(), "config")
 	} else {
-		appConfigDir = filepath.Join(userConfigDir, init.defaults.slug)
+		appConfigDir = fsutils.UserConfigDir(slug)
+		if appConfigDir == "" {
+			// No home: keep config next to the state of the service.
+			appConfigDir = filepath.Join(stateDir, "config")
+		}
 	}
 
 	_, err = os.Stat(appConfigDir)
 	if errors.Is(err, fs.ErrNotExist) && !init.defaults.configDisabled {
-		if err := init.utilMkdir("create config dir", appConfigDir, 0700); err != nil {
+		if err := init.mkdirTolerant("create config dir", appConfigDir, 0700); err != nil {
 			return err
 		}
-	}
-
-	// Runtime directory
-	runDir := fsutils.UserRuntimeDir(init.defaults.slug)
-	if err := init.opts.Set("app.fs.path.run", runDir); err != nil {
-		return err
 	}
 
 	if init.defaults.configDisabled {
 		pidsDir := filepath.Join(runDir, "pids")
 		_, err = os.Stat(pidsDir)
 		if errors.Is(err, fs.ErrNotExist) {
-			if err := init.utilMkdir("create tmp pids dir", pidsDir, 0750); err != nil {
+			if err := init.mkdirTolerant("create tmp pids dir", pidsDir, 0750); err != nil {
 				return err
 			}
 		}
@@ -399,33 +507,15 @@ func (init *Initializer) initBasePaths() error {
 		}
 	}
 
-	// Data directory
-	dataDir := fsutils.UserDataDir(init.defaults.slug)
-	if err := init.opts.Set("app.fs.path.data", dataDir); err != nil {
-		return err
-	}
-
-	// State directory
-	stateDir := fsutils.UserStateDir(init.defaults.slug)
-	if err := init.opts.Set("app.fs.path.state", stateDir); err != nil {
-		return err
-	}
-
-	// Logs directory
-	if err := init.opts.Set("app.fs.path.logs", filepath.Join(stateDir, "logs")); err != nil {
-		return err
-	}
-
 	// User cache directory
 	var userCacheDir string
-	if testing.Testing() {
+	if isolatedPaths() {
 		userCacheDir = filepath.Join(init.opts.Get("app.fs.path.tmp").String(), "cache")
 	} else {
-		userCacheDir, err = os.UserCacheDir()
-		if err != nil {
-			return fmt.Errorf("%w: failed to get user cache dir %s", Error, err)
+		userCacheDir = fsutils.UserCacheDir(slug)
+		if userCacheDir == "" {
+			userCacheDir = filepath.Join(runDir, "cache")
 		}
-		userCacheDir = filepath.Join(userCacheDir, init.defaults.slug)
 	}
 	if err := init.opts.Set("app.fs.path.cache", userCacheDir); err != nil {
 		return err
@@ -438,7 +528,7 @@ func (init *Initializer) initBasePaths() error {
 		pidsDir := filepath.Join(stateDir, "pids")
 		_, err = os.Stat(pidsDir)
 		if errors.Is(err, fs.ErrNotExist) {
-			if err := init.utilMkdir("create pids dir", pidsDir, 0700); err != nil {
+			if err := init.mkdirTolerant("create pids dir", pidsDir, 0700); err != nil {
 				return err
 			}
 		}

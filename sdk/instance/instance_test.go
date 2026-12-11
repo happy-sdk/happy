@@ -108,3 +108,32 @@ func TestNewIDUnique(t *testing.T) {
 		seen[id] = struct{}{}
 	}
 }
+
+// A service sandboxed without a writable state directory (or a short command
+// run beside it) must still start when instances are not limited.
+func TestNewWithoutUsablePidsDir(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing", "pids")
+	inst, err := New(newSess(t, missing, 0))
+	if !testutils.NoError(t, err, "missing pids dir, no limit") {
+		return
+	}
+	testutils.NoError(t, inst.Dispose())
+
+	readonly := t.TempDir()
+	if !testutils.NoError(t, os.Chmod(readonly, 0o500)) {
+		return
+	}
+	t.Cleanup(func() { _ = os.Chmod(readonly, 0o700) })
+	if os.Geteuid() != 0 {
+		inst, err = New(newSess(t, readonly, 0))
+		if !testutils.NoError(t, err, "read-only pids dir, no limit") {
+			return
+		}
+		testutils.NoError(t, inst.Dispose())
+	}
+
+	// The limit can not be enforced without pid files: refuse instead of
+	// silently ignoring it.
+	_, err = New(newSess(t, missing, 1))
+	testutils.Error(t, err, "missing pids dir with a limit")
+}
