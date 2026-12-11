@@ -121,7 +121,7 @@ func Load(root string) (*Workspace, error) {
 	}
 
 	var cnf Config
-	if err := yaml.Unmarshal(data, &cnf); err != nil {
+	if err := yaml.UnmarshalWithOptions(data, &cnf, yaml.Strict()); err != nil {
 		return nil, fmt.Errorf("%w: parsing %s: %s", ErrConfig, path, err.Error())
 	}
 	cnf = cnf.withDefaults()

@@ -578,3 +578,18 @@ repos:
 	testutils.Assert(t, !names["linked"], "linked checkout must not be reported missing")
 	testutils.Assert(t, names["filelink"] && names["dangling"], "file and dangling links are still missing")
 }
+
+func TestLoadRejectsUnknownKeys(t *testing.T) {
+	for key, marker := range map[string]string{
+		"layuot":      "version: \"1\"\nlayuot:\n  repos: x\n",
+		"instruction": "version: \"1\"\nagents:\n  instruction: a/AGENTS.md\n",
+		"entrypoint":  "version: \"1\"\nagents:\n  entrypoint: [A.md]\n",
+		"remtoe":      "version: \"1\"\nrepos:\n  - name: a\n    remtoe: x\n",
+	} {
+		_, err := Load(marked(t, marker))
+		if !testutils.Assert(t, errors.Is(err, ErrConfig), "expected ErrConfig for %q, got %v", key, err) {
+			continue
+		}
+		testutils.Assert(t, strings.Contains(err.Error(), key), "error should name %q, got %v", key, err)
+	}
+}
