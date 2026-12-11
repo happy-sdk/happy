@@ -123,6 +123,7 @@ package tail
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -197,6 +198,48 @@ func newScannerWithPooledBuffer(r io.Reader) (*bufio.Scanner, func()) {
 	}
 
 	return scanner, cleanup
+}
+
+// scanTerminated yields newline-terminated lines of f. An unterminated tail
+// is not yielded: the file offset is rewound to its start so it is re-read,
+// complete, once its newline arrives. With final set the tail is yielded as a
+// line (used when the file will receive no more writes). It reports false when
+// iteration must stop; any error has then already been yielded.
+func scanTerminated(ctx context.Context, f tailFile, final bool, yield func(string, error) bool) bool {
+	scanner, cleanup := newScannerWithPooledBuffer(f)
+	defer cleanup()
+	pending := 0
+	if !final {
+		scanner.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+			if atEOF && len(data) > 0 && bytes.IndexByte(data, '\n') < 0 {
+				pending = len(data)
+				return 0, nil, nil
+			}
+			adv, tok, err := bufio.ScanLines(data, atEOF)
+			return adv, tok, err
+		})
+	}
+	for scanner.Scan() {
+		if !yield(scanner.Text(), nil) {
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		default:
+		}
+	}
+	if err := scanner.Err(); err != nil && err != io.EOF {
+		yield("", err)
+		return false
+	}
+	if pending > 0 {
+		if _, err := f.Seek(-int64(pending), io.SeekCurrent); err != nil {
+			yield("", err)
+			return false
+		}
+	}
+	return true
 }
 
 // fsWatcher abstracts the subset of *fsnotify.Watcher's behavior TailFile
@@ -345,23 +388,7 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 		// when iteration must stop (consumer stopped, ctx done, or an error
 		// which has already been yielded).
 		drain := func(f tailFile) bool {
-			scanner, cleanup := newScannerWithPooledBuffer(f)
-			defer cleanup()
-			for scanner.Scan() {
-				if !yield(scanner.Text(), nil) {
-					return false
-				}
-				select {
-				case <-ctx.Done():
-					return false
-				default:
-				}
-			}
-			if err := scanner.Err(); err != nil && err != io.EOF {
-				yield("", err)
-				return false
-			}
-			return true
+			return scanTerminated(ctx, f, true, yield)
 		}
 
 		for {
@@ -397,21 +424,8 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 					}
 					lastSize = currentSize
 
-					// Read new lines
-					scanner, cleanup := newScannerWithPooledBuffer(currentFile)
-					defer cleanup()
-					for scanner.Scan() {
-						if !yield(scanner.Text(), nil) {
-							return
-						}
-						select {
-						case <-ctx.Done():
-							return
-						default:
-						}
-					}
-					if err := scanner.Err(); err != nil && err != io.EOF {
-						yield("", err)
+					// Read new complete lines
+					if !scanTerminated(ctx, currentFile, false, yield) {
 						return
 					}
 				}
@@ -443,26 +457,8 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 					lastSize = info.Size()
 
 					// Read any existing content in the new file
-					if lastSize > 0 {
-						scanner, cleanup := newScannerWithPooledBuffer(currentFile)
-						for scanner.Scan() {
-							if !yield(scanner.Text(), nil) {
-								cleanup()
-								return
-							}
-							select {
-							case <-ctx.Done():
-								cleanup()
-								return
-							default:
-							}
-						}
-						if err := scanner.Err(); err != nil && err != io.EOF {
-							cleanup()
-							yield("", err)
-							return
-						}
-						cleanup()
+					if lastSize > 0 && !scanTerminated(ctx, currentFile, false, yield) {
+						return
 					}
 
 					err = watcher.Add(absPath)

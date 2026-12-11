@@ -1528,3 +1528,33 @@ func TestTailFileRotationNewFileNeverAppearsCtxCancel(t *testing.T) {
 		testutils.NoError(t, err, "cancellation while waiting must end quietly")
 	}
 }
+
+// TestTailFilePartialLineAcrossWrites: a line flushed in two writes must be
+// yielded once, complete.
+func TestTailFilePartialLineAcrossWrites(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "app.log")
+	testutils.NoError(t, os.WriteFile(path, []byte("x\n"), 0644))
+
+	fake := newFakeWatcher()
+	withFakeWatcher(t, fake)
+	mutateAfterAttach(fake, func() {
+		appendToFileNoErr(path, "hel")
+		fake.events <- fsnotify.Event{Op: fsnotify.Write}
+		time.Sleep(50 * time.Millisecond)
+		appendToFileNoErr(path, "lo\n")
+		fake.events <- fsnotify.Event{Op: fsnotify.Write}
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var got []string
+	for line, err := range TailFile(ctx, path, -1) {
+		if !testutils.NoError(t, err) {
+			return
+		}
+		got = append(got, line)
+		break
+	}
+	testutils.Equal(t, "hello", strings.Join(got, ","), "fragments must be joined")
+}
