@@ -4,7 +4,11 @@
 
 package address
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
+)
 
 // TestZeroValueAddressParseDoesNotPanic is a regression test: calling
 // Parse on a zero-value Address (no underlying url.URL set) panicked with
@@ -68,4 +72,23 @@ func TestFromModuleAndResolveService(t *testing.T) {
 	if svc.Host() != "example.com" {
 		t.Errorf("expected service host %q, got %q", "example.com", svc.Host())
 	}
+}
+
+func TestParseKeepsModule(t *testing.T) {
+	a, err := FromModule("h", "github.com/a/b")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	p, err := a.Parse("x")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, a.Module(), p.Module())
+	testutils.Equal(t, a.ReverseDNS(), p.ReverseDNS())
+	r, err := a.ResolveService("x")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, a.Module(), r.Module())
+	testutils.Equal(t, a.ReverseDNS(), r.ReverseDNS())
 }

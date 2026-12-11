@@ -127,6 +127,7 @@ func (a *Address) Parse(ref string) (*Address, error) {
 	return &Address{
 		url:        refurl,
 		instance:   a.instance,
+		module:     a.module,
 		host:       refurl.Host,
 		reversedns: a.reversedns,
 	}, nil
