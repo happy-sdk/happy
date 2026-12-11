@@ -5,6 +5,9 @@
 package changelog
 
 import (
+	"bytes"
+	"compress/zlib"
+	"io"
 	"strings"
 	"testing"
 
@@ -30,4 +33,38 @@ func TestRenderPDFSectionWithNilRelease(t *testing.T) {
 	out, err := d.Render(FormatPDF)
 	testutils.NoError(t, err)
 	testutils.HasPrefix(t, string(out), "%PDF-", "expected a valid PDF header for a section with a nil release")
+}
+
+// pdfContent returns all inflated content streams of a PDF concatenated.
+func pdfContent(t *testing.T, out []byte) []byte {
+	t.Helper()
+	var all []byte
+	rest := out
+	for {
+		i := bytes.Index(rest, []byte("stream\n"))
+		if i < 0 {
+			break
+		}
+		rest = rest[i+len("stream\n"):]
+		j := bytes.Index(rest, []byte("endstream"))
+		if j < 0 {
+			break
+		}
+		if zr, err := zlib.NewReader(bytes.NewReader(rest[:j])); err == nil {
+			data, _ := io.ReadAll(zr)
+			all = append(all, data...)
+		}
+		rest = rest[j:]
+	}
+	return all
+}
+
+func TestRenderPDFEncodesLatin1AndReplacesUnsupported(t *testing.T) {
+	r := NewRelease()
+	r.Add("aaa1111", "aaa1111full", "Jane", "fix café ✓ 日本", EntryType{Typ: "fix", Kind: EntryKindPatch})
+	out, err := NewDocument("Changelog").AddSection("pkg@v1", r).Render(FormatPDF)
+	testutils.NoError(t, err)
+	content := pdfContent(t, out)
+	testutils.Assert(t, bytes.Contains(content, []byte("fix caf\xe9 ? ??")), "expected cp1252 é and ? replacements, got %q", content)
+	testutils.Assert(t, !bytes.Contains(content, []byte("é")), "UTF-8 bytes must not leak into content stream")
 }
