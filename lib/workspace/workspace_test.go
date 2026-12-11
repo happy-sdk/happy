@@ -593,3 +593,286 @@ func TestLoadRejectsUnknownKeys(t *testing.T) {
 		testutils.Assert(t, strings.Contains(err.Error(), key), "error should name %q, got %v", key, err)
 	}
 }
+
+func TestResolvePrecedence(t *testing.T) {
+	explicit := marked(t, "version: \"1\"\n")
+	fromEnv := marked(t, "version: \"1\"\n")
+	fromCwd := marked(t, "version: \"1\"\n")
+	sub := filepath.Join(fromCwd, "src", "x")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("environment wins over cwd", func(t *testing.T) {
+		t.Chdir(sub)
+		t.Setenv(EnvRoot, fromEnv)
+		ws, err := Resolve("")
+		if !testutils.NoError(t, err) {
+			return
+		}
+		testutils.Equal(t, fromEnv, ws.Root)
+	})
+
+	t.Run("explicit wins over environment and cwd", func(t *testing.T) {
+		t.Chdir(sub)
+		t.Setenv(EnvRoot, fromEnv)
+		ws, err := Resolve(explicit)
+		if !testutils.NoError(t, err) {
+			return
+		}
+		testutils.Equal(t, explicit, ws.Root)
+	})
+
+	t.Run("cwd ascent used when nothing else is set", func(t *testing.T) {
+		t.Chdir(sub)
+		t.Setenv(EnvRoot, "")
+		ws, err := Resolve("")
+		if !testutils.NoError(t, err) {
+			return
+		}
+		evalWant, _ := filepath.EvalSymlinks(fromCwd)
+		evalGot, _ := filepath.EvalSymlinks(ws.Root)
+		testutils.Equal(t, evalWant, evalGot)
+	})
+
+	t.Run("whitespace-only environment is ignored", func(t *testing.T) {
+		t.Chdir(sub)
+		t.Setenv(EnvRoot, "   ")
+		_, err := Resolve("")
+		testutils.NoError(t, err)
+	})
+
+	t.Run("bad environment value errors instead of falling through", func(t *testing.T) {
+		t.Chdir(sub)
+		t.Setenv(EnvRoot, t.TempDir()) // no marker
+		_, err := Resolve("")
+		testutils.Assert(t, errors.Is(err, ErrNotFound), "expected ErrNotFound, got %v", err)
+	})
+
+	t.Run("bad explicit root errors instead of falling through", func(t *testing.T) {
+		t.Chdir(sub)
+		t.Setenv(EnvRoot, fromEnv)
+		_, err := Resolve(t.TempDir())
+		testutils.Assert(t, errors.Is(err, ErrNotFound), "expected ErrNotFound, got %v", err)
+	})
+}
+
+func TestLoadErrors(t *testing.T) {
+	t.Run("missing marker is ErrNotFound", func(t *testing.T) {
+		_, err := Load(t.TempDir())
+		testutils.Assert(t, errors.Is(err, ErrNotFound), "expected ErrNotFound, got %v", err)
+	})
+
+	t.Run("malformed marker is ErrConfig", func(t *testing.T) {
+		_, err := Load(marked(t, "version: [unterminated\n  : :\n"))
+		testutils.Assert(t, errors.Is(err, ErrConfig), "expected ErrConfig, got %v", err)
+	})
+
+	t.Run("unreadable marker is a workspace error, not NotFound or Config", func(t *testing.T) {
+		root := t.TempDir()
+		// A directory where the marker should be makes ReadFile fail
+		// with something other than not-exist.
+		if err := os.Mkdir(filepath.Join(root, FileName), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Load(root)
+		testutils.Assert(t, errors.Is(err, Error), "expected workspace error, got %v", err)
+		testutils.Assert(t, !errors.Is(err, ErrNotFound), "must not be ErrNotFound: %v", err)
+		testutils.Assert(t, !errors.Is(err, ErrConfig), "must not be ErrConfig: %v", err)
+	})
+}
+
+func TestCreateErrors(t *testing.T) {
+	t.Run("invalid config", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "ws")
+		cnf := Default()
+		cnf.Version = "99"
+		_, err := Create(root, cnf)
+		testutils.Assert(t, errors.Is(err, ErrConfig), "expected ErrConfig, got %v", err)
+		testutils.Assert(t, !isDir(root), "nothing may be created for an invalid config")
+	})
+
+	t.Run("repos directory cannot be created", func(t *testing.T) {
+		root := t.TempDir()
+		write(t, filepath.Join(root, DefaultRepos), "a file in the way")
+		_, err := Create(root, Default())
+		testutils.Error(t, err)
+		_, statErr := os.Stat(filepath.Join(root, FileName))
+		testutils.Assert(t, os.IsNotExist(statErr), "no marker may be written after a failure")
+	})
+
+	t.Run("scratch directory cannot be created", func(t *testing.T) {
+		root := t.TempDir()
+		write(t, filepath.Join(root, DefaultScratch), "a file in the way")
+		_, err := Create(root, Default())
+		testutils.Error(t, err)
+		_, statErr := os.Stat(filepath.Join(root, FileName))
+		testutils.Assert(t, os.IsNotExist(statErr), "no marker may be written after a failure")
+	})
+
+	t.Run("refuses to overwrite and leaves marker intact", func(t *testing.T) {
+		const original = "version: \"1\"\n"
+		root := marked(t, original)
+		_, err := Create(root, Default())
+		testutils.Assert(t, errors.Is(err, ErrExists), "expected ErrExists, got %v", err)
+		got, rerr := os.ReadFile(filepath.Join(root, FileName))
+		if !testutils.NoError(t, rerr) {
+			return
+		}
+		testutils.Equal(t, original, string(got))
+	})
+}
+
+func TestSaveWritesPrivateMarker(t *testing.T) {
+	root := t.TempDir()
+	ws := &Workspace{Root: root, Config: Default()}
+	if !testutils.NoError(t, ws.Save()) {
+		return
+	}
+
+	fi, err := os.Stat(ws.MarkerPath())
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, os.FileMode(0o600), fi.Mode().Perm())
+
+	data, err := os.ReadFile(ws.MarkerPath())
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Assert(t, strings.Contains(string(data), "version:"), "marker lacks version: %q", data)
+
+	reloaded, err := Load(root)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, ws.Config.Layout.Repos, reloaded.Config.Layout.Repos)
+}
+
+func TestSaveFailsWhenRootMissing(t *testing.T) {
+	ws := &Workspace{Root: filepath.Join(t.TempDir(), "absent"), Config: Default()}
+	testutils.Error(t, ws.Save())
+}
+
+func TestEntrypointStatusString(t *testing.T) {
+	testutils.Equal(t, "written", EntrypointWritten.String())
+	testutils.Equal(t, "kept", EntrypointKept.String())
+}
+
+func TestInstructionsPathEmpty(t *testing.T) {
+	ws, err := Load(marked(t, "version: \"1\"\nagents:\n  instructions: \"\"\n"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "", ws.InstructionsPath())
+	testutils.Assert(t, !ws.HasInstructions(), "no declared instructions means none present")
+}
+
+func TestHasInstructionsDirectoryIsFalse(t *testing.T) {
+	root := marked(t, "version: \"1\"\nagents:\n  instructions: src/org/AGENTS.md\n")
+	if err := os.MkdirAll(filepath.Join(root, "src", "org", "AGENTS.md"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := Load(root)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Assert(t, !ws.HasInstructions(), "a directory is not an instructions file")
+}
+
+func TestEnsureEntrypointsKeepsExistingBytes(t *testing.T) {
+	root := marked(t, "version: \"1\"\nagents:\n  entrypoints: [AGENTS.md, CLAUDE.md]\n")
+	original := "mine\x00\r\n\xff no trailing newline"
+	write(t, filepath.Join(root, "AGENTS.md"), original)
+	ws, err := Load(root)
+	if !testutils.NoError(t, err) {
+		return
+	}
+
+	results, err := ws.EnsureEntrypoints()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	if !testutils.Equal(t, 2, len(results)) {
+		return
+	}
+	testutils.Equal(t, EntrypointKept, results[0].Status)
+	testutils.Equal(t, EntrypointWritten, results[1].Status)
+
+	got, err := os.ReadFile(filepath.Join(root, "AGENTS.md"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, original, string(got))
+}
+
+// A directory at the entrypoint path counts as "already there": it is kept
+// and not reported as an error.
+func TestEnsureEntrypointsDirectoryKept(t *testing.T) {
+	root := marked(t, "version: \"1\"\n")
+	if err := os.Mkdir(filepath.Join(root, "AGENTS.md"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := Load(root)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	results, err := ws.EnsureEntrypoints()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	if !testutils.Equal(t, 1, len(results)) {
+		return
+	}
+	testutils.Equal(t, EntrypointKept, results[0].Status)
+	testutils.Assert(t, isDir(filepath.Join(root, "AGENTS.md")), "directory must be left in place")
+}
+
+func TestEnsureEntrypointsErrors(t *testing.T) {
+	t.Run("invalid path", func(t *testing.T) {
+		ws := &Workspace{Root: t.TempDir(), Config: Default()}
+		ws.Config.Agents.Entrypoints = []string{"../escape.md"}
+		_, err := ws.EnsureEntrypoints()
+		testutils.Assert(t, errors.Is(err, ErrConfig), "expected ErrConfig, got %v", err)
+	})
+
+	t.Run("parent is a file", func(t *testing.T) {
+		root := t.TempDir()
+		write(t, filepath.Join(root, "docs"), "not a dir")
+		ws := &Workspace{Root: root, Config: Default()}
+		ws.Config.Agents.Entrypoints = []string{"docs/AGENTS.md"}
+		_, err := ws.EnsureEntrypoints()
+		testutils.Assert(t, errors.Is(err, Error), "expected workspace error, got %v", err)
+		testutils.Assert(t, strings.Contains(err.Error(), "not a directory"), "got %v", err)
+	})
+
+	t.Run("creates missing parent directory", func(t *testing.T) {
+		root := t.TempDir()
+		ws := &Workspace{Root: root, Config: Default()}
+		ws.Config.Agents.Entrypoints = []string{"docs/AGENTS.md"}
+		results, err := ws.EnsureEntrypoints()
+		if !testutils.NoError(t, err) {
+			return
+		}
+		testutils.Equal(t, 1, len(results))
+		testutils.Assert(t, isFile(filepath.Join(root, "docs", "AGENTS.md")), "entrypoint not written")
+	})
+}
+
+func TestEnsureEntrypointsFilesystemErrors(t *testing.T) {
+	long := strings.Repeat("a", 300) // exceeds NAME_MAX
+
+	for _, tt := range []struct{ name, entry string }{
+		{"empty path", ""},
+		{"file name too long", long + ".md"},
+		{"directory name too long", long + "/AGENTS.md"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ws := &Workspace{Root: t.TempDir(), Config: Default()}
+			ws.Config.Agents.Entrypoints = []string{tt.entry}
+			results, err := ws.EnsureEntrypoints()
+			testutils.Error(t, err)
+			testutils.Equal(t, 0, len(results))
+		})
+	}
+}

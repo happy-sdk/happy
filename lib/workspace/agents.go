@@ -66,7 +66,10 @@ func (w *Workspace) HasInstructions() bool {
 // controlled, so anything already there belongs to whoever works here and
 // there is no way to recover what a clobbering write would destroy. A symlink
 // at the path, even a dangling one, counts as existing and is kept: it is never
-// followed. A symlinked parent directory is refused with an error.
+// followed. A directory at the path likewise counts as existing and is
+// reported as EntrypointKept, even though it is not a usable entrypoint file:
+// it is left untouched rather than treated as an error. A symlinked parent
+// directory is refused with an error.
 func (w *Workspace) EnsureEntrypoints() ([]EntrypointResult, error) {
 	var out []EntrypointResult
 	for _, rel := range w.Config.Agents.entrypoints() {
