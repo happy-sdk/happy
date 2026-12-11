@@ -126,3 +126,25 @@ func TestParseGitLogBangWithFooterSingleBreaking(t *testing.T) {
 	testutils.Equal(t, 1, len(r.Breaking()), "footer and ! must not double-count")
 	testutils.Equal(t, "api removed", r.Breaking()[0].Subject, "footer description should win")
 }
+
+func TestFromCommitsBodyNotInSubject(t *testing.T) {
+	r, err := FromCommits([]Commit{{shortHash: "a", longHash: "afull", author: "J", message: "fix(x): one\n\nBody para.\n\nRefs: #1\n"}})
+	testutils.NoError(t, err)
+	testutils.Equal(t, 1, len(r.Entries()), "unexpected entry count")
+	testutils.Equal(t, "one", r.Entries()[0].Subject, "body must not leak into subject")
+}
+
+func TestFromCommitsBreakingContinuation(t *testing.T) {
+	msg := "feat!: x\n\nBREAKING CHANGE: gone\nmore detail\n\nRefs: #1"
+	r, err := FromCommits([]Commit{{shortHash: "a", longHash: "afull", author: "J", message: msg}})
+	testutils.NoError(t, err)
+	testutils.Equal(t, 1, len(r.Breaking()), "unexpected breaking count")
+	testutils.Equal(t, "gone more detail", r.Breaking()[0].Subject, "continuation expected")
+}
+
+func TestFromCommitsBreakingStopsAtFooter(t *testing.T) {
+	msg := "feat: x\n\nBREAKING CHANGE: gone\nmore\nRefs: #1"
+	r, err := FromCommits([]Commit{{shortHash: "a", longHash: "afull", author: "J", message: msg}})
+	testutils.NoError(t, err)
+	testutils.Equal(t, "gone more", r.Breaking()[0].Subject, "footer must end breaking")
+}

@@ -66,6 +66,8 @@ func ParseGitLog(log string) (*Release, error) {
 
 var commitRegex = regexp.MustCompile(`^(?P<Type>[^\(!]+)(?:\((?P<Scope>[^\)]*)\))?(?P<Bang>!)?: (?P<Subject>.+)$`)
 
+var footerRegex = regexp.MustCompile(`^[A-Za-z][A-Za-z-]*(: | #)`)
+
 // FromCommits classifies a slice of raw Commits into a Release.
 func FromCommits(commits []Commit) (*Release, error) {
 	release := &Release{}
@@ -90,14 +92,52 @@ func FromCommits(commits []Commit) (*Release, error) {
 					bangSubjects = append(bangSubjects, currentSubject)
 				}
 			}
+			currentSubject = ""
 		}
+		// breaking holds a pending BREAKING CHANGE footer, which continues
+		// over following lines until a blank line or another footer.
+		var breaking []string
+		inBreaking := false
+		endBreaking := func() {
+			if inBreaking {
+				release.AddBreakingChange(commit.shortHash, commit.longHash, commit.author, strings.Join(breaking, " "))
+			}
+			breaking, inBreaking = nil, false
+		}
+		// Entry headers are only recognised before the first blank line;
+		// afterwards lines are body or footers.
+		inHeader := true
 
 		for _, line := range lines {
 			line = strings.TrimSpace(line)
 
+			if line == "" {
+				flush()
+				endBreaking()
+				inHeader = false
+				continue
+			}
+
 			if subject, ok := strings.CutPrefix(line, breakingChangePrefix); ok {
+				flush()
+				endBreaking()
 				hasFooter = true
-				release.AddBreakingChange(commit.shortHash, commit.longHash, commit.author, strings.TrimSpace(subject))
+				inHeader = false
+				inBreaking = true
+				breaking = []string{strings.TrimSpace(subject)}
+				continue
+			}
+
+			if inBreaking {
+				if footerRegex.MatchString(line) {
+					endBreaking()
+				} else {
+					breaking = append(breaking, line)
+					continue
+				}
+			}
+
+			if !inHeader {
 				continue
 			}
 
@@ -108,11 +148,12 @@ func FromCommits(commits []Commit) (*Release, error) {
 				currentType, currentScope, currentSubject = matches[1], matches[2], matches[4]
 				currentBang = matches[3] == "!"
 			} else if currentSubject != "" {
-				// Append to the current subject if it's a multiline commit message
+				// Wrapped subject line
 				currentSubject += " " + line
 			}
 		}
 
+		endBreaking()
 		// Add the last entry if there's one pending
 		flush()
 
