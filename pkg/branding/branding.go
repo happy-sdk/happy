@@ -5,12 +5,18 @@
 // Package branding provides a builder for an application's identity
 // (Brand): its name, version, slug, description, terminal color theme, and
 // color palette.
+//
+// Usage:
+//
+//	brand, err := branding.New(branding.Info{Name: "My App", Slug: "my-app"}).
+//		WithPalette(branding.ColorPalette{Primary: "21"}).
+//		Build()
 package branding
 
 import "github.com/happy-sdk/happy/pkg/tui/ansicolor"
 
 // New returns a new Brand Builder seeded with the given Info. Call Build to
-// validate and obtain the resulting *Brand.
+// obtain the resulting *Brand.
 func New(info Info) *Builder {
 	return &Builder{
 		brand: &Brand{

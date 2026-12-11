@@ -5,6 +5,7 @@
 package branding
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -177,4 +178,15 @@ func TestZeroValueBuilderBuildDefaults(t *testing.T) {
 	}
 	testutils.EqualAny(t, ansicolor.New(), b.ANSI())
 	testutils.Equal(t, ColorPalette{}, b.Colors())
+}
+
+func ExampleNew() {
+	brand, err := New(Info{Name: "My App", Slug: "my-app"}).
+		WithPalette(ColorPalette{Primary: "21", Secondary: "#0000ff"}).
+		Build()
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(brand.Info().Name, brand.Colors().Primary, brand.Colors().Secondary)
+	// Output: My App 21 #0000ff
 }

@@ -42,10 +42,17 @@ func (b *Brand) Colors() ColorPalette {
 	return b.colors
 }
 
-// ColorPalette each Color specifies a color by hex or ANSI value. For example:
+// ColorPalette is a set of named brand colors, each given as a string.
 //
-//	ansiColor := colorPalette.Primary = "21"
-//	hexColor := colorPalette.Primary = "#0000ff"
+// The values are not validated and are stored exactly as given. As of this
+// writing nothing in this repository consumes Brand.Colors(); the format is
+// therefore whatever the consuming application chooses, for example an ANSI
+// 256-color index or a hex color:
+//
+//	palette := ColorPalette{Primary: "21", Secondary: "#0000ff"}
+//
+// It is independent of Brand.ANSI(): the terminal output of the framework
+// (e.g. help text) is rendered from the ansicolor.Theme, not from this palette.
 type ColorPalette struct {
 	Primary   string
 	Secondary string
