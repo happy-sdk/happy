@@ -56,6 +56,12 @@ The parameter 'n' controls how many recent lines to read initially:
   - n = 0: Read the last 10 lines initially (default), then stream new lines
   - n = -1: Skip initial lines, only stream new lines as they're written
 
+For TailFile, n = -1 seeks to the end of the file and streams only data appended
+afterwards. For TailReader with an io.ReadSeeker, n = -1 likewise seeks to the end
+and yields only data that becomes readable after that point (a static reader such
+as strings.Reader therefore yields nothing). A plain io.Reader cannot be seeked,
+so there is nothing to skip: with n = -1 every line it produces is streamed.
+
 # Composition with Standard Library
 
 The iterators work seamlessly with Go's standard library functions:
@@ -508,7 +514,12 @@ func openAfterRotation(ctx context.Context, path string) (tailFile, error) {
 // TailReader tails lines from an io.Reader and returns an iterator over lines.
 // If the reader implements io.ReadSeeker, it seeks to read the last n lines efficiently.
 // Otherwise, it buffers lines in memory. The parameter n specifies the number of most
-// recent lines to send initially (default 10). If n = -1, no initial lines are sent.
+// recent lines to send initially (default 10).
+//
+// If n = -1, no initial lines are sent. For an io.ReadSeeker, TailReader seeks
+// to the end and yields only data that becomes readable after that point,
+// matching TailFile. A plain io.Reader cannot be seeked, so nothing is skipped:
+// every line it produces is streamed.
 func TailReader(ctx context.Context, r io.Reader, n int) iter.Seq2[string, error] {
 	return func(yield func(string, error) bool) {
 		if n == 0 {
@@ -516,9 +527,17 @@ func TailReader(ctx context.Context, r io.Reader, n int) iter.Seq2[string, error
 		}
 
 		// Check if the reader is an io.ReadSeeker
-		if rs, ok := r.(io.ReadSeeker); ok && n >= 0 {
-			lines, err := readLastLines(rs, n)
-			if err != nil {
+		if rs, ok := r.(io.ReadSeeker); ok {
+			var lines []string
+			if n >= 0 {
+				var err error
+				lines, err = readLastLines(rs, n)
+				if err != nil {
+					yield("", err)
+					return
+				}
+			} else if _, err := rs.Seek(0, io.SeekEnd); err != nil {
+				// n = -1: skip existing content, stream only what follows.
 				yield("", err)
 				return
 			}

@@ -1086,7 +1086,7 @@ func TestTailLinesStopsWhenConsumerStopsIterating(t *testing.T) {
 }
 
 func TestTailReaderLinesStopsWhenConsumerStopsIterating(t *testing.T) {
-	r := strings.NewReader("a\nb\nc\n")
+	r := nonSeekableReader{strings.NewReader("a\nb\nc\n")}
 	var got []string
 	for line := range TailReaderLines(context.Background(), r, -1) {
 		got = append(got, line)
@@ -1557,4 +1557,51 @@ func TestTailFilePartialLineAcrossWrites(t *testing.T) {
 		break
 	}
 	testutils.Equal(t, "hello", strings.Join(got, ","), "fragments must be joined")
+}
+
+func TestTailReaderSeekableNoInitialLines(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	r := strings.NewReader("a\n\nb\nx")
+	got := slices.Collect(TailReaderLines(ctx, r, -1))
+	testutils.Equal(t, 0, len(got), "seekable reader with n=-1 must skip existing lines, got %q", got)
+}
+
+func TestTailReaderSeekableNegativeSeekEndFails(t *testing.T) {
+	s := &seekFailsAfter{Reader: bytes.NewReader([]byte("a\nb\n")), failAfter: 0}
+
+	var lines []string
+	var gotErr error
+	for line, err := range TailReader(context.Background(), s, -1) {
+		if err != nil {
+			gotErr = err
+			continue
+		}
+		lines = append(lines, line)
+	}
+	testutils.Error(t, gotErr)
+	testutils.Equal(t, 0, len(lines), "expected no lines when seeking to end fails")
+}
+
+func TestTailReaderSeekableNegativeStreamsOnlyAppended(t *testing.T) {
+	g := &growableSeeker{data: []byte("old1\nold2\n")}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		g.Append("new1\n")
+	}()
+
+	var got []string
+	for line, err := range TailReader(ctx, g, -1) {
+		testutils.NoError(t, err)
+		got = append(got, line)
+		break
+	}
+	testutils.Equal(t, 1, len(got), "expected the appended line to be streamed")
+	if len(got) == 1 {
+		testutils.Equal(t, "new1", got[0], "existing content must be skipped")
+	}
 }
