@@ -51,3 +51,25 @@ func TestParseSequenceOverflow(t *testing.T) {
 		})
 	}
 }
+
+func TestParseNumericSequenceOutOfRange(t *testing.T) {
+	for _, in := range []string{
+		"{99999999999999999999..99999999999999999999}",
+		"{1..99999999999999999999}",
+		"{99999999999999999999..1}",
+		"{1..3..99999999999999999999}",
+		"{1..3..-99999999999999999999}",
+		"{-99999999999999999999..1}",
+	} {
+		t.Run(in, func(t *testing.T) {
+			testutils.EqualAny(t, []string{in}, Parse(in))
+			_, err := ParseValid(in)
+			testutils.Error(t, err)
+		})
+	}
+}
+
+func TestParseAlphaSequenceUnaffected(t *testing.T) {
+	testutils.EqualAny(t, []string{"a", "b", "c"}, Parse("{a..c}"))
+	testutils.EqualAny(t, []string{"a", "c", "e"}, Parse("{a..e..2}"))
+}
