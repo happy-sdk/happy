@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/sdk/session"
 )
 
@@ -27,8 +28,8 @@ func gitIn(t *testing.T, d string, args ...string) string {
 	c := exec.Command("git", args...)
 	c.Dir = d
 	out, err := c.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
+	if !testutils.NoError(t, err, "git %v: %s", args, out) {
+		t.FailNow()
 	}
 	return string(out)
 }
@@ -36,11 +37,11 @@ func gitIn(t *testing.T, d string, args ...string) string {
 func writeFile(t *testing.T, d, name, content string) {
 	t.Helper()
 	p := filepath.Join(d, name)
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755)) {
+		t.FailNow()
 	}
-	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, os.WriteFile(p, []byte(content), 0o644)) {
+		t.FailNow()
 	}
 }
 
@@ -67,12 +68,10 @@ func TestCommitScopedToArgs(t *testing.T) {
 		d := scopedRepo(t)
 		writeFile(t, d, "o", "2\n")
 		before := gitIn(t, d, "rev-parse", "HEAD")
-		if err := Commit(nil, d, []string{"sub"}, "x"); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, Commit(nil, d, []string{"sub"}, "x"), "unexpected error") {
+			t.FailNow()
 		}
-		if after := gitIn(t, d, "rev-parse", "HEAD"); after != before {
-			t.Errorf("expected no new commit")
-		}
+		testutils.Equal(t, before, gitIn(t, d, "rev-parse", "HEAD"), "expected no new commit")
 	})
 
 	t.Run("does not sweep in files staged outside arg", func(t *testing.T) {
@@ -80,15 +79,13 @@ func TestCommitScopedToArgs(t *testing.T) {
 		writeFile(t, d, "o", "2\n")
 		gitIn(t, d, "add", "o")
 		writeFile(t, d, "sub/f", "2\n")
-		if err := Commit(nil, d, []string{"sub"}, "x"); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, Commit(nil, d, []string{"sub"}, "x"), "unexpected error") {
+			t.FailNow()
 		}
 		files := gitIn(t, d, "show", "--name-only", "--format=", "HEAD")
-		if strings.Contains(files, "o\n") || !strings.Contains(files, "sub/f") {
-			t.Errorf("commit has wrong files:\n%s", files)
-		}
-		if st := gitIn(t, d, "status", "--porcelain"); !strings.Contains(st, "M  o") {
-			t.Errorf("o should remain staged, status:\n%s", st)
-		}
+		testutils.Assert(t, !strings.Contains(files, "o\n") && strings.Contains(files, "sub/f"),
+			"commit has wrong files:\n%s", files)
+		st := gitIn(t, d, "status", "--porcelain")
+		testutils.Assert(t, strings.Contains(st, "M  o"), "o should remain staged, status:\n%s", st)
 	})
 }

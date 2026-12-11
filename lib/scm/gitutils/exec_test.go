@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/sdk/session"
 )
 
@@ -43,27 +44,21 @@ func TestDirty(t *testing.T) {
 		withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) {
 			return []byte(" M main.go\n"), nil
 		})
-		if !Dirty(nil, "/repo", ".") {
-			t.Error("expected non-empty status output to be reported as dirty")
-		}
+		testutils.Assert(t, Dirty(nil, "/repo", "."), "expected non-empty status output to be reported as dirty")
 	})
 
 	t.Run("clean when status is empty", func(t *testing.T) {
 		withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) {
 			return []byte("  \n"), nil
 		})
-		if Dirty(nil, "/repo", ".") {
-			t.Error("expected blank status output to be reported as clean")
-		}
+		testutils.Assert(t, !Dirty(nil, "/repo", "."), "expected blank status output to be reported as clean")
 	})
 
 	t.Run("false on exec error", func(t *testing.T) {
 		withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) {
 			return nil, errors.New("boom")
 		})
-		if Dirty(nil, "/repo", ".") {
-			t.Error("expected an exec error to be reported as clean")
-		}
+		testutils.Assert(t, !Dirty(nil, "/repo", "."), "expected an exec error to be reported as clean")
 	})
 }
 
@@ -73,12 +68,10 @@ func TestCurrentBranch(t *testing.T) {
 			return []byte(" main \n"), nil
 		})
 		got, err := CurrentBranch(nil, "/repo")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, err, "unexpected error") {
+			t.FailNow()
 		}
-		if got != "main" {
-			t.Errorf("expected %q, got %q", "main", got)
-		}
+		testutils.Equal(t, "main", got)
 	})
 
 	t.Run("errors on detached HEAD", func(t *testing.T) {
@@ -86,12 +79,8 @@ func TestCurrentBranch(t *testing.T) {
 			return []byte("HEAD\n"), nil
 		})
 		got, err := CurrentBranch(nil, "/repo")
-		if !errors.Is(err, Error) {
-			t.Errorf("expected error wrapping gitutils.Error, got: %v", err)
-		}
-		if got != "" {
-			t.Errorf("expected empty branch, got %q", got)
-		}
+		testutils.ErrorIs(t, err, Error, "expected error wrapping gitutils.Error, got")
+		testutils.Equal(t, "", got, "expected empty branch")
 	})
 
 	t.Run("wraps exec errors with Error", func(t *testing.T) {
@@ -99,9 +88,7 @@ func TestCurrentBranch(t *testing.T) {
 			return nil, errors.New("not a git repository")
 		})
 		_, err := CurrentBranch(nil, "/repo")
-		if !errors.Is(err, Error) {
-			t.Errorf("expected error to wrap gitutils.Error, got: %v", err)
-		}
+		testutils.ErrorIs(t, err, Error, "expected error to wrap gitutils.Error, got")
 	})
 }
 
@@ -119,15 +106,11 @@ func TestCurrentRemote(t *testing.T) {
 		})
 
 		name, url, err := CurrentRemote(nil, "/repo")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, err, "unexpected error") {
+			t.FailNow()
 		}
-		if name != "origin" {
-			t.Errorf("expected remote name %q, got %q", "origin", name)
-		}
-		if url != "git@github.com:happy-sdk/happy.git" {
-			t.Errorf("unexpected remote url: %q", url)
-		}
+		testutils.Equal(t, "origin", name, "remote name")
+		testutils.Equal(t, "git@github.com:happy-sdk/happy.git", url, "remote url")
 	})
 
 	t.Run("propagates upstream lookup error without querying url", func(t *testing.T) {
@@ -137,12 +120,8 @@ func TestCurrentRemote(t *testing.T) {
 			return nil, errors.New("no upstream configured")
 		})
 		_, _, err := CurrentRemote(nil, "/repo")
-		if !errors.Is(err, Error) {
-			t.Errorf("expected error to wrap gitutils.Error, got: %v", err)
-		}
-		if calls != 1 {
-			t.Errorf("expected only the upstream lookup to run, got %d exec calls", calls)
-		}
+		testutils.ErrorIs(t, err, Error, "expected error to wrap gitutils.Error, got")
+		testutils.Equal(t, 1, calls, "expected only the upstream lookup to run")
 	})
 
 	t.Run("propagates url lookup error", func(t *testing.T) {
@@ -153,9 +132,7 @@ func TestCurrentRemote(t *testing.T) {
 			return nil, errors.New("no such config key")
 		})
 		_, _, err := CurrentRemote(nil, "/repo")
-		if !errors.Is(err, Error) {
-			t.Errorf("expected error to wrap gitutils.Error, got: %v", err)
-		}
+		testutils.ErrorIs(t, err, Error, "expected error to wrap gitutils.Error, got")
 	})
 }
 
@@ -168,15 +145,11 @@ func TestCommitterIdentity(t *testing.T) {
 			return []byte(" jane@example.com \n"), nil
 		})
 		name, email, err := CommitterIdentity(nil, "/repo")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, err, "unexpected error") {
+			t.FailNow()
 		}
-		if name != "Jane Doe" {
-			t.Errorf("expected name %q, got %q", "Jane Doe", name)
-		}
-		if email != "jane@example.com" {
-			t.Errorf("expected email %q, got %q", "jane@example.com", email)
-		}
+		testutils.Equal(t, "Jane Doe", name, "name")
+		testutils.Equal(t, "jane@example.com", email, "email")
 	})
 
 	t.Run("propagates name lookup error without querying email", func(t *testing.T) {
@@ -186,12 +159,8 @@ func TestCommitterIdentity(t *testing.T) {
 			return nil, errors.New("no such config key")
 		})
 		_, _, err := CommitterIdentity(nil, "/repo")
-		if !errors.Is(err, Error) {
-			t.Errorf("expected error to wrap gitutils.Error, got: %v", err)
-		}
-		if calls != 1 {
-			t.Errorf("expected only the name lookup to run, got %d exec calls", calls)
-		}
+		testutils.ErrorIs(t, err, Error, "expected error to wrap gitutils.Error, got")
+		testutils.Equal(t, 1, calls, "expected only the name lookup to run")
 	})
 
 	t.Run("propagates email lookup error", func(t *testing.T) {
@@ -202,9 +171,7 @@ func TestCommitterIdentity(t *testing.T) {
 			return nil, errors.New("no such config key")
 		})
 		_, _, err := CommitterIdentity(nil, "/repo")
-		if !errors.Is(err, Error) {
-			t.Errorf("expected error to wrap gitutils.Error, got: %v", err)
-		}
+		testutils.ErrorIs(t, err, Error, "expected error to wrap gitutils.Error, got")
 	})
 }
 
@@ -221,9 +188,8 @@ func TestTagRefMatchesLocal(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := tagRefMatches(tt.output, tt.tag); got != tt.want {
-				t.Errorf("tagRefMatches(%q, %q) = %v, want %v", tt.output, tt.tag, got, tt.want)
-			}
+			testutils.Equal(t, tt.want, tagRefMatches(tt.output, tt.tag),
+				"tagRefMatches(%q, %q)", tt.output, tt.tag)
 		})
 	}
 }
@@ -248,9 +214,8 @@ func TestTagRefMatchesRemote(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := tagRefMatches(tt.output, tt.tag); got != tt.want {
-				t.Errorf("tagRefMatches(%q, %q) = %v, want %v", tt.output, tt.tag, got, tt.want)
-			}
+			testutils.Equal(t, tt.want, tagRefMatches(tt.output, tt.tag),
+				"tagRefMatches(%q, %q)", tt.output, tt.tag)
 		})
 	}
 }
@@ -260,18 +225,14 @@ func TestRemoteTagExists(t *testing.T) {
 		withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) {
 			return []byte("abc123\trefs/tags/v1.2.0\n"), nil
 		})
-		if !RemoteTagExists(nil, "/repo", "origin", "v1.2.0") {
-			t.Error("expected tag to be reported as existing")
-		}
+		testutils.Assert(t, RemoteTagExists(nil, "/repo", "origin", "v1.2.0"), "expected tag to be reported as existing")
 	})
 
 	t.Run("false on exec error", func(t *testing.T) {
 		withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) {
 			return nil, errors.New("network error")
 		})
-		if RemoteTagExists(nil, "/repo", "origin", "v1.2.0") {
-			t.Error("expected an exec error to be reported as tag not existing")
-		}
+		testutils.Assert(t, !RemoteTagExists(nil, "/repo", "origin", "v1.2.0"), "expected an exec error to be reported as tag not existing")
 	})
 }
 
@@ -280,27 +241,21 @@ func TestTagExists(t *testing.T) {
 		withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) {
 			return []byte("v1.2.0\n"), nil
 		})
-		if !TagExists(nil, "/repo", "v1.2.0") {
-			t.Error("expected tag to be reported as existing")
-		}
+		testutils.Assert(t, TagExists(nil, "/repo", "v1.2.0"), "expected tag to be reported as existing")
 	})
 
 	t.Run("false when not found", func(t *testing.T) {
 		withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) {
 			return []byte(""), nil
 		})
-		if TagExists(nil, "/repo", "v1.2.0") {
-			t.Error("expected an empty listing to be reported as tag not existing")
-		}
+		testutils.Assert(t, !TagExists(nil, "/repo", "v1.2.0"), "expected an empty listing to be reported as tag not existing")
 	})
 
 	t.Run("false on exec error", func(t *testing.T) {
 		withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) {
 			return nil, errors.New("not a git repository")
 		})
-		if TagExists(nil, "/repo", "v1.2.0") {
-			t.Error("expected an exec error to be reported as tag not existing")
-		}
+		testutils.Assert(t, !TagExists(nil, "/repo", "v1.2.0"), "expected an exec error to be reported as tag not existing")
 	})
 }
 
@@ -315,12 +270,10 @@ func TestCommit(t *testing.T) {
 			t.Fatal("expected no commands to run when the tree is clean")
 			return nil
 		})
-		if err := Commit(nil, "/repo", []string{"-A"}, "msg"); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, Commit(nil, "/repo", []string{"-A"}, "msg"), "unexpected error") {
+			t.FailNow()
 		}
-		if calls != 1 {
-			t.Errorf("expected exactly one dirty-check call, got %d", calls)
-		}
+		testutils.Equal(t, 1, calls, "expected exactly one dirty-check call")
 	})
 
 	t.Run("adds then commits when dirty", func(t *testing.T) {
@@ -332,18 +285,16 @@ func TestCommit(t *testing.T) {
 			ran = append(ran, strings.Join(cmd.Args, " "))
 			return nil
 		})
-		if err := Commit(nil, "/repo", []string{"-A"}, "my message"); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, Commit(nil, "/repo", []string{"-A"}, "my message"), "unexpected error") {
+			t.FailNow()
 		}
-		if len(ran) != 2 {
-			t.Fatalf("expected 2 commands to run, got %d: %v", len(ran), ran)
+		if !testutils.Len(t, ran, 2, "expected 2 commands to run: %v", ran) {
+			t.FailNow()
 		}
-		if !strings.Contains(ran[0], "add -A") {
-			t.Errorf("expected first command to be `git add -A`, got %q", ran[0])
-		}
-		if !strings.Contains(ran[1], "commit -sm my message") {
-			t.Errorf("expected second command to be the commit, got %q", ran[1])
-		}
+		testutils.Assert(t, strings.Contains(ran[0], "add -A"),
+			"expected first command to be `git add -A`, got %q", ran[0])
+		testutils.Assert(t, strings.Contains(ran[1], "commit -sm my message"),
+			"expected second command to be the commit, got %q", ran[1])
 	})
 
 	t.Run("propagates add failure without committing", func(t *testing.T) {
@@ -356,12 +307,8 @@ func TestCommit(t *testing.T) {
 			return errors.New("add failed")
 		})
 		err := Commit(nil, "/repo", []string{"-A"}, "msg")
-		if !errors.Is(err, Error) {
-			t.Errorf("expected error to wrap gitutils.Error, got: %v", err)
-		}
-		if calls != 1 {
-			t.Errorf("expected commit to not run after add fails, got %d run calls", calls)
-		}
+		testutils.ErrorIs(t, err, Error, "expected error to wrap gitutils.Error, got")
+		testutils.Equal(t, 1, calls, "expected commit to not run after add fails")
 	})
 
 	t.Run("propagates commit failure", func(t *testing.T) {
@@ -377,9 +324,7 @@ func TestCommit(t *testing.T) {
 			return errors.New("commit failed")
 		})
 		err := Commit(nil, "/repo", []string{"-A"}, "msg")
-		if !errors.Is(err, Error) {
-			t.Errorf("expected error to wrap gitutils.Error, got: %v", err)
-		}
+		testutils.ErrorIs(t, err, Error, "expected error to wrap gitutils.Error, got")
 	})
 }
 
@@ -390,12 +335,11 @@ func TestTag(t *testing.T) {
 			ran = strings.Join(cmd.Args, " ")
 			return nil
 		})
-		if err := Tag(nil, "/repo", "v1.2.0", "release message"); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, Tag(nil, "/repo", "v1.2.0", "release message"), "unexpected error") {
+			t.FailNow()
 		}
-		if !strings.Contains(ran, "tag -s v1.2.0 -m release message") {
-			t.Errorf("unexpected command: %q", ran)
-		}
+		testutils.Assert(t, strings.Contains(ran, "tag -s v1.2.0 -m release message"),
+			"unexpected command: %q", ran)
 	})
 
 	t.Run("propagates failure", func(t *testing.T) {
@@ -403,9 +347,7 @@ func TestTag(t *testing.T) {
 			return errors.New("gpg signing failed")
 		})
 		err := Tag(nil, "/repo", "v1.2.0", "release message")
-		if !errors.Is(err, Error) {
-			t.Errorf("expected error to wrap gitutils.Error, got: %v", err)
-		}
+		testutils.ErrorIs(t, err, Error, "expected error to wrap gitutils.Error, got")
 	})
 }
 

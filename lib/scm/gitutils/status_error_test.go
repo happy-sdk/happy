@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"testing"
 
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/sdk/session"
 )
 
@@ -28,31 +29,29 @@ func TestCommitSurfacesStatusError(t *testing.T) {
 	useRealGit(t)
 	t.Setenv("GIT_CEILING_DIRECTORIES", t.TempDir())
 	err := Commit(nil, t.TempDir(), []string{"."}, "x")
-	if err == nil {
-		t.Fatal("expected error committing in a non-repository")
+	if !testutils.Error(t, err, "expected error committing in a non-repository") {
+		t.FailNow()
 	}
-	if !errors.Is(err, Error) {
-		t.Errorf("expected error wrapping Error, got %v", err)
-	}
+	testutils.ErrorIs(t, err, Error, "expected error wrapping Error")
 }
 
 func TestCheckHelpersReturnErrors(t *testing.T) {
 	boom := errors.New("boom")
 	withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) { return nil, boom })
 
-	if _, err := CheckDirty(nil, "/r", "."); !errors.Is(err, Error) || !errors.Is(err, boom) {
-		t.Errorf("CheckDirty: want error wrapping Error and cause, got %v", err)
-	}
-	if _, err := CheckTagExists(nil, "/r", "v1"); !errors.Is(err, Error) || !errors.Is(err, boom) {
-		t.Errorf("CheckTagExists: got %v", err)
-	}
-	if _, err := CheckRemoteTagExists(nil, "/r", "origin", "v1"); !errors.Is(err, Error) || !errors.Is(err, boom) {
-		t.Errorf("CheckRemoteTagExists: got %v", err)
-	}
+	_, err := CheckDirty(nil, "/r", ".")
+	testutils.ErrorIs(t, err, Error, "CheckDirty: want error wrapping Error")
+	testutils.ErrorIs(t, err, boom, "CheckDirty: want error wrapping cause")
+	_, err = CheckTagExists(nil, "/r", "v1")
+	testutils.ErrorIs(t, err, Error, "CheckTagExists: want error wrapping Error")
+	testutils.ErrorIs(t, err, boom, "CheckTagExists: want error wrapping cause")
+	_, err = CheckRemoteTagExists(nil, "/r", "origin", "v1")
+	testutils.ErrorIs(t, err, Error, "CheckRemoteTagExists: want error wrapping Error")
+	testutils.ErrorIs(t, err, boom, "CheckRemoteTagExists: want error wrapping cause")
 	// Legacy bool wrappers keep reporting false on error.
-	if Dirty(nil, "/r", ".") || TagExists(nil, "/r", "v1") || RemoteTagExists(nil, "/r", "origin", "v1") {
-		t.Error("bool wrappers must report false on error")
-	}
+	testutils.Assert(t, !Dirty(nil, "/r", "."), "Dirty must report false on error")
+	testutils.Assert(t, !TagExists(nil, "/r", "v1"), "TagExists must report false on error")
+	testutils.Assert(t, !RemoteTagExists(nil, "/r", "origin", "v1"), "RemoteTagExists must report false on error")
 }
 
 func TestCheckHelpersSuccess(t *testing.T) {
@@ -62,13 +61,13 @@ func TestCheckHelpersSuccess(t *testing.T) {
 		}
 		return []byte("v1\n"), nil
 	})
-	if d, err := CheckDirty(nil, "/r", "."); err != nil || !d {
-		t.Errorf("CheckDirty = %v, %v", d, err)
-	}
-	if ok, err := CheckTagExists(nil, "/r", "v1"); err != nil || !ok {
-		t.Errorf("CheckTagExists = %v, %v", ok, err)
-	}
-	if ok, err := CheckTagExists(nil, "/r", "v2"); err != nil || ok {
-		t.Errorf("CheckTagExists v2 = %v, %v", ok, err)
-	}
+	d, err := CheckDirty(nil, "/r", ".")
+	testutils.NoError(t, err, "CheckDirty")
+	testutils.Assert(t, d, "CheckDirty should report dirty")
+	ok, err := CheckTagExists(nil, "/r", "v1")
+	testutils.NoError(t, err, "CheckTagExists")
+	testutils.Assert(t, ok, "CheckTagExists v1 should exist")
+	ok, err = CheckTagExists(nil, "/r", "v2")
+	testutils.NoError(t, err, "CheckTagExists v2")
+	testutils.Assert(t, !ok, "CheckTagExists v2 should not exist")
 }
