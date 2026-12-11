@@ -81,3 +81,22 @@ func TestNextLastDowWithMonthRestriction(t *testing.T) {
 		})
 	}
 }
+
+// TestParseRejectsLInCombination ensures L cannot be mixed with other values.
+func TestParseRejectsLInCombination(t *testing.T) {
+	for _, spec := range []string{
+		"0 0 5,L * *", "0 0 * * 1,L", "0 0 L-1 * *", "0 0 L,5 * *",
+		"0 0 L/2 * *", "0 0 * * 5L", "0 0 * * 1-5L",
+	} {
+		t.Run(spec, func(t *testing.T) {
+			if _, err := ParseStandard(spec); err == nil {
+				t.Errorf("ParseStandard(%q) succeeded, want error", spec)
+			}
+		})
+	}
+	for _, spec := range []string{"0 0 L * *", "0 0 * * L"} {
+		if _, err := ParseStandard(spec); !testutils.NoError(t, err) {
+			return
+		}
+	}
+}

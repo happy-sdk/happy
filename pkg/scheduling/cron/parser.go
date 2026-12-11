@@ -318,6 +318,15 @@ func ParseMinimalWithOptionalDow(spec string) (Schedule, error) {
 func getField(field string, r bounds, fieldOpt ParseOption) (uint64, error) {
 	var bits uint64
 	ranges := strings.FieldsFunc(field, func(r rune) bool { return r == ',' })
+	if fieldOpt == Dom || fieldOpt == Dow {
+		// "L" (last day / last weekday of month) selects a single computed day
+		// and cannot be combined with other values, offsets or steps.
+		for _, expr := range ranges {
+			if strings.HasPrefix(expr, "L") && field != "L" {
+				return 0, fmt.Errorf("L must be the only value of the field (lists, ranges, offsets and steps are not supported): %q", field)
+			}
+		}
+	}
 	for _, expr := range ranges {
 		bit, err := getRange(expr, r, fieldOpt)
 		if err != nil {

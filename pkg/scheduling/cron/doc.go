@@ -105,6 +105,14 @@ Question mark ( ? )
 Question mark may be used instead of '*' for leaving either day-of-month or
 day-of-week blank.
 
+Last ( L )
+
+In the day-of-month field, "L" means the last day of the month. In the
+day-of-week field, "L" means the last Sunday of the month. "L" must be the
+entire field: combining it with other values ("5,L"), ranges, offsets ("L-1"),
+steps or a weekday prefix ("5L") is not supported and is rejected by the
+parser with an error rather than silently dropping the other values.
+
 # Predefined schedules
 
 You may use one of several pre-defined schedules in place of a cron expression.
