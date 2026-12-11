@@ -235,29 +235,24 @@ func expandSequence(n []string, isAlphaSequence bool) (result []string, ok bool)
 	y := numeric(n[1]) //nolint: ifshort
 	width := max(len(n[0]), len(n[1]))
 
-	var incr int64
+	incr := uint64(1)
 	if len(n) == 3 {
-		incr = int64(math.Abs(float64(numeric(n[2]))))
-	} else {
-		incr = 1
+		incr = absUint64(numeric(n[2]))
 	}
 
-	test := lte
-	// reverse
-	if y < x {
-		incr *= -1
-		test = gte
-	}
-
-	if count := sequenceLen(x, y, incr); count > maxSequenceExpansion {
+	count := sequenceLen(x, y, incr)
+	if count > maxSequenceExpansion {
 		return nil, false
 	}
 
 	pad := some(n, isPadded)
 
-	n2 := []string{}
+	n2 := make([]string, 0, count)
 
-	for i := x; test(i, y); i += incr {
+	// The loop is count based and i is advanced with wrapping arithmetic,
+	// so it cannot run past y even when x+incr overflows int64.
+	i := x
+	for k := uint64(0); k < count; k++ {
 		var c string
 		if isAlphaSequence {
 			c = string(rune(i))
@@ -268,22 +263,42 @@ func expandSequence(n []string, isAlphaSequence bool) (result []string, ok bool)
 			c = expandNonAlphaSequence(i, width, pad)
 		}
 		n2 = append(n2, c)
+		if y < x {
+			i -= int64(incr) //nolint: gosec // wraps only after the last element
+		} else {
+			i += int64(incr) //nolint: gosec // wraps only after the last element
+		}
 	}
 	return n2, true
 }
 
+// absUint64 returns |v| as uint64, which is also correct for math.MinInt64.
+func absUint64(v int64) uint64 {
+	if v < 0 {
+		return -uint64(v)
+	}
+	return uint64(v)
+}
+
 // sequenceLen returns the number of elements a sequence from x to y
-// (inclusive) with the given non-zero increment would produce.
-func sequenceLen(x, y, incr int64) int64 {
-	diff := y - x
-	if incr < 0 {
-		diff = -diff
-		incr = -incr
+// (inclusive) with the given step magnitude would produce. The distance is
+// computed in uint64 so it cannot overflow. A zero step is treated as 1.
+func sequenceLen(x, y int64, incr uint64) uint64 {
+	if incr == 0 {
+		incr = 1
 	}
-	if diff < 0 {
-		return 0
+	var diff uint64
+	if y >= x {
+		diff = uint64(y) - uint64(x)
+	} else {
+		diff = uint64(x) - uint64(y)
 	}
-	return diff/incr + 1
+	steps := diff / incr
+	if steps >= math.MaxUint64 {
+		// diff/incr + 1 would wrap; saturate (any value above the cap works).
+		return math.MaxUint64
+	}
+	return steps + 1
 }
 
 func expandNonAlphaSequence(i int64, width int, pad bool) string {
@@ -369,14 +384,6 @@ func isPadded(el string) bool {
 
 func embrace(str string) string {
 	return "{" + str + "}"
-}
-
-func lte(i, y int64) bool {
-	return i <= y
-}
-
-func gte(i, y int64) bool {
-	return i >= y
 }
 
 func numeric(str string) int64 {
