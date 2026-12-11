@@ -5,6 +5,7 @@
 package bytesize
 
 import (
+	"math"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -118,4 +119,37 @@ func TestByteErrors(t *testing.T) {
 	if err == nil {
 		t.Errorf("Expected error, got %v", got)
 	}
+}
+
+func TestSettingRoundTrip(t *testing.T) {
+	values := []uint64{0, 1, 1025, 1500, 1<<40 + 12345, 1 << 60, math.MaxUint64}
+	for _, v := range values {
+		var iec IECSize
+		data, err := IECSize(v).MarshalSetting()
+		if !testutils.NoError(t, err) {
+			return
+		}
+		if !testutils.NoError(t, iec.UnmarshalSetting(data), "iec %d from %q", v, data) {
+			return
+		}
+		testutils.Equal(t, IECSize(v), iec, "iec round trip of %d via %q", v, data)
+
+		var si SISize
+		data, err = SISize(v).MarshalSetting()
+		if !testutils.NoError(t, err) {
+			return
+		}
+		if !testutils.NoError(t, si.UnmarshalSetting(data), "si %d from %q", v, data) {
+			return
+		}
+		testutils.Equal(t, SISize(v), si, "si round trip of %d via %q", v, data)
+	}
+}
+
+func TestUnmarshalSettingHumanText(t *testing.T) {
+	var s IECSize
+	if !testutils.NoError(t, s.UnmarshalSetting([]byte("1.5 KiB"))) {
+		return
+	}
+	testutils.Equal(t, IECSize(1536), s)
 }

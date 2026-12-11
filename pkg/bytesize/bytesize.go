@@ -46,16 +46,18 @@ func (s IECSize) Bytes() uint64 {
 	return uint64(s)
 }
 
+// MarshalSetting returns the exact byte count as decimal digits so that
+// UnmarshalSetting restores the value losslessly. Use String for display.
 func (s IECSize) MarshalSetting() ([]byte, error) {
-	return []byte(s.String()), nil
+	return strconv.AppendUint(nil, uint64(s), 10), nil
 }
 
 func (s *IECSize) UnmarshalSetting(data []byte) error {
-	val, err := Parse(string(data))
+	n, err := parseSetting(data)
 	if err != nil {
 		return err
 	}
-	*s = IECSize(val.Bytes())
+	*s = IECSize(n)
 	return nil
 }
 
@@ -87,17 +89,34 @@ func (s SISize) Bytes() uint64 {
 	return uint64(s)
 }
 
+// MarshalSetting returns the exact byte count as decimal digits so that
+// UnmarshalSetting restores the value losslessly. Use String for display.
 func (s SISize) MarshalSetting() ([]byte, error) {
-	return []byte(s.String()), nil
+	return strconv.AppendUint(nil, uint64(s), 10), nil
 }
 
 func (s *SISize) UnmarshalSetting(data []byte) error {
-	val, err := Parse(string(data))
+	n, err := parseSetting(data)
 	if err != nil {
 		return err
 	}
-	*s = SISize(val.Bytes())
+	*s = SISize(n)
 	return nil
+}
+
+// parseSetting reads a persisted size. The exact form written by MarshalSetting
+// (a plain decimal byte count) is parsed losslessly; anything else, such as
+// hand-edited "1.5 GiB", falls back to Parse.
+func parseSetting(data []byte) (uint64, error) {
+	text := strings.TrimSpace(string(data))
+	if n, err := strconv.ParseUint(text, 10, 64); err == nil {
+		return n, nil
+	}
+	val, err := Parse(text)
+	if err != nil {
+		return 0, err
+	}
+	return val.Bytes(), nil
 }
 
 var (
