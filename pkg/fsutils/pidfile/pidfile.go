@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
+	"strings"
 )
 
 var (
@@ -63,9 +65,16 @@ func (pf *File) PID() (pid int, err error) {
 	if _, err = pf.Seek(0, io.SeekStart); err != nil {
 		return 0, fmt.Errorf("%w: failed to seek pidfile: %w", Error, err)
 	}
-	_, err = fmt.Fscan(pf, &pid)
+	data, err := io.ReadAll(io.LimitReader(pf, 32))
 	if err != nil {
 		return 0, fmt.Errorf("%w: failed to read pidfile: %w", Error, err)
+	}
+	pid, err = strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		return 0, fmt.Errorf("%w: invalid pid in pidfile: %w", Error, err)
+	}
+	if pid < 1 {
+		return 0, fmt.Errorf("%w: invalid pid in pidfile: %d", Error, pid)
 	}
 	return pid, nil
 }

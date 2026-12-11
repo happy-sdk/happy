@@ -5,6 +5,7 @@
 package pidfile
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -157,4 +158,47 @@ func TestFileOperations(t *testing.T) {
 	testutils.Equal(t, pidfilePath, name, "expected filename to match")
 
 	testutils.Assert(t, pf.File != nil, "expected embedded File to be non-nil")
+}
+
+func TestPIDInvalidContent(t *testing.T) {
+	for name, content := range map[string]string{
+		"trailing garbage": "123abc",
+		"negative":         "-5",
+		"zero":             "0",
+		"empty":            "",
+		"whitespace":       " \n\t ",
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "x.pid")
+			if !testutils.NoError(t, os.WriteFile(p, []byte(content), 0600)) {
+				return
+			}
+			pf, err := Open(p)
+			if !testutils.NoError(t, err) {
+				return
+			}
+			defer func() { _ = pf.Close() }()
+			pid, err := pf.PID()
+			testutils.Error(t, err, "expected error for %q", content)
+			testutils.True(t, errors.Is(err, Error), "error must wrap Error")
+			testutils.Equal(t, 0, pid)
+		})
+	}
+}
+
+func TestPIDValidContent(t *testing.T) {
+	for _, content := range []string{"12345", "12345\n"} {
+		p := filepath.Join(t.TempDir(), "x.pid")
+		if !testutils.NoError(t, os.WriteFile(p, []byte(content), 0600)) {
+			return
+		}
+		pf, err := Open(p)
+		if !testutils.NoError(t, err) {
+			return
+		}
+		pid, err := pf.PID()
+		_ = pf.Close()
+		testutils.NoError(t, err)
+		testutils.Equal(t, 12345, pid)
+	}
 }
