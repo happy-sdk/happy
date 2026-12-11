@@ -6,7 +6,6 @@ package stats
 
 import (
 	"encoding/json/v2"
-	"fmt"
 	"log/slog"
 	"runtime"
 	"sort"
@@ -49,8 +48,10 @@ func New(title string) *Profiler {
 func (r *Profiler) Get(key string) vars.Variable {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	v := r.db.Get(key)
-	return v
+	if r.db == nil {
+		return vars.EmptyVariable
+	}
+	return r.db.Get(key)
 }
 
 func (r *Profiler) Set(key string, value any) error {
@@ -74,16 +75,21 @@ func (r *Profiler) State() State {
 		title: r.title,
 		time:  r.lastUpdated,
 	}
-	r.db.Range(func(v vars.Variable) bool {
-		state.vars[v.Name()] = v
-		return true
-	})
+	if r.db != nil {
+		r.db.Range(func(v vars.Variable) bool {
+			state.vars[v.Name()] = v
+			return true
+		})
+	}
 	return state
 }
 
 func (r *Profiler) Update() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.db == nil {
+		r.db = new(vars.Map)
+	}
 	// Goroutine statistics
 	numGoroutines := runtime.NumGoroutine()
 	if r.goroutines.min == 0 || r.goroutines.min > numGoroutines {
@@ -113,7 +119,11 @@ func (r *Profiler) Update() {
 	_ = r.db.Store("mem.gc.num", mem.NumGC)
 	_ = r.db.Store("mem.gc.cpu_fraction", mem.GCCPUFraction)
 	_ = r.db.Store("mem.stack.inuse", bytesize.IECSize(mem.StackInuse).String())
-	r.lastUpdated = time.Now().In(r.tsloc)
+	loc := r.tsloc
+	if loc == nil {
+		loc = time.UTC
+	}
+	r.lastUpdated = time.Now().In(loc)
 }
 
 func (r *Profiler) SetTimeLocation(loc *time.Location) {
@@ -153,7 +163,7 @@ func (s State) Range(cb func(v vars.Variable)) {
 
 func (s State) String() string {
 	tbl := textfmt.NewTable(
-		textfmt.TableTitle(fmt.Sprintf(s.title+" @ %s", s.time.Format(time.RFC3339))),
+		textfmt.TableTitle(s.title+" @ "+s.time.Format(time.RFC3339)),
 		textfmt.TableWithHeader(),
 	)
 	tbl.AddRow("METRIC", "VALUE")
