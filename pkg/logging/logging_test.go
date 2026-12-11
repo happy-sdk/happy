@@ -459,3 +459,32 @@ func TestBufferedAdapterBatchWrites(t *testing.T) {
 	// testutils.Equal(t, count*2, strings.Count(buf2.String(), "\n"), "expected records")
 	// testutils.Equal(t, count*2, strings.Count(buf3.String(), "\n"), "expected records")
 }
+
+func TestReplaceAttrUserAttrsNamedLikeBuiltins(t *testing.T) {
+	var buf strings.Builder
+	logger := logging.New(logging.DefaultConfig(), logging.NewBufferedTextAdapter(&buf, nil))
+	logger.Info("m", "level", "mine", "time", "yesterday")
+	if !testutils.NoError(t, logger.Flush()) {
+		return
+	}
+	out := buf.String()
+	testutils.Assert(t, strings.Contains(out, "level=mine"), "level attr kept: %q", out)
+	testutils.Assert(t, strings.Contains(out, "time=yesterday"), "time attr kept: %q", out)
+	_ = logger.Dispose()
+}
+
+func TestReplaceAttrFuncsIgnoreUserAttrs(t *testing.T) {
+	funcs := map[string]logging.ReplaceAttrFunc{
+		"default": logging.ReplaceAttrDefault(time.UTC, time.RFC3339),
+		"time":    logging.ReplaceAttrTime(time.UTC, time.RFC3339),
+		"level":   logging.ReplaceAttrLevel,
+	}
+	for name, f := range funcs {
+		for _, key := range []string{slog.LevelKey, slog.TimeKey} {
+			a := slog.String(key, "x")
+			testutils.Equal(t, a.String(), f(nil, a).String(), name+"/"+key)
+			g := slog.Any(key, "x")
+			testutils.Equal(t, g.String(), f([]string{"grp"}, g).String(), name+"/grouped/"+key)
+		}
+	}
+}

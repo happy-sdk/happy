@@ -265,22 +265,29 @@ func DefaultAdapterConfig() AdapterConfig {
 	}
 }
 
+// builtinLevel returns the level if a is the built-in slog level attribute.
+// User attributes that merely share the key are not matched.
+func builtinLevel(groups []string, a slog.Attr) (slog.Level, bool) {
+	if len(groups) != 0 || a.Key != slog.LevelKey || a.Value.Kind() != slog.KindAny {
+		return 0, false
+	}
+	lvl, ok := a.Value.Any().(slog.Level)
+	return lvl, ok
+}
+
+// isBuiltinTime reports whether a is the built-in slog time attribute.
+func isBuiltinTime(groups []string, a slog.Attr) bool {
+	return len(groups) == 0 && a.Key == slog.TimeKey && a.Value.Kind() == slog.KindTime
+}
+
 // ReplaceAttrDefault transforms level and time attributes for slog handlers.
 // It converts levels to custom strings and formats times based on Config.
+// User attributes that share the key, or are within groups, are left untouched.
 func ReplaceAttrDefault(timeLocation *time.Location, timeFormat string) ReplaceAttrFunc {
+	timeFn := ReplaceAttrTime(timeLocation, timeFormat)
 	return func(groups []string, a slog.Attr) slog.Attr {
-		switch a.Key {
-		case slog.LevelKey:
-			slvl := a.Value.Any().(slog.Level)
-			a.Value = slog.StringValue(Level(slvl).String())
-		case slog.TimeKey:
-			if timeFormat == "" {
-				return slog.Attr{}
-			}
-			t := a.Value.Time()
-			a.Value = slog.StringValue(t.In(timeLocation).Format(timeFormat))
-		}
-		return a
+		a = ReplaceAttrLevel(groups, a)
+		return timeFn(groups, a)
 	}
 }
 
@@ -307,12 +314,11 @@ func ReplaceAttrSecrets(secrets []string) ReplaceAttrFunc {
 // ReplaceAttrTime creates a ReplaceAttrFunc to format time attributes.
 func ReplaceAttrTime(timeLocation *time.Location, timeFormat string) ReplaceAttrFunc {
 	return func(groups []string, a slog.Attr) slog.Attr {
-		if a.Key == slog.TimeKey {
+		if isBuiltinTime(groups, a) {
 			if timeFormat == "" {
 				return slog.Attr{}
 			}
-			t := a.Value.Time()
-			a.Value = slog.StringValue(t.In(timeLocation).Format(timeFormat))
+			a.Value = slog.StringValue(a.Value.Time().In(timeLocation).Format(timeFormat))
 		}
 		return a
 	}
@@ -320,9 +326,8 @@ func ReplaceAttrTime(timeLocation *time.Location, timeFormat string) ReplaceAttr
 
 // ReplaceAttrLevel creates a ReplaceAttrFunc to format level attributes.
 func ReplaceAttrLevel(groups []string, a slog.Attr) slog.Attr {
-	if a.Key == slog.LevelKey {
-		slvl := a.Value.Any().(slog.Level)
-		a.Value = slog.StringValue(Level(slvl).String())
+	if lvl, ok := builtinLevel(groups, a); ok {
+		a.Value = slog.StringValue(Level(lvl).String())
 	}
 	return a
 }
