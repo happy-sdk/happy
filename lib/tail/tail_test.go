@@ -175,7 +175,12 @@ func TestReadLastLines(t *testing.T) {
 		{"trailing newline", "a\nb\nc\n", 3, []string{"a", "b", "c"}},
 		{"single line no newline", "only", 5, []string{"only"}},
 		{"n=1", "a\nb\nc", 1, []string{"c"}},
-		{"blank lines skipped", "a\n\nb\n\nc", 5, []string{"a", "b", "c"}},
+		{"blank lines kept", "a\n\nb\n\nc", 5, []string{"a", "", "b", "", "c"}},
+		{"blank line before trailing newline", "a\n\n", 5, []string{"a", ""}},
+		{"only newline", "\n", 5, []string{""}},
+		{"crlf stripped", "a\r\nb\r\n", 5, []string{"a", "b"}},
+		{"crlf blank line", "a\r\n\r\nb", 5, []string{"a", "", "b"}},
+		{"blank lines n limits", "a\n\nb\n\nc\n", 3, []string{"b", "", "c"}},
 	}
 
 	for _, tt := range tests {
@@ -1432,6 +1437,41 @@ func TestReadLastLinesNonPositive(t *testing.T) {
 		}
 		if len(got) != 0 {
 			t.Errorf("n=%d: got %v, want no lines", n, got)
+		}
+	}
+}
+
+func TestTailReaderSeekableMatchesNonSeekable(t *testing.T) {
+	inputs := []string{
+		"a\n\nb\n",
+		"a\r\nb\r\n",
+		"a\r\n\r\nb\r\n\r\n",
+		"x\n\n\ny",
+		strings.Repeat("line\r\n\r\n", 1500),
+	}
+	for _, in := range inputs {
+		collect := func(r io.Reader) []string {
+			var got []string
+			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+			defer cancel()
+			for line, err := range TailReader(ctx, r, 5) {
+				if err != nil {
+					break
+				}
+				got = append(got, line)
+				if len(got) == 5 {
+					break
+				}
+			}
+			return got
+		}
+		seek := collect(strings.NewReader(in))
+		non := collect(nonSeekableReader{strings.NewReader(in)})
+		testutils.Equal(t, len(non), len(seek), "length mismatch for %q", in)
+		if len(non) == len(seek) {
+			for i := range non {
+				testutils.Equal(t, non[i], seek[i], "line %d mismatch for %q", i, in)
+			}
 		}
 	}
 }

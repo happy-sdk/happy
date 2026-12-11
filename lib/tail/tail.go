@@ -605,45 +605,41 @@ func readLastLines(rs io.ReadSeeker, n int) ([]string, error) {
 	var lines []string
 	buf := make([]byte, 4096) // 4KB buffer for reading backward
 	pos := endPos
-	remainder := ""
+	remainder := "" // partial line at the start of the text read so far
+	first := true
 
 	for pos > 0 && len(lines) < n {
-		// Determine how much to read (up to buffer size)
-		readSize := int64(len(buf))
-		readSize = min(readSize, pos)
-
+		readSize := min(int64(len(buf)), pos)
 		pos -= readSize
 
-		// Seek to position
-		_, err := rs.Seek(pos, io.SeekStart)
-		if err != nil {
+		if _, err := rs.Seek(pos, io.SeekStart); err != nil {
+			return nil, err
+		}
+		nRead, err := io.ReadFull(rs, buf[:readSize])
+		if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
 			return nil, err
 		}
 
-		// Read chunk
-		nRead, err := rs.Read(buf[:readSize])
-		if err != nil && err != io.EOF {
-			return nil, err
+		// The chunk precedes the previously read text, so remainder goes after it.
+		text := string(buf[:nRead]) + remainder
+		if first {
+			// A final "\n" terminates the last line; it is not an extra empty line.
+			text = strings.TrimSuffix(text, "\n")
+			first = false
 		}
-
-		// Process chunk in reverse
-		chunk := string(buf[:nRead])
-		linesChunk := strings.Split(remainder+chunk, "\n")
-		remainder = linesChunk[0]  // Partial line at start
-		newLines := linesChunk[1:] // Complete lines
-
-		// Prepend new lines (since reading backward)
-		for i := len(newLines) - 1; i >= 0 && len(lines) < n; i-- {
-			if newLines[i] != "" { // Skip empty lines from split
-				lines = append([]string{newLines[i]}, lines...)
-			}
+		parts := strings.Split(text, "\n")
+		remainder = parts[0]
+		for i := len(parts) - 1; i >= 1 && len(lines) < n; i-- {
+			lines = append(lines, strings.TrimSuffix(parts[i], "\r"))
 		}
 	}
 
-	// Handle case where file has fewer lines than n
-	if remainder != "" && len(lines) < n {
-		lines = append([]string{remainder}, lines...)
+	// Start of file reached: what is left is the first line.
+	if pos == 0 && len(lines) < n {
+		lines = append(lines, strings.TrimSuffix(remainder, "\r"))
 	}
+	// lines were collected newest-first.
+	slices.Reverse(lines)
 
 	// Seek back to end
 	_, err = rs.Seek(endPos, io.SeekStart)
@@ -651,5 +647,5 @@ func readLastLines(rs io.ReadSeeker, n int) ([]string, error) {
 		return nil, err
 	}
 
-	return lines[:min(len(lines), n)], nil
+	return lines, nil
 }
