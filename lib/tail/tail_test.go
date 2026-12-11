@@ -1475,3 +1475,56 @@ func TestTailReaderSeekableMatchesNonSeekable(t *testing.T) {
 		}
 	}
 }
+
+// TestTailFileRotationWaitsForNewFile covers rename-then-create rotation where
+// the path is missing for a while, and lines written to the old file just
+// before the rename must still be delivered.
+func TestTailFileRotationWaitsForNewFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "app.log")
+	testutils.NoError(t, os.WriteFile(path, []byte("x\n"), 0644))
+
+	fake := newFakeWatcher()
+	withFakeWatcher(t, fake)
+	mutateAfterAttach(fake, func() {
+		appendToFileNoErr(path, "late-old\n")
+		_ = os.Rename(path, path+".1")
+		fake.events <- fsnotify.Event{Op: fsnotify.Rename}
+		time.Sleep(150 * time.Millisecond)
+		_ = os.WriteFile(path, []byte("new\n"), 0644)
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	var got []string
+	for line, err := range TailFile(ctx, path, -1) {
+		if !testutils.NoError(t, err) {
+			return
+		}
+		got = append(got, line)
+		if line == "new" {
+			break
+		}
+	}
+	testutils.Equal(t, "late-old,new", strings.Join(got, ","), "old content must be drained, then new file read")
+}
+
+func TestTailFileRotationNewFileNeverAppearsCtxCancel(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "app.log")
+	testutils.NoError(t, os.WriteFile(path, []byte("x\n"), 0644))
+
+	fake := newFakeWatcher()
+	withFakeWatcher(t, fake)
+	mutateAfterAttach(fake, func() {
+		_ = os.Rename(path, path+".1")
+		fake.events <- fsnotify.Event{Op: fsnotify.Rename}
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	for _, err := range TailFile(ctx, path, -1) {
+		testutils.NoError(t, err, "cancellation while waiting must end quietly")
+	}
+}

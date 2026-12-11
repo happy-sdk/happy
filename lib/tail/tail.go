@@ -32,7 +32,8 @@ To tail a file with automatic error handling (stops on first error):
 
 # File Rotation Support
 
-TailFile automatically detects file rotation (rename/remove events) and reopens the new file:
+TailFile automatically detects file rotation (rename/remove events), drains the
+old file, waits for the new file to appear and reads it from the start:
 
 	// This will continue working even if app.log is rotated
 	for line := range tail.TailLines(ctx, "app.log", 0) {
@@ -125,6 +126,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"iter"
 	"os"
 	"path/filepath"
@@ -258,6 +260,13 @@ var (
 // The parameter n specifies the number of most recent lines to read initially (default 10).
 // If n = -1, no initial lines are read, and only new lines are streamed.
 // The iterator stops when the context is canceled or an error occurs.
+//
+// On rotation (a rename or remove of the file) TailFile first yields any lines
+// still unread from the old file handle, then closes it. If the path does not
+// exist yet, which is normal for rename-then-create rotation, it waits, retrying
+// with a backoff, until the file appears or ctx is canceled, and then reads the
+// new file from its start. Any other error while reopening is yielded and ends
+// the iteration.
 func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, error] {
 	return func(yield func(string, error) bool) {
 		// Initialize file watcher
@@ -332,6 +341,29 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 			lastSize = info.Size()
 		}
 
+		// drain yields all remaining complete lines of f. It reports false
+		// when iteration must stop (consumer stopped, ctx done, or an error
+		// which has already been yielded).
+		drain := func(f tailFile) bool {
+			scanner, cleanup := newScannerWithPooledBuffer(f)
+			defer cleanup()
+			for scanner.Scan() {
+				if !yield(scanner.Text(), nil) {
+					return false
+				}
+				select {
+				case <-ctx.Done():
+					return false
+				default:
+				}
+			}
+			if err := scanner.Err(); err != nil && err != io.EOF {
+				yield("", err)
+				return false
+			}
+			return true
+		}
+
 		for {
 			select {
 			case <-ctx.Done():
@@ -384,11 +416,19 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 					}
 				}
 				if event.Has(fsnotify.Rename | fsnotify.Remove) {
-					// Handle log rotation: re-open the new file
+					// Handle log rotation. First drain whatever was written to
+					// the old handle before the rename, then wait for the new
+					// file to appear and re-open it.
+					if !drain(currentFile) {
+						_ = currentFile.Close()
+						return
+					}
 					_ = currentFile.Close()
-					newFile, err := openFile(absPath)
+					newFile, err := openAfterRotation(ctx, absPath)
 					if err != nil {
-						yield("", err)
+						if ctx.Err() == nil {
+							yield("", err)
+						}
 						return
 					}
 					currentFile = newFile
@@ -439,6 +479,33 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 				return
 			}
 		}
+	}
+}
+
+// openAfterRotation opens path after a rotation event. Rotation is commonly
+// rename-then-create, so the path may be missing for a short while: on
+// fs.ErrNotExist it retries with a context-aware exponential backoff until the
+// file appears or ctx is done (then ctx.Err() is returned). Any other open
+// error is returned immediately.
+func openAfterRotation(ctx context.Context, path string) (tailFile, error) {
+	delay := 10 * time.Millisecond
+	const maxDelay = 250 * time.Millisecond
+	for {
+		f, err := openFile(path)
+		if err == nil {
+			return f, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+		delay = min(delay*2, maxDelay)
 	}
 }
 
