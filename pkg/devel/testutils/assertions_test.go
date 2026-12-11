@@ -343,3 +343,40 @@ func TestPercentInTitles(t *testing.T) {
 	r = &recorder{}
 	expectFail(t, r, Equal(r, 1, 2, "%d%% done", 50), "50% done")
 }
+
+func TestLargeValuesKeepWantAndGot(t *testing.T) {
+	a := strings.Repeat("a", 70000)
+	b := strings.Repeat("b", 70000)
+	t.Run("Equal", func(t *testing.T) {
+		r := &recorder{}
+		expectFail(t, r, Equal(r, a, b), "want: aaaa", "got  : bbbb", "truncated")
+	})
+	t.Run("NotEqual", func(t *testing.T) {
+		r := &recorder{}
+		expectFail(t, r, NotEqual(r, a, a), "aaaa")
+	})
+	t.Run("HasPrefix", func(t *testing.T) {
+		r := &recorder{}
+		expectFail(t, r, HasPrefix(r, b, a), "expected: aaaa", "actual  : bbbb")
+	})
+	t.Run("HasSuffix", func(t *testing.T) {
+		r := &recorder{}
+		expectFail(t, r, HasSuffix(r, b, a), "expected: aaaa", "actual  : bbbb")
+	})
+	t.Run("ContainsString", func(t *testing.T) {
+		r := &recorder{}
+		expectFail(t, r, ContainsString(r, b, a), "aaaa", "bbbb")
+	})
+}
+
+func TestIndentMessageLinesKeepsEmptyLines(t *testing.T) {
+	got := indentMessageLines("a\n\nb\n", 3)
+	want := "a\n\t    \t\n\t    \tb\n\t    \t"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	long := strings.Repeat("x", 70000) + "\nsecond"
+	if got := indentMessageLines(long, 3); !strings.HasSuffix(got, "second") || !strings.HasPrefix(got, "xxxx") {
+		t.Error("long first line lost content")
+	}
+}

@@ -95,8 +95,8 @@ func equal[V comparable](tt TestingIface, want, got V, msgAndArgs ...any) bool {
 	tt.Helper()
 	if got != want {
 		return fail(tt, fmt.Sprintf("Not equal: \n"+
-			"want: %v\n"+
-			"got  : %v", want, got), msgAndArgs...)
+			"want: %s\n"+
+			"got  : %s", truncateV(want), truncateV(got)), msgAndArgs...)
 	}
 	return true
 }
@@ -105,8 +105,8 @@ func HasPrefix(tt TestingIface, s, prefix string, msgAndArgs ...any) bool {
 	tt.Helper()
 	if !strings.HasPrefix(s, prefix) {
 		return fail(tt, fmt.Sprintf("Does not have prefix: \n"+
-			"expected: %v\n"+
-			"actual  : %v", prefix, s), msgAndArgs...)
+			"expected: %s\n"+
+			"actual  : %s", truncateV(prefix), truncateV(s)), msgAndArgs...)
 	}
 	return true
 }
@@ -115,8 +115,8 @@ func HasSuffix(tt TestingIface, s, suffix string, msgAndArgs ...any) bool {
 	tt.Helper()
 	if !strings.HasSuffix(s, suffix) {
 		return fail(tt, fmt.Sprintf("Does not have suffix: \n"+
-			"expected: %v\n"+
-			"actual  : %v", suffix, s), msgAndArgs...)
+			"expected: %s\n"+
+			"actual  : %s", truncateV(suffix), truncateV(s)), msgAndArgs...)
 	}
 	return true
 }
@@ -125,7 +125,7 @@ func NotEqual[V comparable](tt TestingIface, want, got V, msgAndArgs ...any) boo
 	tt.Helper()
 	if got == want {
 		return fail(tt, fmt.Sprintf("Equal: \n"+
-			"expected: %v != %v", want, got), msgAndArgs...)
+			"expected: %s != %s", truncateV(want), truncateV(got)), msgAndArgs...)
 	}
 	return true
 }
@@ -424,13 +424,13 @@ func labeledOutput(content ...labeledContent) string {
 func indentMessageLines(message string, longestLabelLen int) string {
 	outBuf := new(bytes.Buffer)
 
-	for i, scanner := 0, bufio.NewScanner(strings.NewReader(message)); scanner.Scan(); i++ {
+	for i, line := range strings.Split(message, "\n") {
 		// no need to align first line because it starts at the correct location (after the label)
 		if i != 0 {
 			// append alignLen+1 spaces to align with "{{longestLabel}}:" before adding tab
 			outBuf.WriteString("\n\t" + strings.Repeat(" ", longestLabelLen+1) + "\t")
 		}
-		outBuf.WriteString(scanner.Text())
+		outBuf.WriteString(line)
 	}
 
 	return outBuf.String()
@@ -509,6 +509,20 @@ func formatUnequalValues(expected, actual any) (e string, a string) {
 		return fmt.Sprintf("%v", expected), fmt.Sprintf("%v", actual)
 	}
 	return truncatingFormat(expected), truncatingFormat(actual)
+}
+
+// truncateStr shortens s to a size that fits a single test log line.
+func truncateStr(s string) string {
+	max := bufio.MaxScanTokenSize - 100
+	if len(s) > max {
+		return s[:max] + "<... truncated>"
+	}
+	return s
+}
+
+// truncateV formats data with %v and truncates it if it is too long.
+func truncateV(data any) string {
+	return truncateStr(fmt.Sprintf("%v", data))
 }
 
 // truncatingFormat formats the data and truncates it if it's too long.
@@ -731,14 +745,14 @@ func ContainsString(tt TestingIface, str, substr string, msgAndArgs ...any) bool
 	if str == "" {
 		return fail(tt, fmt.Sprintf("String is empty so can not contain substring:\n"+
 			"string: %q\n"+
-			"substring: %v", str, substr), msgAndArgs...)
+			"substring: %s", truncateStr(str), truncateV(substr)), msgAndArgs...)
 	}
 	if strings.Contains(str, substr) {
 		return true
 	}
 	return fail(tt, fmt.Sprintf("String does not contain substring:\n"+
 		"string: %q\n"+
-		"substring: %v", str, substr), msgAndArgs...)
+		"substring: %s", truncateStr(str), truncateV(substr)), msgAndArgs...)
 }
 
 func ContainsKey[K comparable, V any](tt TestingIface, m map[K]V, key K, msgAndArgs ...any) bool {
