@@ -6,6 +6,7 @@ package i18n
 
 import (
 	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -221,4 +222,33 @@ func TestManager_GetPrinterFor_Branches(t *testing.T) {
 		return
 	}
 	testutils.True(t, p1 == p2, "cached printer reused")
+}
+
+func TestManager_GetPrinterFor_Concurrent(t *testing.T) {
+	m := newManager()
+	m.langs = []language.Tag{language.English, language.French, language.German}
+	m.currentLang = language.French
+	m.currentPrinter = message.NewPrinter(language.French)
+	m.fallbackLang = language.English
+	m.fallbackPrinter = message.NewPrinter(language.English)
+
+	const n = 8
+	var wg sync.WaitGroup
+	printers := make([]*message.Printer, n)
+	errs := make([]error, n)
+	start := make(chan struct{})
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			printers[i], errs[i] = m.getPrinterFor(language.German)
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	for i := 0; i < n; i++ {
+		testutils.NoError(t, errs[i])
+		testutils.True(t, printers[i] == printers[0], "all callers must share one cached printer")
+	}
 }

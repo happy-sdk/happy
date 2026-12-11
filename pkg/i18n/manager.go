@@ -463,23 +463,31 @@ func (m *manager) getPrinterFor(lang language.Tag) (*message.Printer, error) {
 	}
 
 	m.mu.RLock()
-	defer m.mu.RUnlock()
 	switch lang {
 	case m.currentLang:
-		return m.currentPrinter, nil
+		p := m.currentPrinter
+		m.mu.RUnlock()
+		return p, nil
 	case m.fallbackLang:
-		return m.fallbackPrinter, nil
+		p := m.fallbackPrinter
+		m.mu.RUnlock()
+		return p, nil
+	}
+	p, exists := m.printerCache[lang]
+	m.mu.RUnlock()
+	if exists {
+		return p, nil
 	}
 
-	if printer, exists := m.printerCache[lang]; exists {
-		return printer, nil
+	// Cache miss: take the write lock and re-check, another goroutine may
+	// have inserted the printer in between.
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if p, exists := m.printerCache[lang]; exists {
+		return p, nil
 	}
-
-	p := m.printerCache[lang]
-	if p == nil {
-		p = message.NewPrinter(lang, message.Catalog(globalCatalog))
-		m.printerCache[lang] = p
-	}
+	p = message.NewPrinter(lang, message.Catalog(globalCatalog))
+	m.printerCache[lang] = p
 	return p, nil
 }
 
