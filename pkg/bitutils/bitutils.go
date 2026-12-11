@@ -62,6 +62,9 @@ func FindLowestBit(n uint64) uint64 {
 
 // FastMod computes n % m efficiently when m is a power of 2.
 func FastMod(n, m uint64) (uint64, error) {
+	if m == 0 {
+		return 0, fmt.Errorf("%w: FastMod: m must not be zero", ErrDivideByZero)
+	}
 	if m&(m-1) != 0 {
 		return 0, fmt.Errorf("%w: FastMod: m must be a power of 2", Error)
 	}

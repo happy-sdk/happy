@@ -522,18 +522,15 @@ func TestFastMod(t *testing.T) {
 	}
 }
 
-// TestFastModZeroCase tests the special case of modulo by zero.
+// TestFastModZeroCase verifies that modulo by zero is rejected.
 func TestFastModZeroCase(t *testing.T) {
-	// The current function has a bug: 0 & (0-1) = 0, so it doesn't detect 0 as non-power-of-2
-	// This documents the current behavior
 	result, err := FastMod(42, 0)
-	if err != nil {
-		// If it does error (which would be correct behavior), verify the error
-		testutils.Assert(t, errors.Is(err, Error), "error should wrap Error")
-	} else {
-		// If it doesn't error (current buggy behavior), the result is undefined
-		t.Logf("FastMod(42, 0) returned result=%d with no error (this indicates a bug in the function)", result)
+	if !testutils.Error(t, err) {
+		return
 	}
+	testutils.Assert(t, errors.Is(err, Error), "error should wrap Error")
+	testutils.Assert(t, errors.Is(err, ErrDivideByZero), "error should be ErrDivideByZero")
+	testutils.Equal(t, uint64(0), result)
 }
 
 // TestFastModAllPowersOfTwo verifies FastMod works correctly for all powers of 2.
