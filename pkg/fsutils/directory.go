@@ -51,10 +51,6 @@ func DirSize(dir string) (int64, error) {
 	return size, err
 }
 
-// BackupDir archives srcDir into outArchive as a tar.gz file and optionally deletes source files.
-// Skips files for which skip(path) returns true. If removeSrc is true and srcDir is empty after
-// removal (e.g., due to skipped paths), srcDir is also removed. All errors are wrapped with Error.
-
 // IsDir checks if the given path is a directory.
 func IsDir(path string) bool {
 	info, err := os.Stat(path)
@@ -64,6 +60,11 @@ func IsDir(path string) bool {
 	return info.IsDir()
 }
 
+// BackupDir archives srcDir into outArchive as a tar.gz file and optionally deletes source files.
+// Paths for which skip(path) returns true are not archived and not removed. When skip returns
+// true for a directory, the directory and everything below it is skipped and left untouched.
+// If removeSrc is true and srcDir is empty after removal, srcDir is also removed; it is kept
+// when skipped paths remain. All errors are wrapped with Error.
 func BackupDir(ctx context.Context, srcDir, outArchive string, removeSrc bool, skip func(string) bool) (err error) {
 	// Normalize paths to avoid comparison issues
 	srcDir = filepath.Clean(srcDir)
@@ -141,7 +142,13 @@ func BackupDir(ctx context.Context, srcDir, outArchive string, removeSrc bool, s
 		}
 
 		// Skip root directory, temp archive, and user-specified files
-		if path == srcDir || path == tempArchive || path == outArchive || (skip != nil && skip(path)) {
+		if path == srcDir || path == tempArchive || path == outArchive {
+			return nil
+		}
+		if skip != nil && skip(path) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 
