@@ -1160,3 +1160,51 @@ func TestReverseBitsMatchesStdlib(t *testing.T) {
 		)
 	}
 }
+
+func TestCeilDivOverflow(t *testing.T) {
+	tests := []struct {
+		a, b, want uint64
+	}{
+		{math.MaxUint64, 2, 1 << 63},
+		{math.MaxUint64, 1, math.MaxUint64},
+		{math.MaxUint64, math.MaxUint64, 1},
+		{math.MaxUint64 - 1, math.MaxUint64, 1},
+		{0, 3, 0},
+		{7, 2, 4},
+		{8, 2, 4},
+	}
+	for _, tt := range tests {
+		got, err := CeilDiv(tt.a, tt.b)
+		if !testutils.NoError(t, err) {
+			return
+		}
+		testutils.Equal(t, tt.want, got, "CeilDiv(%d, %d)", tt.a, tt.b)
+	}
+}
+
+func TestAlignUpOverflow(t *testing.T) {
+	tests := []struct {
+		n, align uint64
+	}{
+		{math.MaxUint64 - 1, 8},
+		{math.MaxUint64, 2},
+		{(1 << 63) + 1, 1 << 63},
+	}
+	for _, tt := range tests {
+		_, err := AlignUp(tt.n, tt.align)
+		testutils.Error(t, err, "AlignUp(%d, %d)", tt.n, tt.align)
+		testutils.True(t, errors.Is(err, ErrAlignment), "AlignUp(%d, %d) error %v", tt.n, tt.align, err)
+	}
+
+	got, err := AlignUp(math.MaxUint64, 1)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, uint64(math.MaxUint64), got)
+
+	got, err = AlignUp(1<<63, 1<<63)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, uint64(1<<63), got)
+}

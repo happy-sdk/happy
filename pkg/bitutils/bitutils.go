@@ -76,7 +76,12 @@ func AlignUp(n, align uint64) (uint64, error) {
 	if align == 0 || align&(align-1) != 0 {
 		return 0, fmt.Errorf("%w: AlignUp: align must be a power of 2", ErrAlignment)
 	}
-	return (n + align - 1) &^ (align - 1), nil
+	mask := align - 1
+	sum, carry := bits.Add64(n, mask, 0)
+	if carry != 0 {
+		return 0, fmt.Errorf("%w: AlignUp: rounding %d up to a multiple of %d overflows uint64", ErrAlignment, n, align)
+	}
+	return sum &^ mask, nil
 }
 
 // CeilDiv computes the ceiling of a/b without floating-point arithmetic.
@@ -84,7 +89,11 @@ func CeilDiv(a, b uint64) (uint64, error) {
 	if b == 0 {
 		return 0, ErrDivideByZero
 	}
-	return (a + b - 1) / b, nil
+	q := a / b
+	if a%b != 0 {
+		q++
+	}
+	return q, nil
 }
 
 // Log2Ceil returns the ceiling of the base-2 logarithm of n.
