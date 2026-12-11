@@ -457,3 +457,26 @@ func isFile(path string) bool {
 	fi, err := os.Stat(path)
 	return err == nil && fi.Mode().IsRegular()
 }
+
+func TestEmptyEntrypointsSurviveRoundTrip(t *testing.T) {
+	d := t.TempDir()
+	w, err := Create(d, Config{Version: "1", Agents: Agents{Entrypoints: []string{}}})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	loaded, err := Load(d)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Assert(t, loaded.Config.Agents.Entrypoints != nil, "entrypoints must stay non-nil")
+	testutils.Equal(t, 0, len(loaded.Config.Agents.Entrypoints))
+	for _, ws := range []*Workspace{w, loaded} {
+		res, err := ws.EnsureEntrypoints()
+		if !testutils.NoError(t, err) {
+			return
+		}
+		testutils.Equal(t, 0, len(res), "no entrypoints should be generated")
+	}
+	_, err = os.Stat(filepath.Join(d, "AGENTS.md"))
+	testutils.Assert(t, os.IsNotExist(err), "AGENTS.md must not exist")
+}

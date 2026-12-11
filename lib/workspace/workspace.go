@@ -162,9 +162,34 @@ func Create(root string, cnf Config) (*Workspace, error) {
 	return ws, nil
 }
 
+// agentsOut is Agents as written to disk. Entrypoints is a pointer so that a
+// non-nil empty list is distinguishable from an omitted one.
+type agentsOut struct {
+	Instructions string    `yaml:"instructions,omitempty"`
+	Entrypoints  *[]string `yaml:"entrypoints,omitempty"`
+}
+
 // Save writes the marker back to disk.
 func (w *Workspace) Save() error {
-	data, err := yaml.Marshal(w.Config)
+	// Agents is marshalled through a pointer so that an explicitly empty
+	// Entrypoints list ("generate none") is written as "entrypoints: []"
+	// instead of the whole section being dropped as a zero value, which Load
+	// would read back as "use the default".
+	c := w.Config
+	out := struct {
+		Version string     `yaml:"version"`
+		Org     Org        `yaml:"org,omitempty"`
+		Layout  Layout     `yaml:"layout,omitempty"`
+		Agents  *agentsOut `yaml:"agents,omitempty"`
+		Repos   []Repo     `yaml:"repos,omitempty"`
+	}{c.Version, c.Org, c.Layout, nil, c.Repos}
+	if c.Agents.Entrypoints != nil || c.Agents.Instructions != "" {
+		out.Agents = &agentsOut{Instructions: c.Agents.Instructions}
+		if c.Agents.Entrypoints != nil {
+			out.Agents.Entrypoints = &c.Agents.Entrypoints
+		}
+	}
+	data, err := yaml.Marshal(out)
 	if err != nil {
 		return fmt.Errorf("%w: %s", ErrConfig, err.Error())
 	}
