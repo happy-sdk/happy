@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"strings"
 
 	"github.com/happy-sdk/happy/pkg/vars"
 	"github.com/happy-sdk/happy/pkg/version"
@@ -142,74 +143,69 @@ func (p *Preferences) UnmarshalJSON(b []byte) error {
 			return err
 		}
 
-		switch rootValue := rootValueAny.(type) {
-		case map[string]any:
-			for key, val := range rootValue {
-				subKey := fmt.Sprintf("%s.%s", rootKey, key)
-				switch subValue := val.(type) {
-				case map[string]any:
-					data := parseNested(subKey, subValue)
-					maps.Copy(p.data, data)
-				case []string:
-					val, err := vars.NewValue(subValue)
-					if err != nil {
-						return err
-					}
-					p.data[subKey] = val.String()
-				default:
-					val, err := vars.NewValue(subValue)
-					if err != nil {
-						return err
-					}
-					p.data[subKey] = val.String()
-				}
-
-			}
-		default:
-			val, err := vars.NewValue(rootValue)
+		if obj, ok := rootValueAny.(map[string]any); ok {
+			data, err := parseNested(rootKey, obj)
 			if err != nil {
 				return err
 			}
-			p.data[rootKey] = val.String()
+			maps.Copy(p.data, data)
+			continue
 		}
+		s, err := jsonValueToString(rootValueAny)
+		if err != nil {
+			return fmt.Errorf("%w: %s: %w", ErrPreferences, rootKey, err)
+		}
+		p.data[rootKey] = s
 	}
 
 	return nil
 }
 
-func parseNested(key string, obj map[string]any) map[string]string {
+func parseNested(key string, obj map[string]any) (map[string]string, error) {
 	data := make(map[string]string)
 	for k, v := range obj {
 		subKey := fmt.Sprintf("%s.%s", key, k)
-		switch subValue := v.(type) {
-		case map[string]any:
-			// parseNested already returns keys fully-qualified with subKey
-			// as their prefix, so they must be copied as-is. Re-prepending
-			// subKey here would double it for every recursion past the
-			// first nested level (e.g. "root.key2.root.key2.key3...").
-			sdata := parseNested(subKey, subValue)
-			maps.Copy(data, sdata)
-		case []string:
-			val, err := vars.NewValue(subValue)
+		if sub, ok := v.(map[string]any); ok {
+			// keys returned are already fully qualified with subKey.
+			sdata, err := parseNested(subKey, sub)
 			if err != nil {
-				return nil
+				return nil, err
 			}
-			data[subKey] = val.String()
-		default:
-			if strslice, ok := subValue.([]string); ok {
-				val, err := vars.NewValue(strslice)
-				if err != nil {
-					return nil
-				}
-				data[subKey] = val.String()
-			} else {
-				val, err := vars.NewValue(subValue)
-				if err != nil {
-					return nil
-				}
-				data[subKey] = val.String()
-			}
+			maps.Copy(data, sdata)
+			continue
 		}
+		s, err := jsonValueToString(v)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s: %w", ErrPreferences, subKey, err)
+		}
+		data[subKey] = s
 	}
-	return data
+	return data, nil
+}
+
+// jsonValueToString converts a decoded JSON scalar or array of scalars to its
+// string form. Arrays use the StringSlice encoding (elements joined by "\x1f").
+func jsonValueToString(v any) (string, error) {
+	arr, ok := v.([]any)
+	if !ok {
+		val, err := vars.NewValue(v)
+		if err != nil {
+			return "", err
+		}
+		return val.String(), nil
+	}
+	elems := make([]string, len(arr))
+	for i, e := range arr {
+		switch e.(type) {
+		case string, float64, bool:
+		default:
+			return "", fmt.Errorf("unsupported array element %d of type %T", i, e)
+		}
+		val, err := vars.NewValue(e)
+		if err != nil {
+			return "", err
+		}
+		elems[i] = val.String()
+	}
+	return strings.Join(elems, "\x1f"), nil
 }
