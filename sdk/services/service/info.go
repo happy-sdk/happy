@@ -190,6 +190,9 @@ func SetFullStartAddr(s *Info, addr *address.Address) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if addr == nil || s.addr == nil {
+		return
+	}
 	if s.addr.Path() == addr.Path() {
 		s.addr = addr
 	}

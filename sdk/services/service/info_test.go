@@ -169,3 +169,20 @@ func TestInfoConcurrentAccess(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestSetFullStartAddrNilAddr(t *testing.T) {
+	orig := testAddr(t, "svc")
+	i := NewInfo("s", "n", orig, 0)
+	SetFullStartAddr(i, nil)
+	if i.Addr() != orig {
+		t.Error("nil addr must not replace")
+	}
+
+	// Info built with nil addr must not panic and stays untouched.
+	j := NewInfo("s", "n", nil, 0)
+	SetFullStartAddr(j, orig)
+	if j.Addr() != nil {
+		t.Error("info with nil addr must stay nil")
+	}
+	SetFullStartAddr(j, nil)
+}
