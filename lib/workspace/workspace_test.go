@@ -480,3 +480,46 @@ func TestEmptyEntrypointsSurviveRoundTrip(t *testing.T) {
 	_, err = os.Stat(filepath.Join(d, "AGENTS.md"))
 	testutils.Assert(t, os.IsNotExist(err), "AGENTS.md must not exist")
 }
+
+// A symlink at an entrypoint path, even a dangling one, is something that
+// already exists: it is kept, and nothing is created at its target.
+func TestEnsureEntrypointsDanglingSymlinkKept(t *testing.T) {
+	root := marked(t, "version: \"1\"\n")
+	outside := t.TempDir()
+	victim := filepath.Join(outside, "victim")
+	if err := os.Symlink(victim, filepath.Join(root, "AGENTS.md")); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+
+	ws, err := Load(root)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	results, err := ws.EnsureEntrypoints()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, 1, len(results))
+	testutils.Equal(t, EntrypointKept, results[0].Status)
+	_, err = os.Lstat(victim)
+	testutils.Assert(t, os.IsNotExist(err), "file created through dangling symlink")
+}
+
+// A symlinked parent directory of a nested entrypoint would escape the
+// workspace; it is refused and nothing is written through it.
+func TestEnsureEntrypointsSymlinkedParentRefused(t *testing.T) {
+	root := marked(t, "version: \"1\"\nagents:\n  entrypoints: [docs/AGENTS.md]\n")
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(root, "docs")); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+
+	ws, err := Load(root)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	_, err = ws.EnsureEntrypoints()
+	testutils.Error(t, err)
+	_, err = os.Lstat(filepath.Join(outside, "AGENTS.md"))
+	testutils.Assert(t, os.IsNotExist(err), "file created through symlinked parent")
+}

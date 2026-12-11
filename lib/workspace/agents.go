@@ -5,7 +5,9 @@
 package workspace
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -62,7 +64,9 @@ func (w *Workspace) HasInstructions() bool {
 //
 // An existing file is never overwritten. The workspace is not version
 // controlled, so anything already there belongs to whoever works here and
-// there is no way to recover what a clobbering write would destroy.
+// there is no way to recover what a clobbering write would destroy. A symlink
+// at the path, even a dangling one, counts as existing and is kept: it is never
+// followed. A symlinked parent directory is refused with an error.
 func (w *Workspace) EnsureEntrypoints() ([]EntrypointResult, error) {
 	var out []EntrypointResult
 	for _, rel := range w.Config.Agents.entrypoints() {
@@ -70,22 +74,59 @@ func (w *Workspace) EnsureEntrypoints() ([]EntrypointResult, error) {
 			return out, err
 		}
 		path := filepath.Join(w.Root, filepath.FromSlash(rel))
-		if _, err := os.Stat(path); err == nil {
-			out = append(out, EntrypointResult{Path: rel, Status: EntrypointKept})
-			continue
-		} else if !os.IsNotExist(err) {
-			return out, fmt.Errorf("%w: %s: %s", Error, path, err.Error())
-		}
-
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		if err := w.mkdirNoSymlinks(filepath.Dir(rel)); err != nil {
 			return out, err
 		}
-		if err := os.WriteFile(path, []byte(w.EntrypointContent()), 0o600); err != nil {
+		// O_EXCL fails on any existing entry, including a dangling symlink
+		// (which is never followed), and removes the stat/write race.
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			if errors.Is(err, fs.ErrExist) {
+				out = append(out, EntrypointResult{Path: rel, Status: EntrypointKept})
+				continue
+			}
 			return out, err
+		}
+		_, werr := f.WriteString(w.EntrypointContent())
+		if cerr := f.Close(); werr == nil {
+			werr = cerr
+		}
+		if werr != nil {
+			return out, werr
 		}
 		out = append(out, EntrypointResult{Path: rel, Status: EntrypointWritten})
 	}
 	return out, nil
+}
+
+// mkdirNoSymlinks creates the workspace-relative directory rel, refusing to
+// traverse a symlink in any component so that nothing is created outside the
+// workspace root.
+func (w *Workspace) mkdirNoSymlinks(rel string) error {
+	if rel == "." || rel == "" {
+		return nil
+	}
+	cur := w.Root
+	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
+		cur = filepath.Join(cur, part)
+		fi, err := os.Lstat(cur)
+		switch {
+		case err == nil:
+			if fi.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("%w: %s: symlinked directory in entrypoint path", Error, cur)
+			}
+			if !fi.IsDir() {
+				return fmt.Errorf("%w: %s: not a directory", Error, cur)
+			}
+		case errors.Is(err, fs.ErrNotExist):
+			if err := os.Mkdir(cur, 0o755); err != nil {
+				return err
+			}
+		default:
+			return fmt.Errorf("%w: %s: %s", Error, cur, err.Error())
+		}
+	}
+	return nil
 }
 
 // EntrypointContent is the generated pointer written at the workspace root.
