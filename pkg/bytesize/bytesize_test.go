@@ -153,3 +153,54 @@ func TestUnmarshalSettingHumanText(t *testing.T) {
 	}
 	testutils.Equal(t, IECSize(1536), s)
 }
+
+func TestParseExactIntegers(t *testing.T) {
+	data := testutils.Data[string, uint64]{
+		{"9007199254740993", 9007199254740993},
+		{"9007199254740993 B", 9007199254740993},
+		{"18446744073709551615", math.MaxUint64},
+		{"18446744073709551615 B", math.MaxUint64},
+		{"15 EiB", 15 * uint64(EiB)},
+	}
+	for _, p := range data {
+		got, err := Parse(p.In)
+		if !testutils.NoError(t, err, p.In) {
+			continue
+		}
+		testutils.Equal(t, p.Want, got.Bytes(), p.In)
+	}
+	for _, in := range []string{"18446744073709551616", "18446744073709551616 B", "16 EiB", "18446744073709551615 KB"} {
+		_, err := Parse(in)
+		testutils.Error(t, err, in)
+	}
+}
+
+func TestParseCommas(t *testing.T) {
+	ok := testutils.Data[string, uint64]{
+		{"1,000", 1000},
+		{"1,234,567", 1234567},
+		{"1,234,567.5 B", 1234567},
+		{"1,000 KB", 1000000},
+	}
+	for _, p := range ok {
+		got, err := Parse(p.In)
+		if !testutils.NoError(t, err, p.In) {
+			continue
+		}
+		testutils.Equal(t, p.Want, got.Bytes(), p.In)
+	}
+	for _, in := range []string{"1,5 GB", ",5", "1,0", "1,00", "1,0000", ",000", "1,,000", "1,000,", "1.5,000", "1,000,00"} {
+		_, err := Parse(in)
+		testutils.Error(t, err, in)
+	}
+}
+
+func TestParseWhitespace(t *testing.T) {
+	for _, in := range []string{"  5 MB", "5 MB ", "\t5 MB\n", " 5MB "} {
+		got, err := Parse(in)
+		if !testutils.NoError(t, err, in) {
+			continue
+		}
+		testutils.Equal(t, uint64(5000000), got.Bytes(), in)
+	}
+}

@@ -7,6 +7,7 @@ package bytesize
 import (
 	"fmt"
 	"math"
+	"math/bits"
 	"strconv"
 	"strings"
 	"unicode"
@@ -163,7 +164,16 @@ var (
 )
 
 // Parse parses a string like "1.5 GB" or "1024 MiB" into a Size (SISize or IECSize).
+//
+// Leading and trailing whitespace is ignored. Integers without a fraction are
+// parsed exactly (no float64 rounding); fractional values use float64 math.
+//
+// Commas are accepted only as well-formed thousands separators in the integer
+// part: groups of exactly three digits after a leading group of one to three
+// digits ("1,000", "1,234,567.5"). Anything else, such as the European decimal
+// "1,5", is rejected rather than guessed at.
 func Parse(s string) (Size, error) {
+	s = strings.TrimSpace(s)
 	lastDigit := strings.IndexFunc(s, func(r rune) bool {
 		return !unicode.IsDigit(r) && r != '.' && r != ','
 	})
@@ -171,10 +181,13 @@ func Parse(s string) (Size, error) {
 		lastDigit = len(s)
 	}
 
-	num := strings.ReplaceAll(s[:lastDigit], ",", "")
-	f, err := strconv.ParseFloat(num, 64)
-	if err != nil {
-		return nil, fmt.Errorf("invalid number: %w", err)
+	num := s[:lastDigit]
+	if strings.Contains(num, ",") {
+		intPart, frac, _ := strings.Cut(num, ".")
+		if strings.Contains(frac, ",") || !validGrouping(intPart) {
+			return nil, fmt.Errorf("invalid number: malformed thousands separator in %q", num)
+		}
+		num = strings.ReplaceAll(num, ",", "")
 	}
 
 	extra := strings.ToLower(strings.TrimSpace(s[lastDigit:]))
@@ -191,16 +204,54 @@ func Parse(s string) (Size, error) {
 		return nil, fmt.Errorf("unknown unit: %v", extra)
 	}
 
-	f *= float64(m)
-	if f >= math.MaxUint64 {
-		return nil, fmt.Errorf("too large: %v", s)
+	var bytesVal uint64
+	if !strings.Contains(num, ".") {
+		n, err := strconv.ParseUint(num, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("invalid number: %w", err)
+		}
+		hi, lo := bits.Mul64(n, m)
+		if hi != 0 {
+			return nil, fmt.Errorf("too large: %v", s)
+		}
+		bytesVal = lo
+	} else {
+		f, err := strconv.ParseFloat(num, 64)
+		if err != nil {
+			return nil, fmt.Errorf("invalid number: %w", err)
+		}
+		f *= float64(m)
+		if f >= math.MaxUint64 {
+			return nil, fmt.Errorf("too large: %v", s)
+		}
+		bytesVal = uint64(f)
 	}
-	bytesVal := uint64(f)
 
 	if isSI {
 		return SISize(bytesVal), nil
 	}
 	return IECSize(bytesVal), nil
+}
+
+// validGrouping reports whether s is digits with commas only as well-formed
+// thousands separators: 1-3 leading digits, then groups of exactly 3.
+func validGrouping(s string) bool {
+	groups := strings.Split(s, ",")
+	for i, g := range groups {
+		if i == 0 {
+			if len(g) < 1 || len(g) > 3 {
+				return false
+			}
+		} else if len(g) != 3 {
+			return false
+		}
+		for _, r := range g {
+			if r < '0' || r > '9' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // bytesToStr converts a byte count to a human-readable string
