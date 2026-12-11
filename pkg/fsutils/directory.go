@@ -266,7 +266,7 @@ func BackupDir(ctx context.Context, srcDir, outArchive string, removeSrc bool, s
 
 	// If not removing source, we're done
 	if !removeSrc {
-		return nil
+		return deferAll(nil)
 	}
 
 	// Remove source files in reverse order (deepest first) to handle directories properly

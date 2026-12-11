@@ -84,3 +84,21 @@ func TestBackupDirSkipDirectory(t *testing.T) {
 		}
 	}
 }
+
+func TestBackupDirKeepsSourceAndWritesArchive(t *testing.T) {
+	src := t.TempDir()
+	out := filepath.Join(t.TempDir(), "out.tar.gz")
+	if !testutils.NoError(t, os.WriteFile(filepath.Join(src, "a"), []byte("a"), 0o644)) {
+		return
+	}
+	if !testutils.NoError(t, BackupDir(context.Background(), src, out, false, nil)) {
+		return
+	}
+	_, err := os.Stat(out)
+	testutils.NoError(t, err, "archive must exist")
+	_, err = os.Stat(out + ".tmp")
+	testutils.True(t, os.IsNotExist(err), "temp archive must not be left behind")
+	_, err = os.Stat(filepath.Join(src, "a"))
+	testutils.NoError(t, err, "source must be left intact")
+	testutils.True(t, archiveEntries(t, out)["a"], "archive must contain a")
+}
