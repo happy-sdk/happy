@@ -114,6 +114,12 @@ func TestDuplicateRegistration(t *testing.T) {
 			}
 		}
 	})
+	t.Run("duplicate subcommand", func(t *testing.T) {
+		root := New("root", Config{}).WithSubCommands(New("sub", Config{}), New("sub", Config{}))
+		if !errors.Is(root.Err(), Error) || !strings.Contains(root.Err().Error(), "sub") {
+			t.Fatalf("got %v", root.Err())
+		}
+	})
 	t.Run("duplicate flag", func(t *testing.T) {
 		c := New("c", Config{}).WithFlags(varflag.BoolFunc("dup", false, ""), varflag.BoolFunc("dup", false, ""))
 		if !errors.Is(c.Err(), ErrFlags) {

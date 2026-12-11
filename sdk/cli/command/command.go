@@ -194,13 +194,13 @@ func (c *Command) AddUsage(usage string) *Command {
 }
 
 func (c *Command) Disable(a action.Action) *Command {
-	if !c.tryLock("Hide") {
+	if !c.tryLock("Disable") {
 		return c
 	}
 	defer c.mu.Unlock()
 
 	if c.disableAction != nil {
-		c.error(fmt.Errorf("%w: attempt to override Hide action for %s", Error, c.name))
+		c.error(fmt.Errorf("%w: attempt to override Disable action for %s", Error, c.name))
 		return c
 	}
 	c.disableAction = a
@@ -289,6 +289,10 @@ func (c *Command) withSubCommand(cmd *Command) *Command {
 	}
 	if c.subCommands == nil {
 		c.subCommands = make(map[string]*Command)
+	}
+	if _, exists := c.subCommands[cmd.name]; exists {
+		c.error(fmt.Errorf("%w: duplicate subcommand %s for %s", Error, cmd.name, c.name))
+		return c
 	}
 	if err := c.flags.AddSet(cmd.flags); err != nil {
 		c.error(fmt.Errorf(
