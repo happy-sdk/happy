@@ -151,3 +151,30 @@ func TestBuildReturnsIndependentCopy(t *testing.T) {
 	testutils.Equal(t, "x", second.Colors().Primary, "second Brand mutated")
 	testutils.Equal(t, "", first.Colors().Primary, "first Brand affected")
 }
+
+func TestZeroValueBuilder(t *testing.T) {
+	var z Builder
+	pal := fullPalette()
+	theme := fullTheme()
+	if !testutils.Equal(t, &z, z.WithPalette(pal)) {
+		return
+	}
+	z.WithANSI(theme)
+	b, err := z.Build()
+	if !testutils.NoError(t, err) || !testutils.True(t, b != nil, "Build returned nil Brand") {
+		return
+	}
+	testutils.Equal(t, pal, b.Colors())
+	testutils.EqualAny(t, theme, b.ANSI())
+	testutils.Equal(t, Info{}, b.Info())
+}
+
+func TestZeroValueBuilderBuildDefaults(t *testing.T) {
+	var z Builder
+	b, err := z.Build()
+	if !testutils.NoError(t, err) || !testutils.True(t, b != nil, "Build returned nil Brand") {
+		return
+	}
+	testutils.EqualAny(t, ansicolor.New(), b.ANSI())
+	testutils.Equal(t, ColorPalette{}, b.Colors())
+}
