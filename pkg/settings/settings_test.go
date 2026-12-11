@@ -194,3 +194,17 @@ func TestGetStringValue(t *testing.T) {
 	}
 }
 
+
+func TestExecutionMode_UnknownRoundTrip(t *testing.T) {
+	text, err := ModeUnknown.MarshalText()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "unknown", string(text))
+	testutils.Equal(t, "unknown", ModeUnknown.String())
+	var m ExecutionMode
+	if !testutils.NoError(t, m.UnmarshalText(text)) {
+		return
+	}
+	testutils.Equal(t, ModeUnknown, m)
+}

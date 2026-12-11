@@ -33,14 +33,17 @@ type Blueprint struct {
 
 type groupSettings struct{}
 
+// Blueprint returns the blueprint built from the settings group.
 func (g groupSettings) Blueprint() (*Blueprint, error) {
 	return New(g)
 }
 
+// PackageSettingsStructName returns the name of the settings struct used for the package.
 func (b *Blueprint) PackageSettingsStructName() string {
 	return b.pkgSettingsStructName
 }
 
+// AddSpec adds spec to the blueprint.
 func (b *Blueprint) AddSpec(spec SettingSpec) error {
 	if b.specs == nil {
 		b.specs = make(map[string]SettingSpec)
@@ -73,6 +76,7 @@ func (b *Blueprint) AddSpec(spec SettingSpec) error {
 	return nil
 }
 
+// Migrate maps the old key keyfrom to keyto.
 func (b *Blueprint) Migrate(keyfrom, keyto string) error {
 	if b.migrations == nil {
 		b.migrations = make(map[string]string)
@@ -220,6 +224,7 @@ type validator struct {
 	fn   func(s Setting) error
 }
 
+// AddValidator registers fn to validate values of key; desc prefixes its errors.
 func (b *Blueprint) AddValidator(key, desc string, fn func(s Setting) error) {
 	spec, ok := b.specs[key]
 	if !ok {
@@ -245,6 +250,7 @@ func (b *Blueprint) AddValidator(key, desc string, fn func(s Setting) error) {
 	b.specs[key] = spec
 }
 
+// Describe sets the description of key for lang.
 func (b *Blueprint) Describe(key string, lang language.Tag, description string) {
 
 	spec, ok := b.specs[key]
@@ -311,6 +317,7 @@ func (b *Blueprint) describe() string {
 	return "settings blueprint"
 }
 
+// SetDefault sets the default of key from value.
 func (b *Blueprint) SetDefault(key string, value Value) error {
 	if strings.Contains(key, ".") {
 		group, skey, _ := strings.Cut(key, ".")
@@ -332,6 +339,7 @@ func (b *Blueprint) SetDefault(key string, value Value) error {
 	return nil
 }
 
+// SetDefaultFromString sets the default of key from a string.
 func (b *Blueprint) SetDefaultFromString(key string, value string) error {
 	if strings.Contains(key, ".") {
 		group, skey, _ := strings.Cut(key, ".")
@@ -354,6 +362,7 @@ func (b *Blueprint) SetDefaultFromString(key string, value string) error {
 	return nil
 }
 
+// Extend adds ext as nested settings group.
 func (b *Blueprint) Extend(group string, ext Settings) (err error) {
 
 	if ext == nil {
@@ -404,6 +413,7 @@ func (b *Blueprint) Extend(group string, ext Settings) (err error) {
 	return nil
 }
 
+// Schema compiles the blueprint into a Schema for module at version.
 func (b *Blueprint) Schema(module string, version version.Version) (Schema, error) {
 
 	if b.errs != nil {

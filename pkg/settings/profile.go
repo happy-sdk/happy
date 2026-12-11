@@ -25,18 +25,21 @@ type Profile struct {
 	settings map[string]Setting
 }
 
+// Name returns the profile name.
 func (p *Profile) Name() string {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	return p.name
 }
 
+// Lang returns the profile language.
 func (p *Profile) Lang() language.Tag {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	return p.lang
 }
 
+// All iterates over all settings of the profile.
 func (p *Profile) All() iter.Seq[Setting] {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -71,23 +74,28 @@ func (p *Profile) Loaded() bool {
 	return p.loaded
 }
 
+// Version returns the schema version of the profile.
 func (p *Profile) Version() version.Version {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	return p.schema.version
 }
+
+// PackageSettingsStructName returns the name of the settings struct of the package.
 func (p *Profile) PackageSettingsStructName() string {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	return p.schema.pkgSettingsStructName
 }
 
+// Module returns the module the profile belongs to.
 func (p *Profile) Module() string {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	return p.schema.module
 }
 
+// Get returns the setting for key.
 func (p *Profile) Get(key string) Setting {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -100,6 +108,8 @@ func (p *Profile) Get(key string) Setting {
 	}
 	return Setting{}
 }
+
+// Has reports whether the profile has a setting for key.
 func (p *Profile) Has(key string) bool {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -110,6 +120,7 @@ func (p *Profile) Has(key string) bool {
 	return ok
 }
 
+// Set validates val and stores it as the value of key.
 func (p *Profile) Set(key string, val any) (err error) {
 	if !p.Has(key) {
 		return fmt.Errorf("setting not found %s", key)
@@ -148,12 +159,14 @@ func (p *Profile) Set(key string, val any) (err error) {
 	return nil
 }
 
+// Changed reports whether preferences were modified since the profile was loaded.
 func (p *Profile) Changed() bool {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	return p.changed
 }
 
+// ValidatePreference checks that val is acceptable for key without storing it.
 func (p *Profile) ValidatePreference(key string, val any) (err error) {
 	if !p.Has(key) {
 		return fmt.Errorf("setting not found %s", key)

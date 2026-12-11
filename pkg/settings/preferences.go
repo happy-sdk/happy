@@ -24,6 +24,7 @@ type Preferences struct {
 	data    map[string]string
 }
 
+// NewPreferences returns empty Preferences bound to schemaVersion.
 func NewPreferences(schemaVersion version.Version) *Preferences {
 	p := &Preferences{
 		data:    make(map[string]string),
@@ -32,14 +33,20 @@ func NewPreferences(schemaVersion version.Version) *Preferences {
 	return p
 }
 
+// Set stores value under key. The zero value of Preferences is ready to use.
 func (p *Preferences) Set(key, value string) {
+	if p.data == nil {
+		p.data = make(map[string]string)
+	}
 	p.data[key] = value
 }
 
+// SchemaVersion returns the schema version the preferences are bound to.
 func (p *Preferences) SchemaVersion() version.Version {
 	return p.version
 }
 
+// GobDecode implements gob.GobDecoder.
 func (p *Preferences) GobDecode(data []byte) error {
 	var (
 		temp []string
@@ -93,6 +100,7 @@ func (p *Preferences) GobDecode(data []byte) error {
 	return nil
 }
 
+// GobEncode implements gob.GobEncoder.
 func (p Preferences) GobEncode() ([]byte, error) {
 
 	dataMap := vars.NewMap()
@@ -115,6 +123,7 @@ func (p Preferences) GobEncode() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// UnmarshalJSON implements json.Unmarshaler.
 func (p *Preferences) UnmarshalJSON(b []byte) error {
 	prefs := make(map[string]jsontext.Value)
 	if err := json.Unmarshal(b, &prefs); err != nil {

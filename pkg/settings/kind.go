@@ -28,6 +28,7 @@ const (
 	KindStringSlice = Kind(vars.KindSlice)
 )
 
+// String returns the kind name.
 func (k Kind) String() string {
 	switch k {
 	case KindCustom:
@@ -86,10 +87,12 @@ func (b *Bool) UnmarshalSetting(data []byte) error {
 	return nil
 }
 
+// String returns the Bool value as a string.
 func (b Bool) String() string {
 	return strconv.FormatBool(bool(b))
 }
 
+// SettingKind returns the kind of the Bool setting.
 func (b Bool) SettingKind() Kind {
 	return KindBool
 }
@@ -103,10 +106,12 @@ func (i Int) MarshalSetting() ([]byte, error) {
 	return []byte(i.String()), nil
 }
 
+// String returns the Int value as a string.
 func (i Int) String() string {
 	return strconv.Itoa(int(i))
 }
 
+// SettingKind returns the kind of the Int setting.
 func (i Int) SettingKind() Kind {
 	return KindInt
 }
@@ -135,6 +140,7 @@ func (u Uint) MarshalSetting() ([]byte, error) {
 	return []byte(u.String()), nil
 }
 
+// SettingKind returns the kind of the Uint setting.
 func (u Uint) SettingKind() Kind {
 	return KindUint
 }
@@ -154,20 +160,24 @@ func (u *Uint) UnmarshalSetting(data []byte) error {
 	return nil
 }
 
+// String returns the Uint value as a string.
 func (u Uint) String() string {
 	return fmt.Sprint(uint(u))
 }
 
 type Duration time.Duration
 
+// String returns the Duration value as a string.
 func (d Duration) String() string {
 	return time.Duration(d).String()
 }
 
+// MarshalSetting encodes the Duration setting as bytes.
 func (d Duration) MarshalSetting() ([]byte, error) {
 	return []byte(d.String()), nil
 }
 
+// UnmarshalSetting decodes the Duration setting from bytes.
 func (d *Duration) UnmarshalSetting(data []byte) error {
 	if len(data) == 0 {
 		*d = 0
@@ -181,20 +191,24 @@ func (d *Duration) UnmarshalSetting(data []byte) error {
 	return nil
 }
 
+// SettingKind returns the kind of the Duration setting.
 func (d Duration) SettingKind() Kind {
 	return KindDuration
 }
 
 type StringSlice []string
 
+// String returns the StringSlice value as a string.
 func (ss StringSlice) String() string {
 	return strings.Join(ss, "\x1f") // Unit Separator
 }
 
+// MarshalSetting encodes the StringSlice setting as bytes.
 func (ss StringSlice) MarshalSetting() ([]byte, error) {
 	return []byte(ss.String()), nil
 }
 
+// UnmarshalSetting decodes the StringSlice setting from bytes.
 func (ss *StringSlice) UnmarshalSetting(data []byte) error {
 	if len(data) == 0 {
 		*ss = StringSlice{}
@@ -204,6 +218,7 @@ func (ss *StringSlice) UnmarshalSetting(data []byte) error {
 	return nil
 }
 
+// SettingKind returns the kind of the StringSlice setting.
 func (ss StringSlice) SettingKind() Kind {
 	return KindStringSlice
 }

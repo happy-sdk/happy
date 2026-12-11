@@ -148,3 +148,9 @@ func TestParseNested_Error(t *testing.T) {
 	testutils.Error(t, err)
 	testutils.Assert(t, m == nil, "expected nil map on error")
 }
+
+func TestPreferences_Set_ZeroValue(t *testing.T) {
+	var p Preferences
+	p.Set("a", "b")
+	testutils.Equal(t, "b", p.data["a"])
+}

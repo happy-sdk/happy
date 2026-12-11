@@ -24,6 +24,7 @@ const (
 	SettingMutable Mutability = 252
 )
 
+// String returns the name of the mutability.
 func (m Mutability) String() string {
 	switch m {
 	case SettingImmutable:
@@ -37,14 +38,16 @@ func (m Mutability) String() string {
 }
 
 type SettingSpec struct {
-	IsSet       bool
-	Kind        Kind
-	Key         string
-	Default     string
-	Mutability  Mutability
-	Value       string
-	Required    bool
-	Persistent  bool
+	IsSet      bool
+	Kind       Kind
+	Key        string
+	Default    string
+	Mutability Mutability
+	Value      string
+	Required   bool
+	Persistent bool
+	// Unmarchaler and Marchaler are misspelled (Unmarshaler/Marshaler) but are
+	// public API and kept for compatibility.
 	Unmarchaler Unmarshaller
 	Marchaler   Marshaller
 	Settings    *Blueprint
@@ -55,6 +58,7 @@ type SettingSpec struct {
 	i18nKey     string // the i18n key to use for translation
 }
 
+// Validate reports whether the spec itself is well formed.
 func (s SettingSpec) Validate() error {
 	if s.Mutability > SettingImmutable || s.Mutability < SettingMutable {
 		return fmt.Errorf("%w: invalid mutability setting %d for %s", ErrSpec, s.Mutability, s.Key)
@@ -62,6 +66,7 @@ func (s SettingSpec) Validate() error {
 	return nil
 }
 
+// ValidateValue checks value against the spec's kind and validators.
 func (s SettingSpec) ValidateValue(value string) error {
 	s.Value = value
 	setting, err := s.setting()
@@ -76,6 +81,7 @@ func (s SettingSpec) ValidateValue(value string) error {
 	return nil
 }
 
+// Setting builds a Setting from the spec, using lang for i18n lookups.
 func (s SettingSpec) Setting(lang language.Tag) (Setting, error) {
 	setting, err := s.setting()
 	if err != nil {
@@ -129,6 +135,7 @@ type Setting struct {
 	isSecret   bool   // true if this setting is marked as secret via struct tag
 }
 
+// String returns the setting value as a string.
 func (s Setting) String() string {
 	return s.vv.String()
 }
@@ -167,34 +174,42 @@ func (s Setting) Display() string {
 	return s.vv.Display()
 }
 
+// Key returns the setting key.
 func (s Setting) Key() string {
 	return s.key
 }
 
+// IsSet reports whether the value was set explicitly rather than defaulted.
 func (s Setting) IsSet() bool {
 	return s.isSet
 }
 
+// Value returns the current value.
 func (s Setting) Value() vars.Variable {
 	return s.vv
 }
 
+// Default returns the default value.
 func (s Setting) Default() vars.Variable {
 	return s.dvv
 }
 
+// Kind returns the value kind of the setting.
 func (s Setting) Kind() Kind {
 	return s.kind
 }
 
+// Persistent reports whether the setting is saved in preferences.
 func (s Setting) Persistent() bool {
 	return s.persistent
 }
 
+// Mutability returns when the setting may be changed.
 func (s Setting) Mutability() Mutability {
 	return s.mutability
 }
 
+// Description returns the setting description.
 func (s Setting) Description() string {
 	return s.desc
 }
@@ -220,6 +235,7 @@ func resolveI18n(key string) string {
 	return i18n.T(key)
 }
 
+// UnmarshalValue decodes data into v using v's UnmarshalSetting.
 func UnmarshalValue[T Value](data []byte, v T) error {
 	return v.UnmarshalSetting(data)
 }

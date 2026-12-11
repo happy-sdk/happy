@@ -38,6 +38,7 @@ func (s *Schema) set(key string, spec SettingSpec) error {
 	return nil
 }
 
+// Profile creates the profile name from the schema, applying pref when not nil.
 func (s *Schema) Profile(name string, pref *Preferences) (*Profile, error) {
 	profile := &Profile{
 		name:   name,

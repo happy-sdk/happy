@@ -18,8 +18,26 @@
 //     and application settings, making sure everything's in place and up-to-date.
 //   - Preferences: This is the profile's state. It's a collection of settings that can be
 //     compiled into a profile to store user preferences.
+//   - Struct tags: see below.
 //   - Reflective Magic: We use reflection (responsibly!) to dynamically handle fields in
 //     your structs. This means less boilerplate and more action.
+//
+// # Struct tags
+//
+// New reads these tags from exported fields of a settings struct:
+//
+//	key:"name[,save]"   setting key; defaults to the field name converted to
+//	                    underscore-separated form. ",save" persists the value
+//	                    in user preferences.
+//	default:"value"     default value as string. Bool settings may only default to false.
+//	desc:"text"         English description.
+//	required:"bool"     required unless set to something other than "" or "true".
+//	mutation:"mode"     "once" (settable once), "mutable" (changeable). Otherwise
+//	                    the setting is immutable, or "once" when persisted via ",save".
+//	secret:"true"       marks the value as secret.
+//	i18n:"true"         marks description as translatable.
+//
+// Fields that implement Settings are treated as nested groups.
 package settings
 
 import (
@@ -62,6 +80,9 @@ type Settings interface {
 	Blueprint() (*Blueprint, error)
 }
 
+// New builds a Blueprint from s, a struct (or pointer to struct) whose exported
+// fields are settings or nested Settings. Behavior is controlled by struct tags;
+// see the package documentation.
 func New[S Settings](s S) (*Blueprint, error) {
 	// Use reflection to inspect the interface
 	val := reflect.ValueOf(s)
@@ -220,7 +241,7 @@ func getStringValue(v reflect.Value) string {
 	return fmt.Sprintf("<%s value>", v.Type())
 }
 
-// executionMode determines the context in which the application is running.
+// ExecutionMode determines the context in which the application is running.
 type ExecutionMode int
 
 const (
@@ -230,6 +251,7 @@ const (
 	ModeTesting                              // Running in a test context
 )
 
+// String returns the mode name: production, devel, testing or unknown.
 func (e ExecutionMode) String() string {
 	switch e {
 	case ModeProduction:
@@ -243,10 +265,13 @@ func (e ExecutionMode) String() string {
 	}
 }
 
+// MarshalText implements encoding.TextMarshaler using String.
 func (e ExecutionMode) MarshalText() ([]byte, error) {
 	return []byte(e.String()), nil
 }
 
+// UnmarshalText implements encoding.TextUnmarshaler. Unrecognized names,
+// including "unknown", yield ModeUnknown.
 func (e *ExecutionMode) UnmarshalText(data []byte) error {
 	var m ExecutionMode
 	mode := string(data)
