@@ -144,3 +144,18 @@ func TestFromModuleRejectsMalformed(t *testing.T) {
 	_, err := FromModule("", "a")
 	testutils.Error(t, err)
 }
+
+func TestResolveServiceRejectsOtherHost(t *testing.T) {
+	a, err := Parse("happy://h/inst")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	_, err = a.ResolveService("happy://other/inst/service/x")
+	if !testutils.Error(t, err) {
+		return
+	}
+	testutils.True(t, errors.Is(err, ErrAddr))
+
+	_, err = a.ResolveService("happy://H/inst/service/x")
+	testutils.NoError(t, err)
+}

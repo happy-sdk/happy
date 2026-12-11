@@ -138,7 +138,7 @@ func (a *Address) Parse(ref string) (*Address, error) {
 
 // ResolveService returns the resolved service Adddress
 // for the given network and instance address.
-// If the address cannot be resolved, it returns an error.
+// If the address cannot be resolved, or belongs to a different host, it returns an error.
 func (a *Address) ResolveService(svc string) (*Address, error) {
 
 	if !strings.HasPrefix(svc, "happy://") {
@@ -147,6 +147,10 @@ func (a *Address) ResolveService(svc string) (*Address, error) {
 	svcaddr, err := a.Parse(svc)
 	if err != nil {
 		return nil, err
+	}
+
+	if !strings.EqualFold(svcaddr.host, a.host) {
+		return nil, fmt.Errorf("%w: service %s is not on host %s", ErrAddr, svcaddr.String(), a.host)
 	}
 
 	if !strings.HasPrefix(svcaddr.url.Path, "/"+svcaddr.instance+"/service") {
