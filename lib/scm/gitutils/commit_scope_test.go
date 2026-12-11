@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Copyright © 2025 The Happy Authors
+
+package gitutils
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/happy-sdk/happy/sdk/session"
+)
+
+func realExec(t *testing.T) {
+	t.Helper()
+	origRaw, origRun := execRaw, execRun
+	execRaw = func(_ *session.Context, cmd *exec.Cmd) ([]byte, error) { return cmd.Output() }
+	execRun = func(_ *session.Context, cmd *exec.Cmd) error { return cmd.Run() }
+	t.Cleanup(func() { execRaw, execRun = origRaw, origRun })
+}
+
+func gitIn(t *testing.T, d string, args ...string) string {
+	t.Helper()
+	c := exec.Command("git", args...)
+	c.Dir = d
+	out, err := c.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return string(out)
+}
+
+func writeFile(t *testing.T, d, name, content string) {
+	t.Helper()
+	p := filepath.Join(d, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func scopedRepo(t *testing.T) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	realExec(t)
+	d := t.TempDir()
+	gitIn(t, d, "init", "-q")
+	gitIn(t, d, "config", "user.name", "T")
+	gitIn(t, d, "config", "user.email", "t@example.com")
+	gitIn(t, d, "config", "commit.gpgsign", "false")
+	writeFile(t, d, "sub/f", "1\n")
+	writeFile(t, d, "o", "1\n")
+	gitIn(t, d, "add", ".")
+	gitIn(t, d, "commit", "-q", "-m", "init")
+	return d
+}
+
+func TestCommitScopedToArgs(t *testing.T) {
+	t.Run("no-op when only paths outside arg are dirty", func(t *testing.T) {
+		d := scopedRepo(t)
+		writeFile(t, d, "o", "2\n")
+		before := gitIn(t, d, "rev-parse", "HEAD")
+		if err := Commit(nil, d, []string{"sub"}, "x"); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if after := gitIn(t, d, "rev-parse", "HEAD"); after != before {
+			t.Errorf("expected no new commit")
+		}
+	})
+
+	t.Run("does not sweep in files staged outside arg", func(t *testing.T) {
+		d := scopedRepo(t)
+		writeFile(t, d, "o", "2\n")
+		gitIn(t, d, "add", "o")
+		writeFile(t, d, "sub/f", "2\n")
+		if err := Commit(nil, d, []string{"sub"}, "x"); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		files := gitIn(t, d, "show", "--name-only", "--format=", "HEAD")
+		if strings.Contains(files, "o\n") || !strings.Contains(files, "sub/f") {
+			t.Errorf("commit has wrong files:\n%s", files)
+		}
+		if st := gitIn(t, d, "status", "--porcelain"); !strings.Contains(st, "M  o") {
+			t.Errorf("o should remain staged, status:\n%s", st)
+		}
+	})
+}

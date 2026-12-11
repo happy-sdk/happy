@@ -198,7 +198,16 @@ func tagRefMatches(output, tag string) bool {
 }
 
 func Commit(sess *session.Context, wd string, arg []string, commitMsg string) error {
-	if !Dirty(sess, wd, ".") {
+	// Scope everything to arg so unrelated changes (dirty or already staged)
+	// neither trigger nor join the commit.
+	paths := arg
+	if len(paths) == 0 {
+		paths = []string{"."}
+	}
+	statusCmd := exec.Command("git", append([]string{"status", "--porcelain", "--"}, paths...)...)
+	statusCmd.Dir = wd
+	status, err := execRaw(sess, statusCmd)
+	if err != nil || len(bytes.TrimSpace(status)) == 0 {
 		return nil
 	}
 	gargs := []string{"add"}
@@ -210,7 +219,7 @@ func Commit(sess *session.Context, wd string, arg []string, commitMsg string) er
 		return fmt.Errorf("%w: add: %w", Error, err)
 	}
 
-	gitcommit := exec.Command("git", "commit", "-sm", commitMsg)
+	gitcommit := exec.Command("git", append([]string{"commit", "-sm", commitMsg, "--"}, paths...)...)
 	gitcommit.Dir = wd
 	if err := execRun(sess, gitcommit); err != nil {
 		return fmt.Errorf("%w: commit: %w", Error, err)
