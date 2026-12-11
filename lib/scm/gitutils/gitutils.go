@@ -126,15 +126,25 @@ func CurrentRemote(sess *session.Context, wd string) (name, url string, err erro
 	// Get remote name
 	remoteNameCmd := exec.Command("git", "rev-parse", "--abbrev-ref", "@{u}")
 	remoteNameCmd.Dir = wd
-	remoteName, err := execRaw(sess, remoteNameCmd)
+	_, err = execRaw(sess, remoteNameCmd)
 	if err != nil {
 		err = fmt.Errorf("%w: current remote: %w", Error, err)
 		return
 	}
-	remoteNameParts := strings.SplitN(strings.TrimSpace(string(remoteName)), "/", 2)
-	if len(remoteNameParts) > 0 {
-		name = strings.TrimSpace(remoteNameParts[0])
+	// Remote names may contain slashes (team/fork), so the upstream ref
+	// cannot be split; ask git for the branch's configured remote.
+	branch, err := CurrentBranch(sess, wd)
+	if err != nil {
+		return
 	}
+	remoteCmd := exec.Command("git", "config", "--get", fmt.Sprintf("branch.%s.remote", branch))
+	remoteCmd.Dir = wd
+	remoteOut, err := execRaw(sess, remoteCmd)
+	if err != nil {
+		err = fmt.Errorf("%w: current remote: %w", Error, err)
+		return
+	}
+	name = strings.TrimSpace(string(remoteOut))
 
 	// Get origin URL
 	remoteConfigKey := fmt.Sprintf("remote.%s.url", name)

@@ -33,7 +33,9 @@ func TestLoadConfig(t *testing.T) {
 				return []byte("main\n"), nil
 			case containsArg(cmd, "@{u}"):
 				return []byte("origin/main\n"), nil
-			case containsArg(cmd, "--get"):
+			case containsArg(cmd, "branch.main.remote"):
+				return []byte("origin\n"), nil
+			case containsArg(cmd, "remote.origin.url"):
 				return []byte("git@github.com:happy-sdk/happy.git\n"), nil
 			}
 			t.Fatalf("unexpected command: %v", cmd.Args)
@@ -70,7 +72,9 @@ func TestLoadConfig(t *testing.T) {
 				return []byte("main\n"), nil
 			case containsArg(cmd, "@{u}"):
 				return []byte("origin/main\n"), nil
-			case containsArg(cmd, "--get"):
+			case containsArg(cmd, "branch.main.remote"):
+				return []byte("origin\n"), nil
+			case containsArg(cmd, "remote.origin.url"):
 				return []byte("git@github.com:happy-sdk/happy.git\n"), nil
 			}
 			t.Fatalf("unexpected command: %v", cmd.Args)

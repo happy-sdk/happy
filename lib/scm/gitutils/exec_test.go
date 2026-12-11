@@ -6,6 +6,7 @@ package gitutils
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -98,7 +99,11 @@ func TestCurrentRemote(t *testing.T) {
 			switch {
 			case containsArg(cmd, "@{u}"):
 				return []byte("origin/main\n"), nil
-			case containsArg(cmd, "--get"):
+			case containsArg(cmd, "HEAD"):
+				return []byte("main\n"), nil
+			case containsArg(cmd, "branch.main.remote"):
+				return []byte("origin\n"), nil
+			case containsArg(cmd, "remote.origin.url"):
 				return []byte("git@github.com:happy-sdk/happy.git\n"), nil
 			}
 			t.Fatalf("unexpected command: %v", cmd.Args)
@@ -126,14 +131,75 @@ func TestCurrentRemote(t *testing.T) {
 
 	t.Run("propagates url lookup error", func(t *testing.T) {
 		withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) {
-			if containsArg(cmd, "@{u}") {
+			switch {
+			case containsArg(cmd, "@{u}"):
 				return []byte("origin/main\n"), nil
+			case containsArg(cmd, "HEAD"):
+				return []byte("main\n"), nil
+			case containsArg(cmd, "branch.main.remote"):
+				return []byte("origin\n"), nil
 			}
 			return nil, errors.New("no such config key")
 		})
 		_, _, err := CurrentRemote(nil, "/repo")
 		testutils.ErrorIs(t, err, Error, "expected error to wrap gitutils.Error, got")
 	})
+}
+
+func TestCurrentRemoteSlashName(t *testing.T) {
+	withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) {
+		switch {
+		case containsArg(cmd, "@{u}"):
+			return []byte("team/fork/master\n"), nil
+		case containsArg(cmd, "HEAD"):
+			return []byte("master\n"), nil
+		case containsArg(cmd, "branch.master.remote"):
+			return []byte("team/fork\n"), nil
+		case containsArg(cmd, "remote.team/fork.url"):
+			return []byte("https://example.com/fork.git\n"), nil
+		}
+		t.Fatalf("unexpected command: %v", cmd.Args)
+		return nil, nil
+	})
+	name, url, err := CurrentRemote(nil, "/repo")
+	if !testutils.NoError(t, err, "unexpected error") {
+		t.FailNow()
+	}
+	testutils.Equal(t, "team/fork", name, "remote name")
+	testutils.Equal(t, "https://example.com/fork.git", url, "remote url")
+}
+
+func TestCurrentRemoteSlashNameRealGit(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_SYSTEM", "/dev/null")
+	run("init", "-q", "-b", "master")
+	run("-c", "user.name=t", "-c", "user.email=t@e.x", "commit", "-q", "--allow-empty", "-m", "init")
+	run("update-ref", "refs/remotes/team/fork/master", "HEAD")
+	run("remote", "add", "team/fork", "https://example.com/fork.git")
+	run("config", "branch.master.remote", "team/fork")
+	run("config", "branch.master.merge", "refs/heads/master")
+
+	// Run real git (execRaw needs a session, which a unit test lacks).
+	withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) { return cmd.Output() })
+	name, url, err := CurrentRemote(nil, dir)
+	if !testutils.NoError(t, err, "unexpected error") {
+		t.FailNow()
+	}
+	testutils.Equal(t, "team/fork", name, "remote name")
+	testutils.Equal(t, "https://example.com/fork.git", url, "remote url")
 }
 
 func TestCommitterIdentity(t *testing.T) {
