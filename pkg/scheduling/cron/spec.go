@@ -374,6 +374,8 @@ func dayMatches(s *ScheduleSpec, t time.Time) bool {
 	return domMatch || dowMatch
 }
 
+// Expression is a cron spec string (e.g. "@daily" or "0 6 * * *") that can be
+// stored as a setting; it is not validated until passed to a Parser.
 type Expression string
 
 // MarshalSetting converts the Expression setting to a byte slice for storage or transmission.

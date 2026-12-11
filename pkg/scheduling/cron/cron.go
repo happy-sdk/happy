@@ -11,6 +11,8 @@ import (
 	"time"
 )
 
+// Error is the sentinel error of this package. Callers may wrap it to mark an
+// error as originating from cron, and test for it with errors.Is.
 var Error = errors.New("cron")
 
 // Cron keeps track of any number of entries, invoking the associated func as
@@ -115,7 +117,7 @@ func (s byTime) Less(i, j int) bool {
 //
 //	Chain
 //	  Description: Wrap submitted jobs to customize behavior.
-//	  Default:     A chain that recovers panics and logs them to stderr.
+//	  Default:     An empty chain; panics are not recovered. Use WithChain(Recover(logger)).
 //
 // See "cron.With*" to modify the default behavior.
 func New(opts ...Option) *Cron {
@@ -138,7 +140,7 @@ func New(opts ...Option) *Cron {
 	return c
 }
 
-// FuncJob is a wrapper that turns a func() into a cron.Job
+// JobFunc is a wrapper that turns a func() into a cron.Job
 type JobFunc func()
 
 func (f JobFunc) Run() { f() }
@@ -153,6 +155,9 @@ func (c *Cron) AddFunc(spec string, cmd func()) (EntryID, error) {
 // AddJob adds a Job to the Cron to be run on the given schedule.
 // The spec is parsed using the time zone of this Cron instance as the default.
 // An opaque ID is returned that can be used to later remove it.
+//
+// If spec is "-" (a disabled schedule) nothing is registered and the ID is -1
+// with a nil error.
 func (c *Cron) AddJob(spec string, cmd Job) (EntryID, error) {
 	schedule, err := c.parser.Parse(spec)
 	if err != nil {
@@ -163,6 +168,7 @@ func (c *Cron) AddJob(spec string, cmd Job) (EntryID, error) {
 
 // Schedule adds a Job to the Cron to be run on the given schedule.
 // The job is wrapped with the configured Chain.
+// If the schedule is disabled nothing is registered and -1 is returned.
 func (c *Cron) Schedule(schedule Schedule, cmd Job) EntryID {
 	if schedule.IsDisabled() {
 		return -1
@@ -201,7 +207,8 @@ func (c *Cron) Location() *time.Location {
 	return c.location
 }
 
-// Entry returns a snapshot of the given entry, or nil if it couldn't be found.
+// Entry returns a snapshot of the given entry, or the zero Entry (for which Valid
+// returns false) if it couldn't be found.
 func (c *Cron) Entry(id EntryID) Entry {
 	for _, entry := range c.Entries() {
 		if id == entry.ID {

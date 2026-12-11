@@ -5,13 +5,13 @@ Package cron implements a cron spec parser and job runner.
 
 To download the specific tagged release, run:
 
-	go get github.com/happy-sdk/happy-go/scheduling/cron@latest
+	go get github.com/happy-sdk/happy/pkg/scheduling/cron@latest
 
 Import it in your program as:
 
-	import "github.com/happy-sdk/happy-go/scheduling/cron"
+	import "github.com/happy-sdk/happy/pkg/scheduling/cron"
 
-It requires Go 1.11 or later due to usage of Go Modules.
+The minimum Go version is the one declared in the module's go.mod.
 
 # Usage
 
@@ -44,9 +44,9 @@ A cron expression represents a set of times, using 5 space-separated fields.
 	----------   | ---------- | --------------  | --------------------------
 	Minutes      | Yes        | 0-59            | * / , -
 	Hours        | Yes        | 0-23            | * / , -
-	Day of month | Yes        | 1-31            | * / , - ?
+	Day of month | Yes        | 1-31            | * / , - ? L
 	Month        | Yes        | 1-12 or JAN-DEC | * / , -
-	Day of week  | Yes        | 0-6 or SUN-SAT  | * / , - ?
+	Day of week  | Yes        | 0-6 or SUN-SAT  | * / , - ? L
 
 Month and Day-of-week field values are case insensitive.  "SUN", "Sun", and
 "sun" are equally accepted.
@@ -116,14 +116,32 @@ parser with an error rather than silently dropping the other values.
 # Predefined schedules
 
 You may use one of several pre-defined schedules in place of a cron expression.
+All of them run at midnight (00:00:00) unless stated otherwise.
 
-	Entry                  | Description                                | Equivalent To
-	-----                  | -----------                                | -------------
-	@yearly (or @annually) | Run once a year, midnight, Jan. 1st        | 0 0 1 1 *
-	@monthly               | Run once a month, midnight, first of month | 0 0 1 * *
-	@weekly                | Run once a week, midnight between Sat/Sun  | 0 0 * * 0
-	@daily (or @midnight)  | Run once a day, midnight                   | 0 0 * * *
-	@hourly                | Run once an hour, beginning of hour        | 0 * * * *
+	Entry                                      | Description                                  | Equivalent To
+	-----                                      | -----------                                  | -------------
+	@yearly (or @annually)                     | Once a year, Jan. 1st                        | 0 0 1 1 *
+	@quarterly                                 | Once a quarter, 1st of Jan, Apr, Jul, Oct    | 0 0 1 1,4,7,10 *
+	@monthly                                   | Once a month, first of month                 | 0 0 1 * *
+	@lastday                                   | Last day of every month                      | 0 0 L * *
+	@lastweekday                               | The last Monday of every month (see below)   | (no equivalent)
+	@firstweekday                              | The first Monday of every month (see below)  | 0 0 1-7 * 1
+	@weekly                                    | Once a week, Sunday 00:00 (the Sat/Sun turn) | 0 0 * * 0
+	@weekdays                                  | Every Monday to Friday                       | 0 0 * * 1-5
+	@weekends                                  | Every Saturday and Sunday                    | 0 0 * * 0,6
+	@daily (or @midnight, @everyday, @dayly)   | Once a day                                   | 0 0 * * *
+	@noon                                      | Once a day at 12:00                          | 0 12 * * *
+	@hourly                                    | Once an hour, beginning of hour              | 0 * * * *
+
+Despite their names, @lastweekday and @firstweekday do not mean "the last/first
+day from Monday to Friday": they are implemented as the last and the first
+Monday of the month respectively. Use an explicit expression if you need
+something else.
+
+The special spec "-" parses to a disabled schedule. Cron.AddFunc and
+Cron.AddJob accept it without error but register nothing and return the entry
+ID -1, so the ID must not be passed to Cron.Entry or Cron.Remove expecting a
+real entry.
 
 # Intervals
 
@@ -183,10 +201,13 @@ A Cron runner may be configured with a chain of job wrappers to add
 cross-cutting functionality to all submitted jobs. For example, they may be used
 to achieve the following effects:
 
-  - Recover any panics from jobs (activated by default)
+  - Recover any panics from jobs (see the Recover wrapper; not active by default)
   - Delay a job's execution if the previous run hasn't completed yet
   - Skip a job's execution if the previous run hasn't completed yet
   - Log each job's invocations
+
+The default chain of New is empty: a panic in a job is not recovered unless
+cron.Recover is installed.
 
 Install wrappers for all jobs added to a cron using the `cron.WithChain` option:
 

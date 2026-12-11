@@ -3,7 +3,7 @@
 > customized based on github.com/robfig/cron/v3
 
 ```go
-import "github.com/happy-sdk/cron"
+import "github.com/happy-sdk/happy/pkg/scheduling/cron"
 ```
 
 ## Credits
