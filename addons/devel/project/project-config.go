@@ -69,7 +69,7 @@ func (c *AgentConfig) Blueprint() (*settings.Blueprint, error) {
 }
 
 type LinterConfig struct {
-	Enabled      settings.Bool            `key:"enabled,save" default:"false"`
+	Enabled      settings.Bool            `key:"enabled,save" default:"false" mutation:"mutable"`
 	GolangCILint LinterGolangCILintConfig `key:"golangci-lint"`
 }
 
@@ -119,7 +119,7 @@ func (c *LinterGolangCILintConfig) Blueprint() (*settings.Blueprint, error) {
 }
 
 type TestsConfig struct {
-	Enabled settings.Bool `key:"enabled,save" default:"false"`
+	Enabled settings.Bool `key:"enabled,save" default:"false" mutation:"mutable"`
 }
 
 func (t *TestsConfig) Blueprint() (*settings.Blueprint, error) {

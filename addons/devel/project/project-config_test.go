@@ -76,3 +76,19 @@ func TestConfigRejectsUnknownKey(t *testing.T) {
 	_, err := configProfile(t, map[string]string{"agent.mcp.tools": "[]"})
 	testutils.Error(t, err, "an unknown key must fail the whole profile")
 }
+
+// happyctl release --skip-lint/--skip-tests override these at runtime on a
+// config that already set them from .happy.yaml; without mutation:"mutable"
+// Set failed with "setting can only be set once".
+func TestLinterAndTestsEnabledMutableAfterLoad(t *testing.T) {
+	for _, key := range []string{"linter.enabled", "tests.enabled"} {
+		t.Run(key, func(t *testing.T) {
+			profile, err := configProfile(t, map[string]string{key: "true"})
+			testutils.NoError(t, err)
+			testutils.Equal(t, true, profile.Get(key).Value().Bool())
+
+			testutils.NoError(t, profile.Set(key, false))
+			testutils.Equal(t, false, profile.Get(key).Value().Bool())
+		})
+	}
+}
