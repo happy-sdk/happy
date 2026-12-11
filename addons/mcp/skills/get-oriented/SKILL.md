@@ -54,9 +54,9 @@ the one that matches the task — the bodies are fetched on demand precisely so
 they do not all have to be in context.
 
 A repository's own instructions and skills are specific to it and override
-anything more general. The server lists skills but does not serve instruction
-files: `workspace__repos` shows each repository's path and notes `AGENTS.md`
-when it has one, so read `.happy/AGENTS.md` from that path directly. A
+anything more general. `workspace__repos` notes `AGENTS.md` for each repository
+that has one; fetch it with `workspace__instructions` (argument `repo`, the
+namespace). A
 repository with a manifest issue contributes no tools or skills until
 `workspace__doctor` is clean. A repository that declares none has not been onboarded;
 that means *unknown*, not *same as its neighbours*. Fall back to reading its

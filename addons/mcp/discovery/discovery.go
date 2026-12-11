@@ -124,7 +124,7 @@ const (
 )
 
 // BaselineTools are the tool names registered under BaselineNamespace.
-var BaselineTools = []string{"repos", "skills", "skill", "doctor"}
+var BaselineTools = []string{"repos", "skills", "skill", "instructions", "doctor"}
 
 // ResolveCollisions records an Issue on every repository whose namespace or
 // tools would shadow another's or the server's own. Repositories are expected

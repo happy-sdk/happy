@@ -13,6 +13,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -234,6 +236,47 @@ func (s *Server) registerBaseline() {
 			}
 		}
 		return errorResult("no skill %q; call %s__skills to list what exists", name, Namespace), nil
+	})
+
+	s.mcp.AddTool(&mcp.Tool{
+		Name:        Namespace + "__instructions",
+		Title:       "Read a repository's instructions",
+		Description: "Fetch a repository's own agent instructions (its .happy/AGENTS.md), verbatim, by namespace. Repositories that have one are marked AGENTS.md by " + Namespace + "__repos. A repository's instructions override anything more general, so read them before working in it.",
+		InputSchema: objectSchema(map[string]any{
+			"repo": map[string]any{
+				"type":        "string",
+				"description": "Repository namespace, as shown by " + Namespace + "__repos.",
+			},
+		}, "repo"),
+	}, func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		args, err := decodeArgs(req)
+		if err != nil {
+			return errorResult("%s", err.Error()), nil
+		}
+		ns, _ := args["repo"].(string)
+		for _, r := range s.repos {
+			if len(r.Issues) > 0 || r.Namespace != ns {
+				continue
+			}
+			if r.Instructions == "" {
+				return errorResult("repository %q declares no instructions", ns), nil
+			}
+			f, err := os.Open(r.Instructions)
+			if err != nil {
+				return errorResult("read instructions of %q: %v", ns, err), nil
+			}
+			defer func() { _ = f.Close() }()
+			data, err := io.ReadAll(io.LimitReader(f, xexec.MaxOutput+1))
+			if err != nil {
+				return errorResult("read instructions of %q: %v", ns, err), nil
+			}
+			out := string(data)
+			if len(data) > xexec.MaxOutput {
+				out = string(data[:xexec.MaxOutput]) + fmt.Sprintf("\n\n[instructions truncated at %d bytes]", xexec.MaxOutput)
+			}
+			return textResult(out), nil
+		}
+		return errorResult("no repository %q with instructions; call %s__repos to list what exists", ns, Namespace), nil
 	})
 
 	s.mcp.AddTool(&mcp.Tool{

@@ -19,6 +19,7 @@ client ──stdio──▶ happyctl mcp serve
                     ├── workspace__repos       what is checked out
                     ├── workspace__skills      procedures, with descriptions
                     ├── workspace__skill       one procedure, on demand
+                    ├── workspace__instructions  a repo's AGENTS.md
                     ├── workspace__doctor      why something is missing
                     └── <repo>__<tool>         declared by each repository
 ```
@@ -110,9 +111,9 @@ directory; only git working trees are considered. For each one:
   `namespace` in `.happy/mcp.yaml`.
 - **Nearest instruction wins.** A repository's `.happy/AGENTS.md` overrides
   anything more general. It should state differences, not restate shared rules.
-  The server does not yet serve its content: `workspace__repos` only notes that
-  a repository has one (`, AGENTS.md`), so an agent reads the file from the
-  checkout itself (the path is shown by `workspace__repos`).
+  `workspace__repos` notes which repositories have one (`, AGENTS.md`), and
+  `workspace__instructions` (argument `repo`, the namespace) returns the file
+  verbatim, capped at 1 MiB. A repository with a manifest issue serves none.
 - **Absent is absent, not inherited.** A repository without a manifest does not
   inherit a neighbour's skills or tools.
 - **One broken manifest disables only its own repository**, and is reported by

@@ -479,3 +479,48 @@ func TestRepoPathFollowsConfiguredReposDir(t *testing.T) {
 		t.Errorf("repoPath = %q", got)
 	}
 }
+
+func TestInstructionsTool(t *testing.T) {
+	root := t.TempDir()
+	mustWrite(t, filepath.Join(root, "AGENTS.md"), "# workspace\n")
+	for name, m := range map[string]string{
+		"withdoc": toolManifest("", "hi", "ok"),
+		"nodoc":   toolManifest("", "hi", "ok"),
+		"bad":     "version: [broken\n",
+	} {
+		dir := filepath.Join(root, "src", name)
+		mustWrite(t, filepath.Join(dir, ".git", "HEAD"), "ref: refs/heads/main\n")
+		mustWrite(t, filepath.Join(dir, ".happy", "mcp.yaml"), m)
+		if name != "nodoc" {
+			mustWrite(t, filepath.Join(dir, ".happy", "AGENTS.md"), "# rules of "+name+"\n")
+		}
+	}
+	srv, err := New(&workspace.Workspace{Root: root, Config: workspace.Default()}, Options{Version: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, ct := mcp.NewInMemoryTransports()
+	go func() { _ = srv.MCP().Run(context.WithoutCancel(t.Context()), st) }()
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "test"}, nil).Connect(t.Context(), ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+
+	call := func(repo string) (string, bool) {
+		res, err := session.CallTool(t.Context(), &mcp.CallToolParams{
+			Name: Namespace + "__instructions", Arguments: map[string]any{"repo": repo}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return textOf(res), res.IsError
+	}
+	if got, isErr := call("withdoc"); isErr || got != "# rules of withdoc" {
+		t.Errorf("found: err=%v got=%q", isErr, got)
+	}
+	for _, repo := range []string{"unknown", "nodoc", "bad", ""} {
+		if got, isErr := call(repo); !isErr || strings.Contains(got, "# rules of") {
+			t.Errorf("%q: err=%v got=%q", repo, isErr, got)
+		}
+	}
+}
