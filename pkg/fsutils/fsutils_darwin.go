@@ -17,20 +17,7 @@ import (
 )
 
 func runtimeDir(appslug string) string {
-	uid := os.Getuid()
-
-	// Root user: use system-wide directory
-	if uid == 0 {
-		return filepath.Join("/var/run", appslug)
-	}
-
-	// User-specific location
-	if home := os.Getenv("HOME"); home != "" {
-		return filepath.Join(home, "Library", "Application Support", appslug, "Runtime")
-	}
-
-	// Fallback to temp
-	return filepath.Join("/tmp", appslug)
+	return resolveDarwinRuntimeDir(appslug, os.Getuid(), os.Getenv, UserTempDir(appslug))
 }
 
 func availableSpace(path string) (uint64, error) {

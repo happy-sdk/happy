@@ -184,3 +184,27 @@ func TestEnsurePrivateDirForeignOwner(t *testing.T) {
 		testutils.NoError(t, ensurePrivateDir(dir, os.Geteuid()))
 	}
 }
+
+func TestResolveDarwinRuntimeDir(t *testing.T) {
+	env := func(m map[string]string) func(string) string {
+		return func(k string) string { return m[k] }
+	}
+	const tmp = "/var/folders/xx/T/app"
+
+	// service manager directory wins, also over root
+	testutils.Equal(t, "/srv/run/app", resolveDarwinRuntimeDir("app", 501, env(map[string]string{
+		"RUNTIME_DIRECTORY": "/srv/run/app:/other", "HOME": "/Users/u"}), tmp))
+	testutils.Equal(t, "/srv/run/app", resolveDarwinRuntimeDir("app", 0, env(map[string]string{
+		"RUNTIME_DIRECTORY": "/srv/run/app"}), tmp))
+	// relative values are never trusted
+	testutils.Equal(t, "/var/run/app", resolveDarwinRuntimeDir("app", 0, env(map[string]string{
+		"RUNTIME_DIRECTORY": "rel"}), tmp))
+	// root
+	testutils.Equal(t, "/var/run/app", resolveDarwinRuntimeDir("app", 0, env(map[string]string{
+		"HOME": "/var/root"}), tmp))
+	// user with home
+	testutils.Equal(t, "/Users/u/Library/Application Support/app/Runtime",
+		resolveDarwinRuntimeDir("app", 501, env(map[string]string{"HOME": "/Users/u"}), tmp))
+	// no home: per-user temp dir, never a shared /tmp/<slug>
+	testutils.Equal(t, tmp, resolveDarwinRuntimeDir("app", 501, env(nil), tmp))
+}

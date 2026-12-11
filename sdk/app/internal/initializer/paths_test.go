@@ -7,6 +7,7 @@ package initializer_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -143,10 +144,14 @@ func TestPathsWithoutHome(t *testing.T) {
 
 // Users must not block each other on a shared /tmp/<slug>.
 func TestPathsPerUserTempFallback(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix path layout")
+	}
 	clearEnv(t, pathEnv...)
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
 
 	paths, _, ran := runApp(t)
 	if !testutils.True(t, ran) {
@@ -155,6 +160,14 @@ func TestPathsPerUserTempFallback(t *testing.T) {
 	uid := os.Geteuid()
 	if uid == 0 {
 		t.Skip("root uses /run")
+	}
+	if runtime.GOOS == "darwin" {
+		// The temp dir is already per user there, no uid suffix; the runtime
+		// dir lives in the home directory.
+		testutils.True(t, strings.HasPrefix(paths["app.fs.path.tmp"], tmp), paths["app.fs.path.tmp"])
+		testutils.Equal(t, filepath.Join(home, "Library", "Application Support",
+			filepath.Base(paths["app.fs.path.config"]), "Runtime"), paths["app.fs.path.run"])
+		return
 	}
 	suffix := "-" + strconv.Itoa(uid)
 	testutils.True(t, strings.Contains(paths["app.fs.path.tmp"], suffix), paths["app.fs.path.tmp"])
@@ -178,24 +191,40 @@ func TestPathsDesktopLayoutUnchanged(t *testing.T) {
 		return
 	}
 	slug := filepath.Base(paths["app.fs.path.config"])
-	testutils.Equal(t, filepath.Join(cfg, slug), paths["app.fs.path.config"])
-	testutils.Equal(t, filepath.Join(home, ".local", "state", slug), paths["app.fs.path.state"])
-	testutils.Equal(t, filepath.Join(home, ".local", "share", slug), paths["app.fs.path.data"])
-	_, err := os.Stat(filepath.Join(cfg, slug, "profiles"))
+	wantCfg := filepath.Join(cfg, slug)
+	wantState := filepath.Join(home, ".local", "state", slug)
+	wantData := filepath.Join(home, ".local", "share", slug)
+	if runtime.GOOS == "darwin" {
+		wantCfg = filepath.Join(home, "Library", "Application Support", slug)
+		wantState = filepath.Join(wantCfg, "State")
+		wantData = wantCfg
+	}
+	testutils.Equal(t, wantCfg, paths["app.fs.path.config"])
+	testutils.Equal(t, wantState, paths["app.fs.path.state"])
+	testutils.Equal(t, wantData, paths["app.fs.path.data"])
+	_, err := os.Stat(filepath.Join(wantCfg, "profiles"))
 	testutils.NoError(t, err)
 }
 
 // A planted symlink in the shared temp dir must not be followed.
 func TestPathsRefusePlantedSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix path layout")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root uses /run")
 	}
 	clearEnv(t, pathEnv...)
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
-	t.Setenv("HOME", t.TempDir())
-	if _, err := os.Stat("/run/user/" + strconv.Itoa(os.Geteuid())); err == nil {
-		t.Skip("login session runtime dir exists")
+	if runtime.GOOS == "darwin" {
+		// Without HOME the runtime dir falls back to the temp dir.
+		t.Setenv("HOME", "")
+	} else {
+		t.Setenv("HOME", t.TempDir())
+		if _, err := os.Stat("/run/user/" + strconv.Itoa(os.Geteuid())); err == nil {
+			t.Skip("login session runtime dir exists")
+		}
 	}
 
 	// run once to learn the slug

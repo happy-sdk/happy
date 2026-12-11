@@ -105,6 +105,32 @@ func UserTempDir(appslug string) string {
 	return filepath.Join(os.TempDir(), appslug+"-"+strconv.Itoa(os.Geteuid()))
 }
 
+// resolveDarwinRuntimeDir implements the darwin runtime directory lookup with
+// its inputs injected so it can be tested on any platform. tempFallback is
+// used when there is no home directory.
+func resolveDarwinRuntimeDir(appslug string, uid int, getenv func(string) string, tempFallback string) string {
+	// Directory prepared by a service manager.
+	if val := getenv("RUNTIME_DIRECTORY"); val != "" {
+		first, _, _ := strings.Cut(val, ":")
+		if filepath.IsAbs(first) {
+			return filepath.Clean(first)
+		}
+	}
+
+	// Root user: use system-wide directory
+	if uid == 0 {
+		return filepath.Join("/var/run", appslug)
+	}
+
+	// User-specific location
+	if home := getenv("HOME"); home != "" {
+		return filepath.Join(home, "Library", "Application Support", appslug, "Runtime")
+	}
+
+	// No home: the per-user temporary directory.
+	return tempFallback
+}
+
 // resolveRuntimeDir implements the unix runtime directory lookup with its
 // inputs injected so it can be tested.
 func resolveRuntimeDir(appslug string, uid int, getenv func(string) string, isDir func(string) bool, tmp string) string {
