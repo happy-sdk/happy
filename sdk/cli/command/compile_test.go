@@ -677,3 +677,19 @@ func TestNotImplemented(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestSetCategory(t *testing.T) {
+	withArgs(t, "app")
+	root := New("app", Config{Category: "tools"}).Do(noop)
+	root.SetCategory("other")
+	cmd, _, err := Compile(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cmd.Err() != nil {
+		t.Fatalf("command invalid: %v", cmd.Err())
+	}
+	if got := cmd.Config().Get("category").String(); got != "other" {
+		t.Errorf("category = %q", got)
+	}
+}
