@@ -157,13 +157,14 @@ func (spec *Spec) add(opt *OptionSpec) error {
 		}
 	}
 
+	// The validator must see the parsed default, as it does in Set.
+	option.def = variable
+	option.v = variable
 	if hasDefault && opt.validator != nil {
 		if err := opt.validator(*option); err != nil {
 			return fmt.Errorf("%w(%s): failed to validate default value for key %s: %w", ErrOption, spec.opts.name, key, err)
 		}
 	}
-	option.def = variable
-	option.v = variable
 	spec.opts.db[key] = option
 	// Register hooks only once add can no longer fail, and regardless of
 	// whether a default was given.

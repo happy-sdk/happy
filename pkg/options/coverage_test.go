@@ -6,6 +6,7 @@ package options
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/vars"
@@ -226,4 +227,26 @@ func TestAddDefaultParserError(t *testing.T) {
 		return v, errParse
 	}))
 	testutils.ErrorIs(t, err, errParse)
+}
+
+func TestValidatorSeesParsedDefault(t *testing.T) {
+	spec, err := New("a", NewOption("k", "  X ").
+		Parser(func(o Option, v Value) (Value, error) {
+			nv, _ := NewValue(strings.TrimSpace(v.String()))
+			return nv, nil
+		}).
+		Validator(func(o Option) error {
+			if o.Value().String() != "X" {
+				return errors.New("unparsed:" + o.Value().String())
+			}
+			return nil
+		}))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	opts, err := spec.Seal()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "X", opts.Get("k").Value().String())
 }
