@@ -198,9 +198,7 @@ func TestModelUpdateResultStateCounts(t *testing.T) {
 		{WARNING, func(t *testing.T, m model) { testutils.Equal(t, 1, m.warnings, "warnings") }},
 		{FAILURE, func(t *testing.T, m model) { testutils.Equal(t, 1, m.failures, "failures") }},
 		{SKIPPED, func(t *testing.T, m model) { testutils.Equal(t, 1, m.skipped, "skipped") }},
-		{INFO, func(t *testing.T, m model) {
-			testutils.Equal(t, 0, m.successes+m.notices+m.warnings+m.failures+m.skipped, "INFO should not bump any counter")
-		}},
+		{INFO, func(t *testing.T, m model) { testutils.Equal(t, 1, m.infos, "infos") }},
 	}
 	for _, tt := range tests {
 		m := newTestModel()
@@ -279,4 +277,21 @@ func TestGetStatusMessage(t *testing.T) {
 
 	msg := m.getStatusMessage()
 	testutils.Assert(t, strings.Contains(msg, "1/4"), "expected task counter in status message, got %q", msg)
+}
+
+func TestGetFinalRaportInfo(t *testing.T) {
+	m := newTestModel()
+	m.totalTasks = 2
+	var cur tea.Model = m
+	cur, _ = cur.Update(Result{name: "a", msg: "m", state: INFO})
+	cur, _ = cur.Update(Result{name: "b", msg: "m", state: SUCCESS})
+	nm := cur.(model)
+	testutils.Equal(t, 1, nm.infos, "infos")
+	testutils.Equal(t, 1, nm.successes, "successes")
+	report := nm.getFinalRaport(time.Second)
+	testutils.Assert(t, strings.Contains(report, infoMark.String()+" = 1"), "expected info segment, got %q", report)
+	testutils.Assert(t, strings.Contains(report, successMark.String()+" = 1"), "expected success segment, got %q", report)
+
+	only := model{totalTasks: 1, infos: 1}
+	testutils.Assert(t, strings.Contains(only.getFinalRaport(0), "INFO"), "expected INFO label")
 }

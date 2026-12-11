@@ -27,6 +27,7 @@ type model struct {
 	failures  int
 	warnings  int
 	notices   int
+	infos     int
 	skipped   int
 
 	executedTasks          int
@@ -131,6 +132,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 			m.skipped++
 
+		case INFO:
+			mark = infoMark.String()
+
+			m.infos++
+
 		default:
 			mark = infoMark.String()
 		}
@@ -178,6 +184,13 @@ func (m model) getFinalRaport(execDur time.Duration) string {
 			pre = successStyle.Render("OK ")
 		}
 		report += fmt.Sprintf("%s%s = %d", pre, successMark, m.successes)
+	}
+	if m.infos > 0 {
+		pre := " "
+		if m.failures == 0 && m.warnings == 0 && m.notices == 0 && m.successes == 0 {
+			pre = infoStyle.Render("INFO ")
+		}
+		report += fmt.Sprintf("%s%s = %d", pre, infoMark, m.infos)
 	}
 	if m.skipped > 0 {
 		report += fmt.Sprintf(" %s = %d", skipMark, m.skipped)

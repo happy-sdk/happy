@@ -114,7 +114,7 @@ func Info(msg string) Result {
 	}
 }
 
-// Notice utility function to create Result with state INFO
+// Notice utility function to create Result with state NOTICE
 func Notice(msg string) Result {
 	return Result{
 		msg:   normalize(msg),
@@ -138,7 +138,7 @@ func Failure(msg string) Result {
 	}
 }
 
-// Skip utility function to create Result with state FAILURE
+// Skip utility function to create Result with state SKIPPED
 func Skip(msg string) Result {
 	return Result{
 		msg:   normalize(msg),
