@@ -7,6 +7,7 @@ package i18n
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -591,25 +592,25 @@ func toPluralOperand(value any) (int, bool) {
 func pluralOperands(value any) (i, v, w, f, t int, ok bool) {
 	switch n := value.(type) {
 	case int:
-		return absInt(n), 0, 0, 0, 0, true
+		return signedOperand(int64(n))
 	case int8:
-		return absInt(int(n)), 0, 0, 0, 0, true
+		return signedOperand(int64(n))
 	case int16:
-		return absInt(int(n)), 0, 0, 0, 0, true
+		return signedOperand(int64(n))
 	case int32:
-		return absInt(int(n)), 0, 0, 0, 0, true
+		return signedOperand(int64(n))
 	case int64:
-		return absInt(int(n)), 0, 0, 0, 0, true
+		return signedOperand(int64(n))
 	case uint:
-		return int(n), 0, 0, 0, 0, true
+		return unsignedOperand(uint64(n))
 	case uint8:
-		return int(n), 0, 0, 0, 0, true
+		return unsignedOperand(uint64(n))
 	case uint16:
-		return int(n), 0, 0, 0, 0, true
+		return unsignedOperand(uint64(n))
 	case uint32:
-		return int(n), 0, 0, 0, 0, true
+		return unsignedOperand(uint64(n))
 	case uint64:
-		return int(n), 0, 0, 0, 0, true
+		return unsignedOperand(uint64(n))
 	case float32:
 		return floatOperands(float64(n))
 	case float64:
@@ -628,17 +629,49 @@ func floatOperands(x float64) (i, v, w, f, t int, ok bool) {
 	}
 	s := strconv.FormatFloat(x, 'f', -1, 64)
 	intPart, fracPart, hasFrac := strings.Cut(s, ".")
-	iv, _ := strconv.Atoi(intPart)
+	iv, err := strconv.Atoi(intPart)
+	if err != nil {
+		return 0, 0, 0, 0, 0, false
+	}
 	if !hasFrac || fracPart == "" {
 		return iv, 0, 0, 0, 0, true
 	}
 	trimmed := strings.TrimRight(fracPart, "0")
-	fv, _ := strconv.Atoi(fracPart)
+	fv, err := strconv.Atoi(fracPart)
+	if err != nil {
+		return 0, 0, 0, 0, 0, false
+	}
 	tv := 0
 	if trimmed != "" {
-		tv, _ = strconv.Atoi(trimmed)
+		if tv, err = strconv.Atoi(trimmed); err != nil {
+			return 0, 0, 0, 0, 0, false
+		}
 	}
 	return iv, len(fracPart), len(trimmed), fv, tv, true
+}
+
+// signedOperand returns the absolute value of n as the CLDR i operand. A value
+// whose magnitude does not fit in int (e.g. MinInt64) is not representable, so
+// ok is false and callers fall back to the "other" category.
+func signedOperand(n int64) (i, v, w, f, t int, ok bool) {
+	if n < 0 {
+		if n == math.MinInt64 {
+			return 0, 0, 0, 0, 0, false
+		}
+		n = -n
+	}
+	if n > int64(math.MaxInt) {
+		return 0, 0, 0, 0, 0, false
+	}
+	return int(n), 0, 0, 0, 0, true
+}
+
+// unsignedOperand is signedOperand for unsigned counts.
+func unsignedOperand(n uint64) (i, v, w, f, t int, ok bool) {
+	if n > uint64(math.MaxInt) {
+		return 0, 0, 0, 0, 0, false
+	}
+	return int(n), 0, 0, 0, 0, true
 }
 
 func absInt(n int) int {

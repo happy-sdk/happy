@@ -6,6 +6,8 @@ package i18n
 
 import (
 	"errors"
+	"fmt"
+	"math"
 	"slices"
 	"testing"
 
@@ -712,4 +714,49 @@ func TestAbsInt(t *testing.T) {
 	testutils.Equal(t, 5, absInt(5))
 	testutils.Equal(t, 5, absInt(-5))
 	testutils.Equal(t, 0, absInt(0))
+}
+
+func TestPluralOperands_OutOfRangeCountsDoNotPanic(t *testing.T) {
+	counts := map[string]any{
+		"uint64 max":  uint64(math.MaxUint64),
+		"uint max":    uint(math.MaxUint),
+		"uint64 2^63": uint64(1) << 63,
+		"int64 min":   int64(math.MinInt64),
+		"float 1e20":  1e20,
+		"float 2^63":  float64(1 << 63),
+		"float long":  0.12345678901234567890123,
+	}
+	langs := []language.Tag{language.English, language.Arabic, language.Latvian}
+	for name, c := range counts {
+		for _, lang := range langs {
+			t.Run(name+"/"+lang.String(), func(t *testing.T) {
+				testutils.Equal(t, "other", cldrCategoryRules(plural.Cardinal, lang, c))
+			})
+		}
+	}
+}
+
+func TestT_PluralHugeCounts(t *testing.T) {
+	Initialize(language.English)
+	testutils.NoError(t, RegisterTranslation(language.English, "zz.huge", map[string]any{
+		messageKey: map[string]any{
+			"msg": "{n:d} {items}",
+			"fragments": map[string]any{
+				"items": map[string]any{"arg": "n", "one": "item", "other": "items"},
+			},
+		},
+	}))
+	tests := []struct {
+		n    any
+		want string
+	}{
+		{uint64(math.MaxUint64), "18446744073709551615 items"},
+		{uint(math.MaxUint), "18446744073709551615 items"},
+		{int64(math.MinInt64), "-9223372036854775808 items"},
+	}
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%T", tt.n), func(t *testing.T) {
+			testutils.Equal(t, tt.want, T("zz.huge", "n", tt.n))
+		})
+	}
 }
