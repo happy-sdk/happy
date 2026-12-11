@@ -372,3 +372,59 @@ func TestNewOptionInvalidKey(t *testing.T) {
 	_, err := New("test", NewOption("", "value"))
 	testutils.ErrorIs(t, err, ErrOption)
 }
+
+func TestNilDefaultValidatorParser(t *testing.T) {
+	mk := func() *Spec {
+		s, err := New("a",
+			NewOption("v", nil).Validator(func(o Option) error {
+				if o.String() == "bad" {
+					return fmt.Errorf("invalid")
+				}
+				return nil
+			}),
+			NewOption("p", nil).Parser(func(o Option, v Value) (Value, error) {
+				return NewValue("parsed-" + v.String())
+			}),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	t.Run("Spec.Set", func(t *testing.T) {
+		s := mk()
+		testutils.Error(t, s.Set("v", "bad"))
+		testutils.NoError(t, s.Set("v", "good"))
+		if !testutils.NoError(t, s.Set("p", "x")) {
+			return
+		}
+		testutils.Equal(t, "parsed-x", s.Get("p").String())
+	})
+	t.Run("Options.Set", func(t *testing.T) {
+		o, err := mk().Seal()
+		if !testutils.NoError(t, err) {
+			return
+		}
+		testutils.Error(t, o.Set("v", "bad"))
+		testutils.NoError(t, o.Set("v", "good"))
+		if !testutils.NoError(t, o.Set("p", "x")) {
+			return
+		}
+		testutils.Equal(t, "parsed-x", o.Get("p").String())
+	})
+}
+
+func TestAddFailureLeavesNoHooks(t *testing.T) {
+	s, err := New("a")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	err = s.Add(NewOption("k", "d").Validator(func(o Option) error { return fmt.Errorf("no") }))
+	testutils.Error(t, err)
+	_, hasV := s.opts.validators["k"]
+	testutils.False(t, hasV)
+	err = s.Add(NewOption("p", "d").Parser(func(o Option, v Value) (Value, error) { return v, fmt.Errorf("no") }))
+	testutils.Error(t, err)
+	_, hasP := s.opts.parsers["p"]
+	testutils.False(t, hasP)
+}

@@ -147,9 +147,7 @@ func (spec *Spec) add(opt *OptionSpec) error {
 	option := newOption(variable, variable, false, opt.flags, opt.desc)
 
 	if hasDefault && opt.parser != nil {
-		parser := opt.parser
-		spec.opts.parsers[key] = parser
-		value, err = parser(*option, value)
+		value, err = opt.parser(*option, value)
 		if err != nil {
 			return err
 		}
@@ -160,15 +158,21 @@ func (spec *Spec) add(opt *OptionSpec) error {
 	}
 
 	if hasDefault && opt.validator != nil {
-		validator := opt.validator
-		spec.opts.validators[key] = validator
-		if err := validator(*option); err != nil {
+		if err := opt.validator(*option); err != nil {
 			return fmt.Errorf("%w(%s): failed to validate default value for key %s: %w", ErrOption, spec.opts.name, key, err)
 		}
 	}
 	option.def = variable
 	option.v = variable
 	spec.opts.db[key] = option
+	// Register hooks only once add can no longer fail, and regardless of
+	// whether a default was given.
+	if opt.parser != nil {
+		spec.opts.parsers[key] = opt.parser
+	}
+	if opt.validator != nil {
+		spec.opts.validators[key] = opt.validator
+	}
 
 	return nil
 }
