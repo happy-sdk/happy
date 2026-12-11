@@ -8,10 +8,14 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/settings"
+	"github.com/happy-sdk/happy/sdk/action"
+	"github.com/happy-sdk/happy/sdk/session"
 )
 
 // recordingHandler is a minimal slog.Handler that records whether it
@@ -83,4 +87,47 @@ func TestDisabledErrorIncludesReason(t *testing.T) {
 	if err := c.disabledError(); !strings.Contains(err.Error(), "info disabled") {
 		t.Errorf("unexpected error %q", err)
 	}
+}
+
+func TestCompileCategories(t *testing.T) {
+	do := func(*session.Context, action.Args) error { return nil }
+
+	t.Run("root active", func(t *testing.T) {
+		old := os.Args
+		defer func() { os.Args = old }()
+		os.Args = []string{"app"}
+		root := New("app", Config{}).DescribeCategory("tools", "Tool things").Do(do)
+		root.WithSubCommands(New("sub", Config{Category: "tools"}).Do(do))
+		cmd, _, err := Compile(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]string{"tools": "Tool things"}
+		if got := cmd.Categories(); !maps.Equal(got, want) {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	})
+
+	t.Run("non-root active, child overrides parent", func(t *testing.T) {
+		old := os.Args
+		defer func() { os.Args = old }()
+		os.Args = []string{"app", "sub"}
+		root := New("app", Config{}).
+			DescribeCategory("tools", "parent tools").
+			DescribeCategory("misc", "parent misc").Do(do)
+		sub := New("sub", Config{}).DescribeCategory("tools", "child tools").DescribeCategory("own", "child own").Do(do)
+		sub.WithSubCommands(New("leaf", Config{Category: "own"}).Do(do))
+		root.WithSubCommands(sub)
+		cmd, _, err := Compile(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cmd.Name() != "sub" {
+			t.Fatalf("active command %q, want sub", cmd.Name())
+		}
+		want := map[string]string{"tools": "child tools", "misc": "parent misc", "own": "child own"}
+		if got := cmd.Categories(); !maps.Equal(got, want) {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	})
 }

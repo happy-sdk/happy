@@ -96,7 +96,7 @@ func Compile(root *Command) (*Cmd, *logging.QueueLogger, error) {
 		}
 	}
 
-	maps.Copy(catdesc, cmd.catdesc)
+	maps.Copy(catdesc, acmd.catdesc)
 
 	for _, scmd := range acmd.subCommands {
 		// Store i18n key instead of translated description so we can translate on-the-fly
