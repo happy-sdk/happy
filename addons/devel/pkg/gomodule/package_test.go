@@ -8,6 +8,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/sdk/session"
 	"golang.org/x/mod/modfile"
 )
@@ -27,8 +28,8 @@ func withFakeShowGoModAt(t *testing.T, fn func(rootPath, ref string) (string, er
 func newTestPackage(t *testing.T, goVersion, tagPrefix, lastReleaseTag string, internal bool) *Package {
 	t.Helper()
 	mf, err := modfile.Parse("go.mod", []byte("module example.com/mod\n\ngo "+goVersion+"\n"), nil)
-	if err != nil {
-		t.Fatalf("failed to parse fixture go.mod: %v", err)
+	if !testutils.NoError(t, err, "failed to parse fixture go.mod") {
+		t.FailNow()
 	}
 	return &Package{
 		Import:         "example.com/mod",
@@ -42,52 +43,38 @@ func newTestPackage(t *testing.T, goVersion, tagPrefix, lastReleaseTag string, i
 func TestPackage_SyncGoVersion(t *testing.T) {
 	t.Run("no-op when already in sync", func(t *testing.T) {
 		p := newTestPackage(t, "1.25.0", "pkg/mod/", "pkg/mod/v1.2.3", false)
-		if err := p.SyncGoVersion("1.25.0", BumpKindMajor, BumpStrategySingle); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, p.SyncGoVersion("1.25.0", BumpKindMajor, BumpStrategySingle)) {
+			return
 		}
-		if p.NeedsRelease {
-			t.Error("expected NeedsRelease to stay false when go version already matches")
-		}
-		if p.Modfile.Go.Version != "1.25.0" {
-			t.Errorf("expected go version to remain 1.25.0, got %s", p.Modfile.Go.Version)
-		}
+		testutils.Assert(t, !p.NeedsRelease, "expected NeedsRelease to stay false when go version already matches")
+		testutils.Equal(t, "1.25.0", p.Modfile.Go.Version, "go version")
 	})
 
 	t.Run("updates and bumps major when out of sync", func(t *testing.T) {
 		p := newTestPackage(t, "1.25.0", "pkg/mod/", "pkg/mod/v1.2.3", false)
-		if err := p.SyncGoVersion("1.26.4", BumpKindMajor, BumpStrategySingle); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, p.SyncGoVersion("1.26.4", BumpKindMajor, BumpStrategySingle)) {
+			return
 		}
-		if !p.NeedsRelease {
-			t.Error("expected NeedsRelease to become true when go version differs from root")
-		}
-		if p.Modfile.Go.Version != "1.26.4" {
-			t.Errorf("expected go version updated to 1.26.4, got %s", p.Modfile.Go.Version)
-		}
-		if p.NextReleaseTag != "pkg/mod/v2.0.0" {
-			t.Errorf("expected major-bumped next release tag pkg/mod/v2.0.0, got %s", p.NextReleaseTag)
-		}
+		testutils.Assert(t, p.NeedsRelease, "expected NeedsRelease to become true when go version differs from root")
+		testutils.Equal(t, "1.26.4", p.Modfile.Go.Version, "go version")
+		testutils.Equal(t, "pkg/mod/v2.0.0", p.NextReleaseTag, "next release tag")
 	})
 
 	t.Run("bumps minor to the next full hundred when configured", func(t *testing.T) {
 		p := newTestPackage(t, "1.25.0", "pkg/mod/", "pkg/mod/v1.55.3", false)
-		if err := p.SyncGoVersion("1.27.0", BumpKindMinor, BumpStrategyHundred); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, p.SyncGoVersion("1.27.0", BumpKindMinor, BumpStrategyHundred)) {
+			return
 		}
-		if p.NextReleaseTag != "pkg/mod/v1.100.0" {
-			t.Errorf("expected next release tag pkg/mod/v1.100.0, got %s", p.NextReleaseTag)
-		}
+		testutils.Equal(t, "pkg/mod/v1.100.0", p.NextReleaseTag, "next release tag")
 	})
 
 	t.Run("does not override an already-set next release tag that is already higher", func(t *testing.T) {
 		p := newTestPackage(t, "1.25.0", "pkg/mod/", "pkg/mod/v1.2.3", false)
 		p.NextReleaseTag = "pkg/mod/v2.0.0" // e.g. already bumped minor/major by changelog
-		if err := p.SyncGoVersion("1.26.4", BumpKindMajor, BumpStrategySingle); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, p.SyncGoVersion("1.26.4", BumpKindMajor, BumpStrategySingle)) {
+			return
 		}
-		if p.NextReleaseTag != "pkg/mod/v2.0.0" {
-			t.Errorf("expected existing next release tag to be preserved, got %s", p.NextReleaseTag)
-		}
+		testutils.Equal(t, "pkg/mod/v2.0.0", p.NextReleaseTag, "next release tag")
 	})
 
 	// Regression: a package with ordinary (non-breaking) commits since its
@@ -100,35 +87,27 @@ func TestPackage_SyncGoVersion(t *testing.T) {
 	t.Run("overrides an already-set next release tag that is lower", func(t *testing.T) {
 		p := newTestPackage(t, "1.25.0", "pkg/mod/", "pkg/mod/v1.55.3", false)
 		p.NextReleaseTag = "pkg/mod/v1.56.0" // e.g. ordinary minor bump from a feat commit
-		if err := p.SyncGoVersion("1.27.0", BumpKindMinor, BumpStrategyHundred); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, p.SyncGoVersion("1.27.0", BumpKindMinor, BumpStrategyHundred)) {
+			return
 		}
-		if p.NextReleaseTag != "pkg/mod/v1.100.0" {
-			t.Errorf("expected the larger hundred-bump v1.100.0 to win, got %s", p.NextReleaseTag)
-		}
+		testutils.Equal(t, "pkg/mod/v1.100.0", p.NextReleaseTag, "next release tag")
 	})
 
 	t.Run("skips internal modules", func(t *testing.T) {
 		p := newTestPackage(t, "1.25.0", "pkg/mod/", "pkg/mod/v1.2.3", true)
-		if err := p.SyncGoVersion("1.26.4", BumpKindMajor, BumpStrategySingle); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, p.SyncGoVersion("1.26.4", BumpKindMajor, BumpStrategySingle)) {
+			return
 		}
-		if p.NeedsRelease {
-			t.Error("expected internal modules to be skipped")
-		}
-		if p.Modfile.Go.Version != "1.25.0" {
-			t.Errorf("expected go version to remain unchanged for internal module, got %s", p.Modfile.Go.Version)
-		}
+		testutils.Assert(t, !p.NeedsRelease, "expected internal modules to be skipped")
+		testutils.Equal(t, "1.25.0", p.Modfile.Go.Version, "go version")
 	})
 
 	t.Run("no-op when root version is unknown", func(t *testing.T) {
 		p := newTestPackage(t, "1.25.0", "pkg/mod/", "pkg/mod/v1.2.3", false)
-		if err := p.SyncGoVersion("", BumpKindMajor, BumpStrategySingle); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, p.SyncGoVersion("", BumpKindMajor, BumpStrategySingle)) {
+			return
 		}
-		if p.NeedsRelease {
-			t.Error("expected no-op when root go version could not be determined")
-		}
+		testutils.Assert(t, !p.NeedsRelease, "expected no-op when root go version could not be determined")
 	})
 }
 
@@ -142,8 +121,8 @@ func TestPackage_SyncOwnGoVersion(t *testing.T) {
 			t.Fatal("expected no git show call for an internal module")
 			return "", nil
 		})
-		if err := p.SyncOwnGoVersion(nil, "/repo", BumpKindMinor, BumpStrategyHundred); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, p.SyncOwnGoVersion(nil, "/repo", BumpKindMinor, BumpStrategyHundred)) {
+			return
 		}
 	})
 
@@ -154,23 +133,23 @@ func TestPackage_SyncOwnGoVersion(t *testing.T) {
 			t.Fatal("expected no git show call for a first release")
 			return "", nil
 		})
-		if err := p.SyncOwnGoVersion(nil, "/repo", BumpKindMinor, BumpStrategyHundred); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, p.SyncOwnGoVersion(nil, "/repo", BumpKindMinor, BumpStrategyHundred)) {
+			return
 		}
 	})
 
 	t.Run("no-op when the module has no go directive", func(t *testing.T) {
 		mf, err := modfile.Parse("go.mod", []byte("module example.com/mod\n"), nil)
-		if err != nil {
-			t.Fatalf("failed to parse fixture go.mod: %v", err)
+		if !testutils.NoError(t, err, "failed to parse fixture go.mod") {
+			return
 		}
 		p := &Package{Import: "example.com/mod", Modfile: mf, LastReleaseTag: "v1.7.3"}
 		withFakeShowGoModAt(t, func(rootPath, ref string) (string, error) {
 			t.Fatal("expected no git show call when there's no go directive to compare")
 			return "", nil
 		})
-		if err := p.SyncOwnGoVersion(nil, "/repo", BumpKindMinor, BumpStrategyHundred); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, p.SyncOwnGoVersion(nil, "/repo", BumpKindMinor, BumpStrategyHundred)) {
+			return
 		}
 	})
 
@@ -179,12 +158,10 @@ func TestPackage_SyncOwnGoVersion(t *testing.T) {
 		withFakeShowGoModAt(t, func(rootPath, ref string) (string, error) {
 			return "", errors.New("unknown revision")
 		})
-		if err := p.SyncOwnGoVersion(nil, "/repo", BumpKindMinor, BumpStrategyHundred); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, p.SyncOwnGoVersion(nil, "/repo", BumpKindMinor, BumpStrategyHundred)) {
+			return
 		}
-		if p.NeedsRelease {
-			t.Error("expected no-op when the last release tag's go.mod can't be read")
-		}
+		testutils.Assert(t, !p.NeedsRelease, "expected no-op when the last release tag's go.mod can't be read")
 	})
 
 	t.Run("no-op when the go version is unchanged", func(t *testing.T) {
@@ -192,31 +169,23 @@ func TestPackage_SyncOwnGoVersion(t *testing.T) {
 		withFakeShowGoModAt(t, func(rootPath, ref string) (string, error) {
 			return "module example.com/mod\n\ngo 1.27.0\n", nil
 		})
-		if err := p.SyncOwnGoVersion(nil, "/repo", BumpKindMinor, BumpStrategyHundred); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, p.SyncOwnGoVersion(nil, "/repo", BumpKindMinor, BumpStrategyHundred)) {
+			return
 		}
-		if p.NeedsRelease {
-			t.Error("expected no-op when the go version hasn't changed since the last release")
-		}
+		testutils.Assert(t, !p.NeedsRelease, "expected no-op when the go version hasn't changed since the last release")
 	})
 
 	t.Run("bumps significant when the go version changed", func(t *testing.T) {
 		p := newTestPackage(t, "1.27.0", "", "v1.7.3", false)
 		withFakeShowGoModAt(t, func(rootPath, ref string) (string, error) {
-			if ref != "v1.7.3" {
-				t.Errorf("expected to look up go.mod at v1.7.3, got %q", ref)
-			}
+			testutils.Equal(t, "v1.7.3", ref, "expected to look up go.mod at v1.7.3")
 			return "module example.com/mod\n\ngo 1.26.4\n", nil
 		})
-		if err := p.SyncOwnGoVersion(nil, "/repo", BumpKindMinor, BumpStrategyHundred); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, p.SyncOwnGoVersion(nil, "/repo", BumpKindMinor, BumpStrategyHundred)) {
+			return
 		}
-		if !p.NeedsRelease {
-			t.Error("expected NeedsRelease to become true when the go version changed")
-		}
-		if p.NextReleaseTag != "v1.100.0" {
-			t.Errorf("expected next release tag v1.100.0, got %s", p.NextReleaseTag)
-		}
+		testutils.Assert(t, p.NeedsRelease, "expected NeedsRelease to become true when the go version changed")
+		testutils.Equal(t, "v1.100.0", p.NextReleaseTag, "next release tag")
 	})
 
 	t.Run("keeps an already-pending bump that's higher", func(t *testing.T) {
@@ -225,12 +194,10 @@ func TestPackage_SyncOwnGoVersion(t *testing.T) {
 		withFakeShowGoModAt(t, func(rootPath, ref string) (string, error) {
 			return "module example.com/mod\n\ngo 1.26.4\n", nil
 		})
-		if err := p.SyncOwnGoVersion(nil, "/repo", BumpKindMinor, BumpStrategyHundred); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, p.SyncOwnGoVersion(nil, "/repo", BumpKindMinor, BumpStrategyHundred)) {
+			return
 		}
-		if p.NextReleaseTag != "v2.0.0" {
-			t.Errorf("expected the higher already-pending v2.0.0 to win, got %s", p.NextReleaseTag)
-		}
+		testutils.Equal(t, "v2.0.0", p.NextReleaseTag, "next release tag")
 	})
 
 	t.Run("no-op when the historical go.mod is unparseable", func(t *testing.T) {
@@ -238,12 +205,10 @@ func TestPackage_SyncOwnGoVersion(t *testing.T) {
 		withFakeShowGoModAt(t, func(rootPath, ref string) (string, error) {
 			return "not a go.mod", nil
 		})
-		if err := p.SyncOwnGoVersion(nil, "/repo", BumpKindMinor, BumpStrategyHundred); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, p.SyncOwnGoVersion(nil, "/repo", BumpKindMinor, BumpStrategyHundred)) {
+			return
 		}
-		if p.NeedsRelease {
-			t.Error("expected no-op when the historical go.mod can't be parsed")
-		}
+		testutils.Assert(t, !p.NeedsRelease, "expected no-op when the historical go.mod can't be parsed")
 	})
 }
 
@@ -262,12 +227,12 @@ func TestOwnTags(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := ownTags(tt.prefix, tt.out)
-			if len(got) != len(tt.want) {
-				t.Fatalf("got %v, want %v", got, tt.want)
+			if !testutils.Len(t, got, len(tt.want), "got %v, want %v", got, tt.want) {
+				return
 			}
 			for i := range got {
-				if got[i] != tt.want[i] {
-					t.Fatalf("got %v, want %v", got, tt.want)
+				if !testutils.Equal(t, tt.want[i], got[i], "got %v, want %v", got, tt.want) {
+					return
 				}
 			}
 		})

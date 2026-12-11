@@ -18,12 +18,12 @@ func configProfile(t *testing.T, prefs map[string]string) (*settings.Profile, er
 	t.Helper()
 
 	bp, err := (&Config{}).Blueprint()
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	schema, err := bp.Schema("project", ConfigVersion)
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 
 	pref := settings.NewPreferences(ConfigVersion)

@@ -158,8 +158,8 @@ func TestCommitRelease(t *testing.T) {
 		cmd := exec.Command("git", args...)
 		cmd.Dir = dir
 		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
+		if !testutils.NoError(t, err, "git %v: %s", args, out) {
+			t.FailNow()
 		}
 		return strings.TrimSpace(string(out))
 	}
@@ -169,8 +169,8 @@ func TestCommitRelease(t *testing.T) {
 		git(t, dir, "config", "user.name", "Test")
 		git(t, dir, "config", "user.email", "test@example.com")
 		git(t, dir, "config", "commit.gpgsign", "false")
-		if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0o600); err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0o600)) {
+			t.FailNow()
 		}
 		git(t, dir, "add", ".")
 		git(t, dir, "commit", "-qm", "init")
@@ -179,57 +179,44 @@ func TestCommitRelease(t *testing.T) {
 
 	t.Run("dirty commits and reports success", func(t *testing.T) {
 		dir := setup(t)
-		if err := os.WriteFile(filepath.Join(dir, "b.txt"), []byte("b"), 0o600); err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, os.WriteFile(filepath.Join(dir, "b.txt"), []byte("b"), 0o600)) {
+			return
 		}
 
 		res := resultString(commitRelease(dir, testGit(git, t)))
-		if !strings.Contains(res, "changes committed") || strings.Contains(res, "clean") {
-			t.Errorf("expected committed success, got %s", res)
-		}
-		if n := git(t, dir, "rev-list", "--count", "HEAD"); n != "2" {
-			t.Errorf("expected 2 commits, got %s", n)
-		}
-		if st := git(t, dir, "status", "--porcelain"); st != "" {
-			t.Errorf("expected clean tree, got %q", st)
-		}
+		testutils.Assert(t, strings.Contains(res, "changes committed") && !strings.Contains(res, "clean"),
+			"expected committed success, got %s", res)
+		testutils.Equal(t, "2", git(t, dir, "rev-list", "--count", "HEAD"), "commit count")
+		testutils.Equal(t, "", git(t, dir, "status", "--porcelain"), "expected clean tree")
 	})
 
 	t.Run("does not stage dirty files outside wd", func(t *testing.T) {
 		root := setup(t)
 		wd := filepath.Join(root, "sub")
-		if err := os.Mkdir(wd, 0o700); err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, os.Mkdir(wd, 0o700)) {
+			return
 		}
-		if err := os.WriteFile(filepath.Join(wd, "in.txt"), []byte("in"), 0o600); err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, os.WriteFile(filepath.Join(wd, "in.txt"), []byte("in"), 0o600)) {
+			return
 		}
-		if err := os.WriteFile(filepath.Join(root, "outside.txt"), []byte("out"), 0o600); err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, os.WriteFile(filepath.Join(root, "outside.txt"), []byte("out"), 0o600)) {
+			return
 		}
 
 		res := resultString(commitRelease(wd, testGit(git, t)))
-		if !strings.Contains(res, "changes committed") {
-			t.Fatalf("expected committed success, got %s", res)
+		if !testutils.Assert(t, strings.Contains(res, "changes committed"), "expected committed success, got %s", res) {
+			return
 		}
-		if st := git(t, root, "status", "--porcelain"); st != "?? outside.txt" {
-			t.Errorf("expected only outside.txt untracked, got %q", st)
-		}
-		if files := git(t, root, "show", "--name-only", "--format=", "HEAD"); files != "sub/in.txt" {
-			t.Errorf("expected commit to contain only sub/in.txt, got %q", files)
-		}
+		testutils.Equal(t, "?? outside.txt", git(t, root, "status", "--porcelain"), "expected only outside.txt untracked")
+		testutils.Equal(t, "sub/in.txt", git(t, root, "show", "--name-only", "--format=", "HEAD"), "expected commit to contain only sub/in.txt")
 	})
 
 	t.Run("clean skips", func(t *testing.T) {
 		dir := setup(t)
 
 		res := resultString(commitRelease(dir, testGit(git, t)))
-		if !strings.Contains(res, "clean") {
-			t.Errorf("expected skip clean, got %s", res)
-		}
-		if n := git(t, dir, "rev-list", "--count", "HEAD"); n != "1" {
-			t.Errorf("expected 1 commit, got %s", n)
-		}
+		testutils.Assert(t, strings.Contains(res, "clean"), "expected skip clean, got %s", res)
+		testutils.Equal(t, "1", git(t, dir, "rev-list", "--count", "HEAD"), "commit count")
 	})
 }
 
@@ -251,7 +238,6 @@ func TestCommitReleaseStatusError(t *testing.T) {
 		commit: func(wd string, args []string, msg string) error { t.Fatal("must not commit"); return nil },
 	}
 	res := resultString(commitRelease(t.TempDir(), g))
-	if !strings.Contains(res, "status failed") || strings.Contains(res, "clean") {
-		t.Errorf("status failure must surface as failure, got %s", res)
-	}
+	testutils.Assert(t, strings.Contains(res, "status failed") && !strings.Contains(res, "clean"),
+		"status failure must surface as failure, got %s", res)
 }

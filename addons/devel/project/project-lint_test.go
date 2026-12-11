@@ -7,6 +7,8 @@ package project
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 func TestIsIgnoredModule(t *testing.T) {
@@ -34,14 +36,13 @@ func TestIsIgnoredModule(t *testing.T) {
 				prefs["ignore"] = tt.ignore
 			}
 			profile, err := configProfile(t, prefs)
-			if err != nil {
-				t.Fatal(err)
+			if !testutils.NoError(t, err) {
+				return
 			}
 			prj := &Project{cnf: profile}
 			prj.dir.Path = root
-			if got := prj.isIgnoredModule(filepath.Join(root, tt.mod)); got != tt.want {
-				t.Fatalf("isIgnoredModule(%q) with ignore=%q = %v, want %v", tt.mod, tt.ignore, got, tt.want)
-			}
+			got := prj.isIgnoredModule(filepath.Join(root, tt.mod))
+			testutils.Equal(t, tt.want, got, "isIgnoredModule(%q) with ignore=%q", tt.mod, tt.ignore)
 		})
 	}
 }
@@ -49,12 +50,10 @@ func TestIsIgnoredModule(t *testing.T) {
 func TestIsIgnoredModuleProjectRoot(t *testing.T) {
 	root := filepath.Join(string(filepath.Separator), "repo")
 	profile, err := configProfile(t, map[string]string{"ignore": "foo"})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
 	prj := &Project{cnf: profile}
 	prj.dir.Path = root
-	if prj.isIgnoredModule(root) {
-		t.Fatal("project root must not be ignored by a non-empty pattern")
-	}
+	testutils.Assert(t, !prj.isIgnoredModule(root), "project root must not be ignored by a non-empty pattern")
 }

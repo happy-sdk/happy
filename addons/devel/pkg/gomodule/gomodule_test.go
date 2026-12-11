@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/version"
 	"golang.org/x/mod/modfile"
 )
@@ -25,8 +26,8 @@ func fixturePkg(t *testing.T, imp, lastTag string, requires ...string) *Package 
 		sb.WriteString("\nrequire " + requires[i] + " " + requires[i+1] + "\n")
 	}
 	mf, err := modfile.Parse("go.mod", []byte(sb.String()), nil)
-	if err != nil {
-		t.Fatalf("parse go.mod: %v", err)
+	if !testutils.NoError(t, err, "parse go.mod") {
+		t.FailNow()
 	}
 	return &Package{
 		Import:         imp,
@@ -39,8 +40,8 @@ func fixturePkg(t *testing.T, imp, lastTag string, requires ...string) *Package 
 func indexOf(t *testing.T, s []string, v string) int {
 	t.Helper()
 	i := slices.Index(s, v)
-	if i < 0 {
-		t.Fatalf("%q not found in %v", v, s)
+	if !testutils.Assert(t, i >= 0, "%q not found in %v", v, s) {
+		t.FailNow()
 	}
 	return i
 }
@@ -53,17 +54,16 @@ func TestTopologicalReleaseQueueOrder(t *testing.T) {
 	pkgs := []*Package{c, b, a}
 
 	queue, err := TopologicalReleaseQueue(pkgs)
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
-	if !(indexOf(t, queue, a.Import) < indexOf(t, queue, b.Import) &&
-		indexOf(t, queue, b.Import) < indexOf(t, queue, c.Import)) {
-		t.Fatalf("dependencies must precede dependents, got %v", queue)
+	if !testutils.Assert(t, indexOf(t, queue, a.Import) < indexOf(t, queue, b.Import) &&
+		indexOf(t, queue, b.Import) < indexOf(t, queue, c.Import),
+		"dependencies must precede dependents, got %v", queue) {
+		return
 	}
 	got := []string{pkgs[0].Import, pkgs[1].Import, pkgs[2].Import}
-	if !slices.Equal(got, queue) {
-		t.Fatalf("pkgs slice order %v must match queue %v", got, queue)
-	}
+	testutils.Assert(t, slices.Equal(got, queue), "pkgs slice order %v must match queue %v", got, queue)
 }
 
 func TestTopologicalReleaseQueueCycle(t *testing.T) {
@@ -72,8 +72,8 @@ func TestTopologicalReleaseQueueCycle(t *testing.T) {
 
 	// Capture stdout: a cycle must be reported through the error only.
 	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	orig := os.Stdout
 	os.Stdout = w
@@ -82,15 +82,13 @@ func TestTopologicalReleaseQueueCycle(t *testing.T) {
 	_ = w.Close()
 	out, _ := io.ReadAll(r)
 
-	if qerr == nil {
-		t.Fatal("expected an error for circular dependency")
+	if !testutils.Error(t, qerr, "expected an error for circular dependency") {
+		return
 	}
-	if !strings.Contains(qerr.Error(), "circular dependency") {
-		t.Fatalf("unexpected error: %v", qerr)
+	if !testutils.ContainsString(t, qerr.Error(), "circular dependency", "unexpected error") {
+		return
 	}
-	if len(out) != 0 {
-		t.Fatalf("TopologicalReleaseQueue wrote to stdout: %q", out)
-	}
+	testutils.Equal(t, 0, len(out), "TopologicalReleaseQueue wrote to stdout: %q", out)
 }
 
 func TestTopologicalReleaseQueueBumpsDependent(t *testing.T) {
@@ -98,18 +96,17 @@ func TestTopologicalReleaseQueueBumpsDependent(t *testing.T) {
 	a.NextReleaseTag = "a/v1.3.0"
 	b := fixturePkg(t, "example.com/b", "v1.0.0", "example.com/a", "v1.2.0")
 
-	if _, err := TopologicalReleaseQueue([]*Package{b, a}); err != nil {
-		t.Fatal(err)
+	_, err := TopologicalReleaseQueue([]*Package{b, a})
+	if !testutils.NoError(t, err) {
+		return
 	}
-	if b.NextReleaseTag != "b/v1.0.1" {
-		t.Fatalf("NextReleaseTag = %q, want b/v1.0.1", b.NextReleaseTag)
+	if !testutils.Equal(t, "b/v1.0.1", b.NextReleaseTag, "NextReleaseTag") {
+		return
 	}
-	if !b.NeedsRelease || !b.UpdateDeps {
-		t.Fatalf("dependent must be flagged NeedsRelease/UpdateDeps: %+v", b)
+	if !testutils.Assert(t, b.NeedsRelease && b.UpdateDeps, "dependent must be flagged NeedsRelease/UpdateDeps: %+v", b) {
+		return
 	}
-	if got := b.Modfile.Require[0].Mod.Version; got != "v1.3.0" {
-		t.Fatalf("required version = %q, want v1.3.0", got)
-	}
+	testutils.Equal(t, "v1.3.0", b.Modfile.Require[0].Mod.Version, "required version")
 }
 
 func TestSetDep(t *testing.T) {
@@ -135,21 +132,20 @@ func TestSetDep(t *testing.T) {
 			p.IsInternal = tt.internal
 			p.NextReleaseTag = tt.next
 			ver, err := version.Parse(tt.set)
-			if err != nil {
-				t.Fatal(err)
+			if !testutils.NoError(t, err) {
+				return
 			}
-			if err := p.SetDep("example.com/dep", ver); err != nil {
-				t.Fatal(err)
+			if !testutils.NoError(t, p.SetDep("example.com/dep", ver)) {
+				return
 			}
-			if p.NeedsRelease != tt.wantChanged || p.UpdateDeps != tt.wantChanged {
-				t.Fatalf("NeedsRelease=%v UpdateDeps=%v, want %v", p.NeedsRelease, p.UpdateDeps, tt.wantChanged)
+			if !testutils.Assert(t, p.NeedsRelease == tt.wantChanged && p.UpdateDeps == tt.wantChanged,
+				"NeedsRelease=%v UpdateDeps=%v, want %v", p.NeedsRelease, p.UpdateDeps, tt.wantChanged) {
+				return
 			}
-			if p.NextReleaseTag != tt.wantTag {
-				t.Fatalf("NextReleaseTag=%q, want %q", p.NextReleaseTag, tt.wantTag)
+			if !testutils.Equal(t, tt.wantTag, p.NextReleaseTag, "NextReleaseTag") {
+				return
 			}
-			if got := p.Modfile.Require[0].Mod.Version; got != tt.wantVer {
-				t.Fatalf("version=%q, want %q", got, tt.wantVer)
-			}
+			testutils.Equal(t, tt.wantVer, p.Modfile.Require[0].Mod.Version, "version")
 		})
 	}
 }
@@ -163,8 +159,8 @@ func TestGetCommonDeps(t *testing.T) {
 		"github.com/x/shared", "v1.0.0", "github.com/x/pair", "v0.2.0")
 
 	deps, err := GetCommonDeps([]*Package{a, b, c})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
 	var names []string
 	for _, d := range deps {
@@ -172,17 +168,16 @@ func TestGetCommonDeps(t *testing.T) {
 	}
 	// sorted, internal and single-use deps excluded
 	want := []string{"github.com/x/pair", "github.com/x/shared"}
-	if !slices.Equal(names, want) {
-		t.Fatalf("deps = %v, want %v", names, want)
+	if !testutils.Assert(t, slices.Equal(names, want), "deps = %v, want %v", names, want) {
+		return
 	}
 
 	shared := deps[1]
-	if shared.MinVersion.String() != "v1.0.0" || shared.MaxVersion.String() != "v1.5.0" {
-		t.Fatalf("shared min/max = %s/%s", shared.MinVersion, shared.MaxVersion)
+	if !testutils.Assert(t, shared.MinVersion.String() == "v1.0.0" && shared.MaxVersion.String() == "v1.5.0",
+		"shared min/max = %s/%s", shared.MinVersion, shared.MaxVersion) {
+		return
 	}
-	if len(shared.UsedBy) != 3 {
-		t.Fatalf("shared UsedBy = %v", shared.UsedBy)
-	}
+	testutils.Len(t, shared.UsedBy, 3, "shared UsedBy = %v", shared.UsedBy)
 }
 
 func TestGetCommonDepsDeterministic(t *testing.T) {
@@ -196,11 +191,12 @@ func TestGetCommonDepsDeterministic(t *testing.T) {
 
 	for i := 0; i < 20; i++ {
 		deps, err := GetCommonDeps([]*Package{p1, p2})
-		if err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, err) {
+			return
 		}
-		if !slices.IsSortedFunc(deps, func(a, b Dependency) int { return strings.Compare(a.Import, b.Import) }) {
-			t.Fatalf("iteration %d: result not sorted by import: %v", i, deps)
+		sorted := slices.IsSortedFunc(deps, func(a, b Dependency) int { return strings.Compare(a.Import, b.Import) })
+		if !testutils.Assert(t, sorted, "iteration %d: result not sorted by import: %v", i, deps) {
+			return
 		}
 	}
 }

@@ -5,13 +5,15 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 func mk(t *testing.T, root string, names ...string) {
 	t.Helper()
 	for _, n := range names {
-		if err := os.MkdirAll(filepath.Join(root, n), 0o755); err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, os.MkdirAll(filepath.Join(root, n), 0o755)) {
+			t.FailNow()
 		}
 	}
 }
@@ -19,8 +21,8 @@ func mk(t *testing.T, root string, names ...string) {
 func TestResolveSearchPaths(t *testing.T) {
 	tmp := t.TempDir()
 	mk(t, tmp, "code", "code2", "code/sub", "a", "b", "code/ignored")
-	if err := os.WriteFile(filepath.Join(tmp, "file.txt"), nil, 0o644); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, os.WriteFile(filepath.Join(tmp, "file.txt"), nil, 0o644)) {
+		t.FailNow()
 	}
 	j := func(n string) string { return filepath.Join(tmp, n) }
 
@@ -44,9 +46,8 @@ func TestResolveSearchPaths(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got, wd := resolveSearchPaths(tt.search, tt.ignore, tt.wd)
 			slices.Sort(got)
-			if wd != tt.wantWD || !slices.Equal(got, tt.want) {
-				t.Fatalf("got %v %v, want %v %v", got, wd, tt.want, tt.wantWD)
-			}
+			testutils.Assert(t, wd == tt.wantWD && slices.Equal(got, tt.want),
+				"got %v %v, want %v %v", got, wd, tt.want, tt.wantWD)
 		})
 	}
 }

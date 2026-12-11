@@ -5,8 +5,9 @@
 package gomodule
 
 import (
-	"strings"
 	"testing"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 func TestParseBumpKind(t *testing.T) {
@@ -24,17 +25,13 @@ func TestParseBumpKind(t *testing.T) {
 		t.Run(tt.in, func(t *testing.T) {
 			got, err := ParseBumpKind(tt.in)
 			if tt.wantErr {
-				if err == nil {
-					t.Fatalf("expected an error for %q", tt.in)
-				}
+				testutils.Error(t, err, "expected an error for %q", tt.in)
 				return
 			}
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
+			if !testutils.NoError(t, err) {
+				return
 			}
-			if got != tt.want {
-				t.Errorf("got %q, want %q", got, tt.want)
-			}
+			testutils.Equal(t, tt.want, got)
 		})
 	}
 }
@@ -55,17 +52,13 @@ func TestParseBumpStrategy(t *testing.T) {
 		t.Run(tt.in, func(t *testing.T) {
 			got, err := ParseBumpStrategy(tt.in)
 			if tt.wantErr {
-				if err == nil {
-					t.Fatalf("expected an error for %q", tt.in)
-				}
+				testutils.Error(t, err, "expected an error for %q", tt.in)
 				return
 			}
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
+			if !testutils.NoError(t, err) {
+				return
 			}
-			if got != tt.want {
-				t.Errorf("got %q, want %q", got, tt.want)
-			}
+			testutils.Equal(t, tt.want, got)
 		})
 	}
 }
@@ -86,9 +79,8 @@ func TestNextBumpValue(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := nextBumpValue(tt.current, tt.strategy); got != tt.want {
-				t.Errorf("nextBumpValue(%d, %q) = %d, want %d", tt.current, tt.strategy, got, tt.want)
-			}
+			got := nextBumpValue(tt.current, tt.strategy)
+			testutils.Equal(t, tt.want, got, "nextBumpValue(%d, %q)", tt.current, tt.strategy)
 		})
 	}
 }
@@ -112,35 +104,27 @@ func TestBumpSignificant(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := bumpSignificant(tt.prefix, tt.tag, tt.kind, tt.strategy)
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
+			if !testutils.NoError(t, err) {
+				return
 			}
-			if got != tt.want {
-				t.Errorf("bumpSignificant(%q, %q, %q, %q) = %q, want %q", tt.prefix, tt.tag, tt.kind, tt.strategy, got, tt.want)
-			}
+			testutils.Equal(t, tt.want, got, "bumpSignificant(%q, %q, %q, %q)", tt.prefix, tt.tag, tt.kind, tt.strategy)
 		})
 	}
 }
 
 func TestBumpSignificantInvalidTag(t *testing.T) {
 	_, err := bumpSignificant("", "not-a-version", BumpKindMajor, BumpStrategySingle)
-	if err == nil {
-		t.Fatal("expected an error for a malformed tag")
-	}
+	testutils.Error(t, err, "expected an error for a malformed tag")
 }
 
 func TestBumpSignificantInvalidComponents(t *testing.T) {
 	t.Run("non-numeric major", func(t *testing.T) {
 		_, err := bumpSignificant("", "vX.1.0", BumpKindMajor, BumpStrategySingle)
-		if err == nil {
-			t.Fatal("expected an error for a non-numeric major component")
-		}
+		testutils.Error(t, err, "expected an error for a non-numeric major component")
 	})
 	t.Run("non-numeric minor", func(t *testing.T) {
 		_, err := bumpSignificant("", "v1.X.0", BumpKindMinor, BumpStrategySingle)
-		if err == nil {
-			t.Fatal("expected an error for a non-numeric minor component")
-		}
+		testutils.Error(t, err, "expected an error for a non-numeric minor component")
 	})
 }
 
@@ -180,13 +164,13 @@ func TestBumpTable(t *testing.T) {
 			for name, c := range cases {
 				got, err := c.f()
 				if tt.wantErr != "" {
-					if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-						t.Errorf("%s: err = %v, want containing %q", name, err, tt.wantErr)
+					if testutils.Error(t, err, "%s: want error containing %q", name, tt.wantErr) {
+						testutils.ContainsString(t, err.Error(), tt.wantErr, "%s: error", name)
 					}
 					continue
 				}
-				if err != nil || got != c.want {
-					t.Errorf("%s: got %q, %v; want %q", name, got, err, c.want)
+				if testutils.NoError(t, err, "%s", name) {
+					testutils.Equal(t, c.want, got, "%s", name)
 				}
 			}
 		})
