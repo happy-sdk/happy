@@ -254,3 +254,57 @@ func TestExtractLanguage_UnsupportedLanguageInQuery(t *testing.T) {
 	lang := extractLanguage(req)
 	testutils.NotEqual(t, language.Und, lang, "expected valid language, got Und")
 }
+
+func TestExtractLanguage_InvalidQueryFallsThroughToAcceptLanguage(t *testing.T) {
+	Initialize(language.English)
+	if !testutils.NoError(t, RegisterTranslation(language.French, "test.key", "Valeur")) {
+		return
+	}
+
+	req := httptest.NewRequest("GET", "/?lang=xx-bogus!", nil)
+	req.Header.Set("Accept-Language", "fr")
+	testutils.Equal(t, language.French, extractLanguage(req))
+}
+
+func TestExtractLanguage_UnsupportedQueryFallsThrough(t *testing.T) {
+	Initialize(language.English)
+	if !testutils.NoError(t, RegisterTranslation(language.French, "test.key", "Valeur")) {
+		return
+	}
+
+	req := httptest.NewRequest("GET", "/?lang=ko", nil)
+	req.Header.Set("Accept-Language", "fr")
+	testutils.Equal(t, language.French, extractLanguage(req))
+}
+
+func TestExtractLanguage_LaterAcceptLanguageTag(t *testing.T) {
+	Initialize(language.English)
+	if !testutils.NoError(t, RegisterTranslation(language.French, "test.key", "Valeur")) {
+		return
+	}
+
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Header.Set("Accept-Language", "ko,fr;q=0.8")
+	testutils.Equal(t, language.French, extractLanguage(req))
+}
+
+func TestExtractLanguage_CookieAfterBadAcceptLanguage(t *testing.T) {
+	Initialize(language.English)
+	if !testutils.NoError(t, RegisterTranslation(language.German, "test.key", "Wert")) {
+		return
+	}
+
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Header.Set("Accept-Language", "ko,ar;q=0.5")
+	req.AddCookie(&http.Cookie{Name: "language", Value: "de"})
+	testutils.Equal(t, language.German, extractLanguage(req))
+}
+
+func TestExtractLanguage_AllSourcesUnusable(t *testing.T) {
+	Initialize(language.English)
+
+	req := httptest.NewRequest("GET", "/?lang=%21%21", nil)
+	req.Header.Set("Accept-Language", "ko")
+	req.AddCookie(&http.Cookie{Name: "language", Value: "zz"})
+	testutils.Equal(t, getLanguage(), extractLanguage(req))
+}
