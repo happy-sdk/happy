@@ -661,7 +661,38 @@ func mapKeys(rv reflect.Value) []any {
 	for _, k := range rv.MapKeys() {
 		keys = append(keys, k.Interface())
 	}
+	// Map iteration order is random; sort so messages are deterministic.
+	slices.SortStableFunc(keys, compareKeys)
 	return keys
+}
+
+// compareKeys orders ints, uints, floats and strings naturally and any other
+// key type by its formatted representation.
+func compareKeys(a, b any) int {
+	av, bv := reflect.ValueOf(a), reflect.ValueOf(b)
+	if av.Kind() == bv.Kind() {
+		switch av.Kind() {
+		case reflect.String:
+			return strings.Compare(av.String(), bv.String())
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+			return cmpOrdered(av.Int(), bv.Int())
+		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+			return cmpOrdered(av.Uint(), bv.Uint())
+		case reflect.Float32, reflect.Float64:
+			return cmpOrdered(av.Float(), bv.Float())
+		}
+	}
+	return strings.Compare(fmt.Sprint(a), fmt.Sprint(b))
+}
+
+func cmpOrdered[T int64 | uint64 | float64](a, b T) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
 }
 
 func mapHasKey[Item comparable](rv reflect.Value, item Item) bool {
