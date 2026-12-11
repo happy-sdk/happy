@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"regexp"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -29,6 +30,8 @@ const (
 	Regexp = "^[a-z][a-z0-9-./]*[a-z0-9]$"
 	dot    = '.'
 )
+
+var instanceRe = regexp.MustCompile(Regexp) //nolint:gochecknoglobals
 
 var (
 	ErrAddr = errors.New("address")
@@ -154,6 +157,12 @@ func (a *Address) ResolveService(svc string) (*Address, error) {
 }
 
 // FromModule returns a new Address created from the given go module path.
+// The host must not be empty. The instance segment is the module path
+// lower-cased, reversed domain and joined with "-"; characters other than
+// letters, digits, "-" and "." are dropped (so "github.com/A/b_c" becomes
+// "com-github-a-bc"). A module path with an empty element (e.g. a trailing
+// slash) or whose instance does not match Regexp returns an ErrAddr error.
+// Module() keeps the module path as given.
 // If the module is empty, the resulting address has an empty path component
 // (host only) and an empty Module()/ReverseDNS(). If the module is not an
 // empty string, it must be a valid module path that conforms to Go's
@@ -162,31 +171,61 @@ func (a *Address) ResolveService(svc string) (*Address, error) {
 // "github.com/user/hello") are supported, and both populate Module() and
 // ReverseDNS() on the returned Address.
 func FromModule(host, modulepath string) (*Address, error) {
-	// fully qualified ?
-	sl := strings.Split(modulepath, "/")
-	if len(sl) == 1 {
-		addr, err := Parse("happy://" + host + "/" + ensure(modulepath))
-		if err != nil {
-			return nil, err
+	if modulepath == "" {
+		// Host only address, no instance.
+		if host == "" {
+			return nil, fmt.Errorf("%w: empty host", ErrAddr)
 		}
-		// A single-segment module path (e.g. "hello", the result of a bare
-		// `go mod init hello`) has no domain to reverse, but it is still a
-		// valid module identity: Module() and ReverseDNS() must not come
-		// back empty for it, or callers deriving an app identifier from
-		// ReverseDNS() (the common case) fail on the single most common
-		// `go mod init` invocation.
-		addr.module = modulepath
-		addr.reversedns = reverseDns(modulepath)
-		return addr, nil
+		return &Address{
+			url:  &url.URL{Scheme: "happy", Host: strings.ToLower(host), Path: "/"},
+			host: strings.ToLower(host),
+		}, nil
 	}
-	reversedns := reverseDns(modulepath)
-	addr, err := Parse("happy://" + host + "/" + strings.ReplaceAll(reversedns, ".", "-"))
+	// The instance is derived from the lower-cased module path with
+	// every segment normalised, joined by "-".
+	lower := strings.ToLower(modulepath)
+	segs := strings.Split(lower, "/")
+	for _, seg := range segs {
+		if slugify(seg) == "" {
+			return nil, fmt.Errorf("%w: invalid module path %q: empty path element", ErrAddr, modulepath)
+		}
+	}
+	var instance string
+	if len(segs) == 1 {
+		instance = slugify(segs[0])
+	} else {
+		reversedns := reverseDns(lower)
+		parts := strings.Split(reversedns, ".")
+		for i, p := range parts {
+			parts[i] = slugify(p)
+		}
+		instance = strings.Join(parts, "-")
+	}
+	instance = strings.ReplaceAll(instance, ".", "-")
+	if !instanceRe.MatchString(instance) {
+		return nil, fmt.Errorf("%w: invalid module path %q: instance %q does not match %s", ErrAddr, modulepath, instance, Regexp)
+	}
+	addr, err := Parse("happy://" + host + "/" + instance)
 	if err != nil {
 		return nil, err
 	}
 	addr.module = modulepath
-	addr.reversedns = reversedns
+	addr.reversedns = reverseDns(modulepath)
 	return addr, nil
+}
+
+// slugify lower-cases s and drops every character that is not a letter,
+// digit, "-" or ".".
+func slugify(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-', r == dot:
+			return r
+		case r >= 'A' && r <= 'Z':
+			return r + 'a' - 'A'
+		}
+		return -1
+	}, s)
 }
 
 func reverseDns(u string) string {
@@ -289,7 +328,8 @@ func CurrentForDepth(d int) (*Address, error) {
 // }
 
 // Parse takes a string address and returns a new Address instance.
-// If the address is not valid, an error is returned.
+// The host and the instance (first path element) are required and are
+// lower-cased. If the address is not valid, an error is returned.
 func Parse(rawAddr string) (*Address, error) {
 	if rawAddr == "" {
 		return nil, fmt.Errorf("%w: empty address", ErrAddr)
@@ -309,13 +349,20 @@ func Parse(rawAddr string) (*Address, error) {
 	if err != nil {
 		return nil, err
 	}
-	urlparts := strings.Split(url.Path, "/")
-	var instance string
-	if len(urlparts) > 1 {
-		instance = urlparts[1]
-	} else {
-		return nil, fmt.Errorf("%w: invalid address %s", ErrAddr, rawAddr)
+	// An empty host is not allowed: every address is located on a host.
+	if url.Host == "" {
+		return nil, fmt.Errorf("%w: missing host in address %s", ErrAddr, rawAddr)
 	}
+	urlparts := strings.Split(url.Path, "/")
+	if len(urlparts) < 2 || urlparts[1] == "" {
+		return nil, fmt.Errorf("%w: missing instance in address %s", ErrAddr, rawAddr)
+	}
+	// Host and instance are case insensitive; normalise to lower case.
+	url.Host = strings.ToLower(url.Host)
+	urlparts[1] = strings.ToLower(urlparts[1])
+	url.Path = strings.Join(urlparts, "/")
+	url.RawPath = ""
+	instance := urlparts[1]
 	return &Address{
 		url:      url,
 		host:     url.Host,

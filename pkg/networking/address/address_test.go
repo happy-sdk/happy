@@ -5,6 +5,8 @@
 package address
 
 import (
+	"errors"
+	"regexp"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -91,4 +93,54 @@ func TestParseKeepsModule(t *testing.T) {
 	}
 	testutils.Equal(t, a.Module(), r.Module())
 	testutils.Equal(t, a.ReverseDNS(), r.ReverseDNS())
+}
+
+func TestParseRejectsMissingInstanceOrHost(t *testing.T) {
+	for _, in := range []string{"happy://h", "happy://h/", "happy://h//x", "happy:///x"} {
+		_, err := Parse(in)
+		if !testutils.Error(t, err, in) {
+			continue
+		}
+		testutils.True(t, errors.Is(err, ErrAddr), in)
+	}
+}
+
+func TestParseLowercasesHostAndInstance(t *testing.T) {
+	a, err := Parse("happy://H/Inst/Svc")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "h", a.Host())
+	testutils.Equal(t, "inst", a.Instance())
+	testutils.Equal(t, "happy://h/inst/Svc", a.String())
+}
+
+func TestFromModuleInstanceMatchesRegexp(t *testing.T) {
+	re := regexp.MustCompile(Regexp)
+	for in, want := range map[string]string{
+		"github.com/A/b_c": "com-github-a-bc",
+		"Hello":            "hello",
+		"github.com/a/b":   "com-github-a-b",
+	} {
+		a, err := FromModule("H", in)
+		if !testutils.NoError(t, err, in) {
+			continue
+		}
+		testutils.Equal(t, want, a.Instance(), in)
+		testutils.True(t, re.MatchString(a.Instance()), in)
+		testutils.Equal(t, "h", a.Host())
+		testutils.Equal(t, in, a.Module())
+	}
+}
+
+func TestFromModuleRejectsMalformed(t *testing.T) {
+	for _, in := range []string{"github.com/a/b/", "/a", "a//b", "_", "1a"} {
+		_, err := FromModule("h", in)
+		if !testutils.Error(t, err, in) {
+			continue
+		}
+		testutils.True(t, errors.Is(err, ErrAddr), in)
+	}
+	_, err := FromModule("", "a")
+	testutils.Error(t, err)
 }
