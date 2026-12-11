@@ -330,6 +330,7 @@ func (b *BufferedAdapter[A]) tryToBuffer(record Record) (err error) {
 }
 
 func (b *BufferedAdapter[A]) drop() {
+	b.droppedCount.Add(1)
 	b.queueLen.Add(-1)
 	if b.droppedCounter != nil {
 		b.droppedCounter.Add(1)
