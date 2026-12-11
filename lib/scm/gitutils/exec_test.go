@@ -81,6 +81,19 @@ func TestCurrentBranch(t *testing.T) {
 		}
 	})
 
+	t.Run("errors on detached HEAD", func(t *testing.T) {
+		withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) {
+			return []byte("HEAD\n"), nil
+		})
+		got, err := CurrentBranch(nil, "/repo")
+		if !errors.Is(err, Error) {
+			t.Errorf("expected error wrapping gitutils.Error, got: %v", err)
+		}
+		if got != "" {
+			t.Errorf("expected empty branch, got %q", got)
+		}
+	})
+
 	t.Run("wraps exec errors with Error", func(t *testing.T) {
 		withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) {
 			return nil, errors.New("not a git repository")

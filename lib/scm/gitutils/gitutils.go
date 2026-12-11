@@ -105,6 +105,8 @@ func CheckDirty(sess *session.Context, wd string, path string) (bool, error) {
 	return len(bytes.TrimSpace(status)) > 0, nil
 }
 
+// CurrentBranch returns the checked out branch name. It returns an error
+// wrapping Error when HEAD is detached.
 func CurrentBranch(sess *session.Context, wd string) (string, error) {
 	branchCmd := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD")
 	branchCmd.Dir = wd
@@ -113,7 +115,11 @@ func CurrentBranch(sess *session.Context, wd string) (string, error) {
 		return "", fmt.Errorf("%w: current branch: %w", Error, err)
 	}
 
-	return strings.TrimSpace(string(branch)), nil
+	name := strings.TrimSpace(string(branch))
+	if name == "HEAD" {
+		return "", fmt.Errorf("%w: current branch: detached HEAD", Error)
+	}
+	return name, nil
 }
 
 func CurrentRemote(sess *session.Context, wd string) (name, url string, err error) {
