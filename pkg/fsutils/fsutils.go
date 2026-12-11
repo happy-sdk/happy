@@ -131,52 +131,66 @@ func Stat(name string) (FileInfo, error) {
 }
 
 // UserDataDir returns the platform path for shared persistent data.
+//
+// When a service manager provides STATE_DIRECTORY (systemd StateDirectory=)
+// data lives in its "data" subdirectory. An empty string is returned when no
+// location can be determined, for example for an account without a home
+// directory; the result is never relative to the working directory.
 func UserDataDir(appslug string) string {
+	if dir := managedDir("STATE_DIRECTORY"); dir != "" {
+		return filepath.Join(dir, "data")
+	}
 	switch runtime.GOOS {
 	case "linux":
 		if dataHome := os.Getenv("XDG_DATA_HOME"); dataHome != "" {
 			return filepath.Join(dataHome, appslug)
 		}
-		home, _ := os.UserHomeDir()
-		return filepath.Join(home, ".local", "share", appslug)
+		return homeJoin(".local", "share", appslug)
 	case "darwin":
-		home, _ := os.UserHomeDir()
-		return filepath.Join(home, "Library", "Application Support", appslug)
+		return homeJoin("Library", "Application Support", appslug)
 	case "windows":
 		if appData := os.Getenv("APPDATA"); appData != "" {
 			return filepath.Join(appData, appslug)
 		}
 		return filepath.Join(os.Getenv("USERPROFILE"), "AppData", "Roaming", appslug)
 	default:
-		home, _ := os.UserHomeDir()
-		return filepath.Join(home, "."+appslug, "data")
+		return homeJoin("."+appslug, "data")
 	}
 }
 
-// UserRuntimeDir return user runtime dir.
+// UserRuntimeDir returns the runtime directory of the application.
+//
+// Resolution order on unix: RUNTIME_DIRECTORY (service manager provided),
+// /run/<slug> for root, $XDG_RUNTIME_DIR/<slug>, /run/user/<uid>/<slug> and
+// finally a per-user <tmp>/<slug>-<uid>. The result is a path only; use
+// [EnsurePrivateDir] to create it safely.
 func UserRuntimeDir(appslug string) string {
 	return runtimeDir(appslug)
 }
 
 // UserStateDir returns the platform path for shared state data.
+//
+// When a service manager provides STATE_DIRECTORY (systemd StateDirectory=) it
+// is used as is. An empty string is returned when no location can be
+// determined.
 func UserStateDir(appslug string) string {
+	if dir := managedDir("STATE_DIRECTORY"); dir != "" {
+		return dir
+	}
 	switch runtime.GOOS {
 	case "linux":
 		if stateHome := os.Getenv("XDG_STATE_HOME"); stateHome != "" {
 			return filepath.Join(stateHome, appslug)
 		}
-		home, _ := os.UserHomeDir()
-		return filepath.Join(home, ".local", "state", appslug)
+		return homeJoin(".local", "state", appslug)
 	case "darwin":
-		home, _ := os.UserHomeDir()
-		return filepath.Join(home, "Library", "Application Support", appslug, "State")
+		return homeJoin("Library", "Application Support", appslug, "State")
 	case "windows":
 		if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
 			return filepath.Join(localAppData, appslug, "State")
 		}
 		return filepath.Join(os.Getenv("USERPROFILE"), "AppData", "Local", appslug, "State")
 	default:
-		home, _ := os.UserHomeDir()
-		return filepath.Join(home, "."+appslug, "state")
+		return homeJoin("."+appslug, "state")
 	}
 }

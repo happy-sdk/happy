@@ -11,8 +11,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -30,29 +28,7 @@ func availableSpace(path string) (uint64, error) {
 }
 
 func runtimeDir(appslug string) string {
-	uid := os.Getuid()
-
-	// Root user: use system-wide /run directory
-	if uid == 0 {
-		if runtime.GOOS == "openbsd" {
-			return filepath.Join("/var/run", appslug)
-		}
-		return filepath.Join("/run", appslug)
-	}
-
-	// Non-root user: prefer XDG_RUNTIME_DIR
-	if runtimeDir := os.Getenv("XDG_RUNTIME_DIR"); runtimeDir != "" {
-		return filepath.Join(runtimeDir, appslug)
-	}
-
-	// Fallback 1: Standard user runtime directory
-	userRuntimeDir := filepath.Join("/run/user", strconv.Itoa(uid), appslug)
-	if IsDir(filepath.Dir(userRuntimeDir)) {
-		return userRuntimeDir
-	}
-
-	// Fallback 2: Use /tmp if /run/user is not available
-	return filepath.Join("/tmp", appslug)
+	return resolveRuntimeDir(appslug, os.Getuid(), os.Getenv, IsDir, os.TempDir())
 }
 
 func fileStat(f *os.File) (FileInfo, error) {
