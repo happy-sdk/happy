@@ -7,8 +7,10 @@ package taskrunner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -395,4 +397,50 @@ func TestRunnerRunLogsPipeCloseError(t *testing.T) {
 	// slog, not returned as an error, so Run()'s own return value here isn't
 	// the point of this test.
 	_ = tr.Run()
+}
+
+func TestRunnerRunLongOutputLine(t *testing.T) {
+	old := newProgram
+	var mu sync.Mutex
+	var outs []string
+	newProgram = func(m tea.Model, opts ...tea.ProgramOption) *tea.Program {
+		opts = append(opts, tea.WithInput(nil), tea.WithoutRenderer(),
+			tea.WithFilter(func(_ tea.Model, msg tea.Msg) tea.Msg {
+				if om, ok := msg.(OutputMsg); ok {
+					mu.Lock()
+					outs = append(outs, string(om))
+					mu.Unlock()
+				}
+				return msg
+			}))
+		return old(m, opts...)
+	}
+	t.Cleanup(func() { newProgram = old })
+
+	long := strings.Repeat("a", 200000)
+	tr := New("root")
+	tr.Add("task", func(ex *Executor) (res Result) {
+		fmt.Println(long)
+		fmt.Println("after")
+		return Success("ok")
+	})
+
+	errc := make(chan error, 1)
+	go func() { errc <- tr.Run() }()
+	select {
+	case err := <-errc:
+		testutils.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run hung on a very long output line")
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	var gotLong, gotAfter bool
+	for _, o := range outs {
+		gotLong = gotLong || o == "\r"+long
+		gotAfter = gotAfter || o == "\rafter"
+	}
+	testutils.Assert(t, gotLong, "expected long line to be forwarded")
+	testutils.Assert(t, gotAfter, "expected later line to be forwarded")
 }
