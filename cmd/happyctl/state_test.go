@@ -8,11 +8,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 
 	"github.com/happy-sdk/happy/addons/devel/project"
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/vars/varflag"
 	"github.com/happy-sdk/happy/sdk/action"
 	"github.com/happy-sdk/happy/sdk/session"
@@ -23,8 +23,8 @@ func newProjectDir(t *testing.T, extra string) string {
 	t.Helper()
 	dir := t.TempDir()
 	body := "version: \"1\"\n" + extra
-	if err := os.WriteFile(filepath.Join(dir, project.ConfigFileName), []byte(body), 0o600); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, os.WriteFile(filepath.Join(dir, project.ConfigFileName), []byte(body), 0o600)) {
+		t.FailNow()
 	}
 	return dir
 }
@@ -34,8 +34,8 @@ func openedState(t *testing.T, extra string) *state {
 	t.Helper()
 	s := &state{}
 	s.markFound(newProjectDir(t, extra))
-	if err := s.open(nil); err != nil {
-		t.Fatalf("open: %v", err)
+	if !testutils.NoError(t, s.open(nil), "open") {
+		t.FailNow()
 	}
 	return s
 }
@@ -48,8 +48,8 @@ func withGo(t *testing.T, present bool) {
 		return
 	}
 	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\n"), 0o700); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\n"), 0o700)) {
+		t.FailNow()
 	}
 	t.Setenv("PATH", bin)
 }
@@ -57,20 +57,20 @@ func withGo(t *testing.T, present bool) {
 func releaseArgs(t *testing.T, argv ...string) action.Args {
 	t.Helper()
 	fs, err := varflag.NewFlagSet("release", 0)
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	for _, name := range []string{"skip-lint", "skip-tests", "skip-remote-checks", "dirty"} {
 		f, err := varflag.Bool(name, false, "")
-		if err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, err) {
+			t.FailNow()
 		}
-		if err := fs.Add(f); err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, fs.Add(f)) {
+			t.FailNow()
 		}
 	}
-	if err := fs.Parse(append([]string{"release"}, argv...)); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, fs.Parse(append([]string{"release"}, argv...))) {
+		t.FailNow()
 	}
 	return action.NewArgs(fs)
 }
@@ -78,37 +78,29 @@ func releaseArgs(t *testing.T, argv ...string) action.Args {
 func TestProjectBeforeOpen(t *testing.T) {
 	s := &state{}
 	prj, err := s.Project()
-	if !errors.Is(err, project.ErrOpeningProject) || prj != nil {
-		t.Errorf("Project() = %v, %v; want ErrOpeningProject", prj, err)
-	}
-	if s.Found() {
-		t.Error("Found() true on zero state")
-	}
-	if err := s.open(nil); !errors.Is(err, project.ErrOpeningProject) {
-		t.Errorf("open without found = %v", err)
-	}
+	testutils.ErrorIs(t, err, project.ErrOpeningProject, "Project() want ErrOpeningProject")
+	testutils.Nil(t, prj, "Project() must be nil")
+	testutils.Assert(t, !s.Found(), "Found() true on zero state")
+	testutils.ErrorIs(t, s.open(nil), project.ErrOpeningProject, "open without found")
 }
 
 func TestMarkFoundAndOpen(t *testing.T) {
 	s := &state{}
 	dir := newProjectDir(t, "")
 	s.markFound(dir)
-	if !s.Found() {
-		t.Fatal("Found() false after markFound")
+	if !testutils.Assert(t, s.Found(), "Found() false after markFound") {
+		t.FailNow()
 	}
-	if _, err := s.Project(); !errors.Is(err, project.ErrOpeningProject) {
-		t.Errorf("Project() before open = %v", err)
-	}
-	if err := s.open(nil); err != nil {
-		t.Fatal(err)
+	_, err := s.Project()
+	testutils.ErrorIs(t, err, project.ErrOpeningProject, "Project() before open")
+	if !testutils.NoError(t, s.open(nil)) {
+		t.FailNow()
 	}
 	prj, err := s.Project()
-	if err != nil || prj == nil {
-		t.Fatalf("Project() = %v, %v", prj, err)
+	if !testutils.NoError(t, err) || !testutils.NotNil(t, prj) {
+		t.FailNow()
 	}
-	if prj.Dir().Path != dir {
-		t.Errorf("dir = %q, want %q", prj.Dir().Path, dir)
-	}
+	testutils.Equal(t, dir, prj.Dir().Path, "dir")
 }
 
 func TestOpenSeam(t *testing.T) {
@@ -119,15 +111,10 @@ func TestOpenSeam(t *testing.T) {
 		return nil, wantErr
 	}}
 	s.markFound("/some/dir")
-	if err := s.open(nil); !errors.Is(err, wantErr) {
-		t.Errorf("open = %v, want %v", err, wantErr)
-	}
-	if gotDir != "/some/dir" {
-		t.Errorf("seam dir = %q", gotDir)
-	}
-	if _, err := s.Project(); !errors.Is(err, project.ErrOpeningProject) {
-		t.Errorf("failed open must leave project unset, got %v", err)
-	}
+	testutils.ErrorIs(t, s.open(nil), wantErr, "open")
+	testutils.Equal(t, "/some/dir", gotDir, "seam dir")
+	_, err := s.Project()
+	testutils.ErrorIs(t, err, project.ErrOpeningProject, "failed open must leave project unset")
 }
 
 func TestStateConcurrent(t *testing.T) {
@@ -141,12 +128,9 @@ func TestStateConcurrent(t *testing.T) {
 		go func() { defer wg.Done(); _ = s.open(nil) }()
 	}
 	wg.Wait()
-	if !s.Found() {
-		t.Error("not found after concurrent markFound")
-	}
-	if _, err := s.Project(); err != nil {
-		t.Errorf("Project(): %v", err)
-	}
+	testutils.Assert(t, s.Found(), "not found after concurrent markFound")
+	_, err := s.Project()
+	testutils.NoError(t, err, "Project()")
 }
 
 func TestDisableProjectMissing(t *testing.T) {
@@ -158,54 +142,43 @@ func TestDisableProjectMissing(t *testing.T) {
 		"release": s.disableRelease,
 		"test":    s.disableTest,
 	} {
-		err := fn()
-		if err == nil || !strings.Contains(err.Error(), "not inside a happy project") {
-			t.Errorf("%s: got %v", name, err)
+		if err := fn(); testutils.Error(t, err, name) {
+			testutils.ContainsString(t, err.Error(), "not inside a happy project", name)
 		}
 	}
 }
 
 func TestDisableLint(t *testing.T) {
-	if err := openedState(t, "linter:\n  enabled: false\n").disableLint(); err == nil ||
-		!strings.Contains(err.Error(), "linting disabled") {
-		t.Errorf("disabled: got %v", err)
+	if err := openedState(t, "linter:\n  enabled: false\n").disableLint(); testutils.Error(t, err, "disabled") {
+		testutils.ContainsString(t, err.Error(), "linting disabled", "disabled")
 	}
-	if err := openedState(t, "linter:\n  enabled: true\n").disableLint(); err != nil {
-		t.Errorf("enabled: got %v", err)
-	}
+	testutils.NoError(t, openedState(t, "linter:\n  enabled: true\n").disableLint(), "enabled")
 	// found but never opened
 	s := &state{}
 	s.markFound(t.TempDir())
-	if err := s.disableLint(); !errors.Is(err, project.ErrOpeningProject) {
-		t.Errorf("unopened: got %v", err)
-	}
+	testutils.ErrorIs(t, s.disableLint(), project.ErrOpeningProject, "unopened")
 }
 
 func TestDisableRelease(t *testing.T) {
 	withGo(t, true)
-	if err := openedState(t, "releaser:\n  enabled: false\n").disableRelease(); err == nil ||
-		!strings.Contains(err.Error(), "releaser disabled") {
-		t.Errorf("disabled: got %v", err)
+	if err := openedState(t, "releaser:\n  enabled: false\n").disableRelease(); testutils.Error(t, err, "disabled") {
+		testutils.ContainsString(t, err.Error(), "releaser disabled", "disabled")
 	}
-	if err := openedState(t, "releaser:\n  enabled: true\n").disableRelease(); err != nil {
-		t.Errorf("enabled: got %v", err)
-	}
+	testutils.NoError(t, openedState(t, "releaser:\n  enabled: true\n").disableRelease(), "enabled")
 	s := openedState(t, "releaser:\n  enabled: true\n")
 	withGo(t, false)
-	if err := s.disableRelease(); err == nil || !strings.Contains(err.Error(), "go toolchain not found") {
-		t.Errorf("no go: got %v", err)
+	if err := s.disableRelease(); testutils.Error(t, err, "no go") {
+		testutils.ContainsString(t, err.Error(), "go toolchain not found", "no go")
 	}
 }
 
 func TestDisableTest(t *testing.T) {
 	s := openedState(t, "")
 	withGo(t, true)
-	if err := s.disableTest(); err != nil {
-		t.Errorf("with go: %v", err)
-	}
+	testutils.NoError(t, s.disableTest(), "with go")
 	withGo(t, false)
-	if err := s.disableTest(); err == nil || !strings.Contains(err.Error(), "go toolchain not found") {
-		t.Errorf("no go: got %v", err)
+	if err := s.disableTest(); testutils.Error(t, err, "no go") {
+		testutils.ContainsString(t, err.Error(), "go toolchain not found", "no go")
 	}
 }
 
@@ -232,21 +205,15 @@ func TestBeforeRelease(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			s := openedState(t, tc.cfg)
-			if err := s.beforeRelease(nil, releaseArgs(t, tc.argv...)); err != nil {
-				t.Fatal(err)
+			if !testutils.NoError(t, s.beforeRelease(nil, releaseArgs(t, tc.argv...))) {
+				t.FailNow()
 			}
-			if got := enabled(s, "linter.enabled"); got != tc.lint {
-				t.Errorf("linter.enabled = %v, want %v", got, tc.lint)
-			}
-			if got := enabled(s, "tests.enabled"); got != tc.tests {
-				t.Errorf("tests.enabled = %v, want %v", got, tc.tests)
-			}
+			testutils.Equal(t, tc.lint, enabled(s, "linter.enabled"), "linter.enabled")
+			testutils.Equal(t, tc.tests, enabled(s, "tests.enabled"), "tests.enabled")
 		})
 	}
 	// project not open
-	if err := (&state{}).beforeRelease(nil, releaseArgs(t)); !errors.Is(err, project.ErrOpeningProject) {
-		t.Errorf("unopened: got %v", err)
-	}
+	testutils.ErrorIs(t, (&state{}).beforeRelease(nil, releaseArgs(t)), project.ErrOpeningProject, "unopened")
 }
 
 func TestDoReleaseArgumentOrder(t *testing.T) {
@@ -264,30 +231,21 @@ func TestDoReleaseArgumentOrder(t *testing.T) {
 		calls := 0
 		s.release = func(_ *session.Context, prj *project.Project, dirty, remote bool) error {
 			calls++
-			if prj == nil {
-				t.Error("nil project")
-			}
-			if dirty != tc.dirty || remote != tc.remote {
-				t.Errorf("argv %v: dirty=%v remote=%v, want %v %v", tc.argv, dirty, remote, tc.dirty, tc.remote)
-			}
+			testutils.NotNil(t, prj, "nil project")
+			testutils.Assert(t, dirty == tc.dirty && remote == tc.remote,
+				"argv %v: dirty=%v remote=%v, want %v %v", tc.argv, dirty, remote, tc.dirty, tc.remote)
 			return nil
 		}
-		if err := s.doRelease(nil, releaseArgs(t, tc.argv...)); err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, s.doRelease(nil, releaseArgs(t, tc.argv...))) {
+			t.FailNow()
 		}
-		if calls != 1 {
-			t.Errorf("release called %d times", calls)
-		}
+		testutils.Equal(t, 1, calls, "release call count")
 	}
 	wantErr := errors.New("release failed")
 	s := openedState(t, "")
 	s.release = func(*session.Context, *project.Project, bool, bool) error { return wantErr }
-	if err := s.doRelease(nil, releaseArgs(t)); !errors.Is(err, wantErr) {
-		t.Errorf("got %v", err)
-	}
-	if err := (&state{}).doRelease(nil, releaseArgs(t)); !errors.Is(err, project.ErrOpeningProject) {
-		t.Errorf("unopened: got %v", err)
-	}
+	testutils.ErrorIs(t, s.doRelease(nil, releaseArgs(t)), wantErr)
+	testutils.ErrorIs(t, (&state{}).doRelease(nil, releaseArgs(t)), project.ErrOpeningProject, "unopened")
 }
 
 func TestCommandConstructors(t *testing.T) {
@@ -299,8 +257,8 @@ func TestCommandConstructors(t *testing.T) {
 		"test":     s.cmdProjectTest(),
 		"projects": cmdProjects(),
 	} {
-		if name != "projects" && c.Name() != name {
-			t.Errorf("name = %q, want %q", c.Name(), name)
+		if name != "projects" {
+			testutils.Equal(t, name, c.Name(), "name")
 		}
 	}
 }
@@ -308,51 +266,45 @@ func TestCommandConstructors(t *testing.T) {
 func TestInfoTable(t *testing.T) {
 	s := openedState(t, "linter:\n  enabled: true\n")
 	prj, err := s.Project()
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	out, err := infoTable(prj)
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	for _, want := range []string{"dir.path", prj.Dir().Path, "dir.has_config_file", "config.linter.enabled", "Schema version"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("output missing %q:\n%s", want, out)
-		}
+		testutils.ContainsString(t, out, want, "output missing %q", want)
 	}
 }
 
 func TestDiscover(t *testing.T) {
 	dir := newProjectDir(t, "")
 	sub := filepath.Join(dir, "a", "b")
-	if err := os.MkdirAll(sub, 0o755); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, os.MkdirAll(sub, 0o755)) {
+		t.FailNow()
 	}
 	s := &state{}
-	if err := s.discover(nil, sub); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, s.discover(nil, sub)) {
+		t.FailNow()
 	}
-	if !s.Found() {
-		t.Fatal("project not found from subdirectory")
+	if !testutils.Assert(t, s.Found(), "project not found from subdirectory") {
+		t.FailNow()
 	}
 	prj, err := s.Project()
-	if err != nil || prj.Dir().Path != dir {
-		t.Errorf("Project() = %v, %v; want dir %s", prj, err, dir)
+	if testutils.NoError(t, err) && testutils.NotNil(t, prj) {
+		testutils.Equal(t, dir, prj.Dir().Path, "project dir")
 	}
 
 	// No project: no error, not found, Project() still errors.
 	none := &state{}
-	if err := none.discover(nil, t.TempDir()); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, none.discover(nil, t.TempDir())) {
+		t.FailNow()
 	}
-	if none.Found() {
-		t.Error("Found() for dir without project")
-	}
+	testutils.Assert(t, !none.Found(), "Found() for dir without project")
 
 	// Open failure is propagated.
 	wantErr := errors.New("open failed")
 	bad := &state{openProject: func(*session.Context, string) (*project.Project, error) { return nil, wantErr }}
-	if err := bad.discover(nil, dir); !errors.Is(err, wantErr) {
-		t.Errorf("got %v", err)
-	}
+	testutils.ErrorIs(t, bad.discover(nil, dir), wantErr)
 }

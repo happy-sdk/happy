@@ -8,6 +8,7 @@ require (
 	github.com/happy-sdk/happy/addons/l10n v0.1.8
 	github.com/happy-sdk/happy/addons/mcp v0.1.6
 	github.com/happy-sdk/happy/pkg/branding v1.100.0
+	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.0
 	github.com/happy-sdk/happy/pkg/strings/textfmt v1.100.0
 	github.com/happy-sdk/happy/pkg/version v1.100.2
 )
@@ -45,7 +46,6 @@ require (
 	github.com/happy-sdk/happy/pkg/bitutils v1.100.0 // indirect
 	github.com/happy-sdk/happy/pkg/bytesize v1.100.0 // indirect
 	github.com/happy-sdk/happy/pkg/devel/goutils v1.100.2 // indirect
-	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.0 // indirect
 	github.com/happy-sdk/happy/pkg/fsutils v1.100.2 // indirect
 	github.com/happy-sdk/happy/pkg/i18n v1.200.3 // indirect
 	github.com/happy-sdk/happy/pkg/logging v1.100.1 // indirect
