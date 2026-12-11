@@ -44,6 +44,7 @@ func newBufLogger(sw *syncWriter) Logger {
 }
 
 func TestFuncPanicRecovery(t *testing.T) {
+	t.Parallel()
 	var buf syncWriter
 	cron := New(WithParser(secondParser),
 		WithChain(Recover(newBufLogger(&buf))))
@@ -67,6 +68,7 @@ func (d DummyJob) Run() {
 }
 
 func TestJobPanicRecovery(t *testing.T) {
+	t.Parallel()
 	var job DummyJob
 
 	var buf syncWriter
@@ -97,6 +99,7 @@ func TestNoEntries(t *testing.T) {
 
 // Start, stop, then add an entry. Verify entry doesn't run.
 func TestStopCausesJobsToNotRun(t *testing.T) {
+	t.Parallel()
 	wg := &sync.WaitGroup{}
 	wg.Add(1)
 
@@ -116,6 +119,7 @@ func TestStopCausesJobsToNotRun(t *testing.T) {
 
 // Add a job, start cron, expect it runs.
 func TestAddBeforeRunning(t *testing.T) {
+	t.Parallel()
 	wg := &sync.WaitGroup{}
 	wg.Add(1)
 
@@ -135,6 +139,7 @@ func TestAddBeforeRunning(t *testing.T) {
 
 // Start cron, add a job, expect it runs.
 func TestAddWhileRunning(t *testing.T) {
+	t.Parallel()
 	wg := &sync.WaitGroup{}
 	wg.Add(1)
 
@@ -153,10 +158,11 @@ func TestAddWhileRunning(t *testing.T) {
 
 // Test for #34. Adding a job after calling start results in multiple job invocations
 func TestAddWhileRunningWithDelay(t *testing.T) {
+	t.Parallel()
 	cron := newWithSeconds()
 	cron.Start()
 	defer cron.Stop()
-	time.Sleep(5 * time.Second)
+	time.Sleep(3 * time.Second)
 	var calls int64
 	_, err := cron.AddFunc("* * * * * *", func() { atomic.AddInt64(&calls, 1) })
 	testutils.NoError(t, err)
@@ -169,6 +175,7 @@ func TestAddWhileRunningWithDelay(t *testing.T) {
 
 // Add a job, remove a job, start cron, expect nothing runs.
 func TestRemoveBeforeRunning(t *testing.T) {
+	t.Parallel()
 	wg := &sync.WaitGroup{}
 	wg.Add(1)
 
@@ -188,6 +195,7 @@ func TestRemoveBeforeRunning(t *testing.T) {
 
 // Start cron, add a job, remove it, expect it doesn't run.
 func TestRemoveWhileRunning(t *testing.T) {
+	t.Parallel()
 	wg := &sync.WaitGroup{}
 	wg.Add(1)
 
@@ -206,6 +214,7 @@ func TestRemoveWhileRunning(t *testing.T) {
 
 // Test timing with Entries.
 func TestSnapshotEntries(t *testing.T) {
+	t.Parallel()
 	wg := &sync.WaitGroup{}
 	wg.Add(1)
 
@@ -231,6 +240,7 @@ func TestSnapshotEntries(t *testing.T) {
 // that the immediate entry runs immediately.
 // Also: Test that multiple jobs run in the same instant.
 func TestMultipleEntries(t *testing.T) {
+	t.Parallel()
 	wg := &sync.WaitGroup{}
 	wg.Add(2)
 
@@ -264,6 +274,7 @@ func TestMultipleEntries(t *testing.T) {
 
 // Test running the same job twice.
 func TestRunningJobTwice(t *testing.T) {
+	t.Parallel()
 	wg := &sync.WaitGroup{}
 	wg.Add(2)
 
@@ -289,6 +300,7 @@ func TestRunningJobTwice(t *testing.T) {
 }
 
 func TestRunningMultipleSchedules(t *testing.T) {
+	t.Parallel()
 	wg := &sync.WaitGroup{}
 	wg.Add(2)
 
@@ -318,6 +330,7 @@ func TestRunningMultipleSchedules(t *testing.T) {
 
 // Test that the cron is run in the local time zone (as opposed to UTC).
 func TestLocalTimezone(t *testing.T) {
+	t.Parallel()
 	wg := &sync.WaitGroup{}
 	wg.Add(2)
 
@@ -348,6 +361,7 @@ func TestLocalTimezone(t *testing.T) {
 
 // Test that the cron is run in the given time zone (as opposed to local).
 func TestNonLocalTimezone(t *testing.T) {
+	t.Parallel()
 	wg := &sync.WaitGroup{}
 	wg.Add(2)
 
@@ -409,6 +423,7 @@ func TestInvalidJobSpec(t *testing.T) {
 
 // Test blocking run method behaves as Start()
 func TestBlockingRun(t *testing.T) {
+	t.Parallel()
 	wg := &sync.WaitGroup{}
 	wg.Add(1)
 
@@ -436,6 +451,7 @@ func TestBlockingRun(t *testing.T) {
 
 // Test that double-running is a no-op
 func TestStartNoop(t *testing.T) {
+	t.Parallel()
 	var tickChan = make(chan struct{}, 2)
 
 	cron := newWithSeconds()
@@ -465,6 +481,7 @@ func TestStartNoop(t *testing.T) {
 
 // Simple test using Runnables.
 func TestJob(t *testing.T) {
+	t.Parallel()
 	wg := &sync.WaitGroup{}
 	wg.Add(1)
 
@@ -525,6 +542,7 @@ func TestJob(t *testing.T) {
 // Issue #206
 // Ensure that the next run of a job after removing an entry is accurate.
 func TestScheduleAfterRemoval(t *testing.T) {
+	t.Parallel()
 	var wg1 sync.WaitGroup
 	var wg2 sync.WaitGroup
 	wg1.Add(1)
@@ -588,6 +606,7 @@ func (*ZeroSchedule) Interval() time.Duration {
 
 // Tests that job without time does not run
 func TestJobWithZeroTimeDoesNotRun(t *testing.T) {
+	t.Parallel()
 	cron := newWithSeconds()
 	var calls int64
 	if _, err := cron.AddFunc("* * * * * *", func() { atomic.AddInt64(&calls, 1) }); err != nil {
@@ -603,6 +622,7 @@ func TestJobWithZeroTimeDoesNotRun(t *testing.T) {
 }
 
 func TestStopAndWait(t *testing.T) {
+	t.Parallel()
 	t.Run("nothing running, returns immediately", func(t *testing.T) {
 		cron := newWithSeconds()
 		cron.Start()
