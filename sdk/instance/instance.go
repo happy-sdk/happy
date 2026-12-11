@@ -6,6 +6,7 @@ package instance
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/sha1"
 	"encoding/hex"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -32,12 +34,30 @@ var Error = errors.New("instance error")
 
 type ID string
 
+var (
+	issuedMu  sync.Mutex
+	issuedIDs = make(map[ID]struct{})
+)
+
+// NewID returns a random 8 character hex ID. IDs are unique within the
+// process; across processes uniqueness is probabilistic.
 func NewID() ID {
-	hasher := sha1.New()
-	_, _ = fmt.Fprint(hasher, time.Now().UnixMilli())
-	hashSum := hasher.Sum(nil)
-	fullID := hex.EncodeToString(hashSum)
-	return ID(fullID[:8])
+	issuedMu.Lock()
+	defer issuedMu.Unlock()
+	for {
+		var b [4]byte
+		if _, err := rand.Read(b[:]); err != nil {
+			// crypto/rand failing is practically impossible; fall back to time.
+			hashSum := sha1.Sum([]byte(strconv.FormatInt(time.Now().UnixNano(), 10)))
+			copy(b[:], hashSum[:4])
+		}
+		id := ID(hex.EncodeToString(b[:]))
+		if _, dup := issuedIDs[id]; dup {
+			continue
+		}
+		issuedIDs[id] = struct{}{}
+		return id
+	}
 }
 
 func (id ID) String() string {
@@ -132,12 +152,11 @@ func verifyPidFile(sess *session.Context, pidfile os.DirEntry) (ok bool, err err
 		return false, err
 	}
 	pid := string(bytes.TrimSpace(data))
-	if pid == "" {
-		return false, nil
-	}
 	pidInt, err := strconv.Atoi(pid)
-	if err != nil {
-		return false, err
+	if err != nil || pidInt <= 0 {
+		sess.Log().Log(sess.Context(), logging.LevelNotice.Level(), "removing invalid pid file",
+			slog.String("file", pidfileAbs), slog.String("content", truncate(pid, 32)))
+		return false, removeStale(pidfileAbs)
 	}
 
 	p, err := os.FindProcess(pidInt)
@@ -145,8 +164,27 @@ func verifyPidFile(sess *session.Context, pidfile os.DirEntry) (ok bool, err err
 		return false, err
 	}
 	if err := p.Signal(syscall.Signal(0)); err != nil {
+		if errors.Is(err, syscall.EPERM) {
+			// process exists but belongs to another user
+			return true, nil
+		}
 		sess.Log().Log(sess.Context(), logging.LevelNotice.Level(), fmt.Sprintf("previous process %d: %s", pidInt, err.Error()))
-		return false, os.Remove(pidfileAbs)
+		return false, removeStale(pidfileAbs)
 	}
 	return true, nil
+}
+
+func removeStale(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func truncate(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n])
 }
