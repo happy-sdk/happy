@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
+	"github.com/happy-sdk/happy/pkg/fsutils"
 )
 
 func TestOpenWriteClose(t *testing.T) {
@@ -195,4 +196,68 @@ func TestNameAndDir(t *testing.T) {
 
 	testutils.Equal(t, "test.log", rf.Name(), "expected Name to return base filename")
 	testutils.Equal(t, tmpDir, rf.Dir(), "expected Dir to return containing directory")
+}
+
+// TestRotateRepeatedWithExtension is a regression test: the already rotated
+// base file DATE.log used to be parsed as sequence number DATE, so every
+// rotation after the first failed with ErrMaxSequence.
+func TestRotateRepeatedWithExtension(t *testing.T) {
+	tmpDir := t.TempDir()
+	fpath := filepath.Join(tmpDir, "a.log")
+
+	rf, err := Open(fpath)
+	if !testutils.NoError(t, err, "open") {
+		return
+	}
+	defer func() { _ = rf.Close() }()
+
+	st, err := fsutils.Stat(fpath)
+	if !testutils.NoError(t, err, "stat") {
+		return
+	}
+	date := st.Btime.Format("20060102")
+
+	for i, c := range []string{"A", "B", "C"} {
+		_, err = rf.Write([]byte(c))
+		if !testutils.NoError(t, err, "write") {
+			return
+		}
+		if !testutils.NoError(t, rf.Rotate(), "rotate %d", i) {
+			return
+		}
+	}
+
+	for name, want := range map[string]string{
+		date + ".log":       "A",
+		date + ".00001.log": "B",
+		date + ".00002.log": "C",
+	} {
+		data, err := os.ReadFile(filepath.Join(tmpDir, name))
+		if !testutils.NoError(t, err, "read %s", name) {
+			continue
+		}
+		testutils.Equal(t, want, string(data), name)
+	}
+	testutils.Equal(t, 4, rf.Rotations(), "rotations")
+
+	// Reopen: last rotated file and rotation count must be correct.
+	testutils.NoError(t, rf.Close(), "close")
+	rf2, err := Open(fpath)
+	if !testutils.NoError(t, err, "reopen") {
+		return
+	}
+	defer func() { _ = rf2.Close() }()
+	testutils.Equal(t, 3, rf2.Rotations(), "rotations after reopen")
+}
+
+func TestFindMaxSequenceInDirRejectsBaseFile(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"20261211.log", "20261211.00001.log", "20261211.x.log", "20261211.00003.txt"} {
+		if !testutils.NoError(t, os.WriteFile(filepath.Join(dir, n), nil, 0o600)) {
+			return
+		}
+	}
+	testutils.Equal(t, 1, findMaxSequenceInDir(dir, "20261211", ".log"))
+	testutils.Equal(t, 0, findMaxSequenceInDir(dir, "2026121", ".log"))
+	testutils.Equal(t, 0, findMaxSequenceInDir(dir, "20261211", ".bak"))
 }

@@ -415,7 +415,13 @@ func findMaxSequenceInDir(dir, nameWithoutExt, ext string) int {
 			continue
 		}
 
-		middle := strings.TrimPrefix(strings.TrimSuffix(name, ext), expectedPrefix)
+		// Prefix and suffix must not overlap: the rotated base file
+		// "nameWithoutExt+ext" has no sequence part.
+		if len(name) <= len(expectedPrefix)+len(ext) {
+			continue
+		}
+
+		middle := name[len(expectedPrefix) : len(name)-len(ext)]
 
 		if !isAllDigits(middle) {
 			continue
