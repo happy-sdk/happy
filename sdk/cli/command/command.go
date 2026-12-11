@@ -41,7 +41,19 @@ type Config struct {
 	MaxArgsErr settings.String
 	// SharedBeforeAction share Before action for all its subcommands
 	SharedBeforeAction settings.Bool `key:"shared_before_action" default:"false"`
-	// Indicates that the command should be executed immediately, without waiting for the full runtime setup.
+	// Immediate runs the command without booting the application: only the
+	// Before actions run and the session is dispatched as ready.
+	//
+	// An immediate command gets the session, so it can read app and addon
+	// settings and options, and look up addon APIs with happy.API. It does
+	// not get the engine, services (none are registered or started, so
+	// services.NewLoader has nothing to load), tick/tock actions, addon
+	// OnRegister callbacks or addon events. It is not tracked as an
+	// instance: it never counts toward app.instance.max and is never
+	// refused by it.
+	//
+	// Use it for status, control and hook commands that run beside a
+	// long-running service and only talk to it.
 	Immediate settings.Bool `key:"immediate" default:"false"`
 	// SkipSharedBefore indicates that the BeforeAlways any shared before actions provided
 	// by parent commands should be skipped.

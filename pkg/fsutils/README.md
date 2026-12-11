@@ -23,4 +23,6 @@ run it as the service account via `sudo -u`. Existing installations that do not
 set these variables keep their previous `HOME`/`XDG_*` locations.
 
 `app.instance.max` counts every tracked process of the app, including CLI and
-hook commands; leave it 0 on hosts where those run beside a service.
+hook commands, except commands configured `Immediate`, which skip boot and are
+not tracked. Make status/control/hook commands immediate, or leave the limit 0
+on hosts where regular commands run beside a service.

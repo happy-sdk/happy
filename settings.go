@@ -213,7 +213,10 @@ type InstanceSettings struct {
 	// itself in the pids directory counts, including short CLI and hook
 	// commands run beside a long-running service. Set it only when the
 	// application is meant to be the sole running process; leave it 0
-	// otherwise. When the limit is 0 and the pids directory is missing or not
+	// otherwise. Commands marked command.Config.Immediate skip boot, are not
+	// tracked and are never refused, so status, control and hook commands
+	// can run beside the service; see command.Config.Immediate for what
+	// they do not get (services, engine, tick/tock). When the limit is 0 and the pids directory is missing or not
 	// writable the instance runs untracked instead of failing; with a limit
 	// the start is refused because it can not be enforced.
 	Max settings.Uint `key:"max" default:"0" desc:"Maximum number of instances of the application that can be executed at the same time acquiring lockfile"`
