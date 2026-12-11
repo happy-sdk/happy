@@ -11,6 +11,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/i18n"
 	"golang.org/x/text/language"
 )
@@ -27,9 +28,7 @@ func TestExportedFuncName(t *testing.T) {
 	}
 	for _, c := range cases {
 		got := exportedFuncName(c.bundle, c.key)
-		if got != c.want {
-			t.Errorf("exportedFuncName(%q, %q) = %q, want %q", c.bundle, c.key, got, c.want)
-		}
+		testutils.Equal(t, c.want, got, "exportedFuncName(%q, %q)", c.bundle, c.key)
 	}
 }
 
@@ -48,9 +47,7 @@ func TestGoTypeForArgType(t *testing.T) {
 		{i18n.ArgTypeUnknown, "any"},
 	}
 	for _, c := range cases {
-		if got := goTypeForArgType(c.t); got != c.want {
-			t.Errorf("goTypeForArgType(%v) = %q, want %q", c.t, got, c.want)
-		}
+		testutils.Equal(t, c.want, goTypeForArgType(c.t), "goTypeForArgType(%v)", c.t)
 	}
 }
 
@@ -61,8 +58,8 @@ func TestGenerateTypedAccessors_Fixture(t *testing.T) {
 		{Key: "com.github.example.app.welcome"}, // no args
 	}
 	src, err := generateTypedAccessors("messages", "com.github.example.app", keys)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
 	got := string(src)
 
@@ -78,18 +75,15 @@ func TestGenerateTypedAccessors_Fixture(t *testing.T) {
 		`return i18n.T("com.github.example.app.welcome")`,
 	}
 	for _, w := range wants {
-		if !strings.Contains(got, w) {
-			t.Errorf("generated source missing %q\n---\n%s", w, got)
-		}
+		testutils.ContainsString(t, got, w, "generated source missing %q\n---\n%s", w, got)
 	}
 
 	// Deterministic ordering: Greeting < Items < Welcome by key.
 	gi := strings.Index(got, "func Greeting")
 	ii := strings.Index(got, "func Items")
 	wi := strings.Index(got, "func Welcome")
-	if !(gi < ii && ii < wi) {
-		t.Errorf("expected accessors ordered by key, got positions Greeting=%d Items=%d Welcome=%d", gi, ii, wi)
-	}
+	testutils.Assert(t, gi < ii && ii < wi,
+		"expected accessors ordered by key, got positions Greeting=%d Items=%d Welcome=%d", gi, ii, wi)
 }
 
 func TestGenerateTypedAccessors_KeywordArgNameIsEscaped(t *testing.T) {
@@ -106,17 +100,15 @@ func TestGenerateTypedAccessors_KeywordArgNameIsEscaped(t *testing.T) {
 		}},
 	}
 	src, err := generateTypedAccessors("messages", "com.github.example.app", keys)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
 	got := string(src)
 
-	if !strings.Contains(got, "type_ string") {
-		t.Errorf("expected the \"type\" arg's Go parameter to be escaped to \"type_\", got:\n%s", got)
-	}
-	if !strings.Contains(got, `"type", type_`) {
-		t.Errorf("expected the i18n.T call to pass the literal key \"type\" alongside the escaped type_ variable, got:\n%s", got)
-	}
+	testutils.ContainsString(t, got, "type_ string",
+		"expected the \"type\" arg's Go parameter to be escaped to \"type_\", got:\n%s", got)
+	testutils.ContainsString(t, got, `"type", type_`,
+		"expected the i18n.T call to pass the literal key \"type\" alongside the escaped type_ variable, got:\n%s", got)
 }
 
 // TestGenerateTypedAccessors_CurrencyImport is a regression test for a bug
@@ -132,16 +124,14 @@ func TestGenerateTypedAccessors_CurrencyImport(t *testing.T) {
 		}},
 	}
 	src, err := generateTypedAccessors("messages", "com.github.example.app", keys)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
 	got := string(src)
-	if !strings.Contains(got, `"golang.org/x/text/currency"`) {
-		t.Errorf("expected the golang.org/x/text/currency import, got:\n%s", got)
-	}
-	if !strings.Contains(got, "amount currency.Amount") {
-		t.Errorf("expected a currency.Amount parameter, got:\n%s", got)
-	}
+	testutils.ContainsString(t, got, `"golang.org/x/text/currency"`,
+		"expected the golang.org/x/text/currency import, got:\n%s", got)
+	testutils.ContainsString(t, got, "amount currency.Amount",
+		"expected a currency.Amount parameter, got:\n%s", got)
 }
 
 // TestGenerateTypedAccessors_NoCurrencyImportWhenUnused confirms the currency
@@ -153,12 +143,11 @@ func TestGenerateTypedAccessors_NoCurrencyImportWhenUnused(t *testing.T) {
 		{Key: "com.github.example.app.greeting", Args: []genArg{{Name: "name", GoType: "string"}}},
 	}
 	src, err := generateTypedAccessors("messages", "com.github.example.app", keys)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
-	if strings.Contains(string(src), "x/text/currency") {
-		t.Errorf("did not expect a currency import when no key uses one, got:\n%s", src)
-	}
+	testutils.Assert(t, !strings.Contains(string(src), "x/text/currency"),
+		"did not expect a currency import when no key uses one, got:\n%s", src)
 }
 
 func TestGenerateTypedAccessors_BlankIdentifierArgIsEscaped(t *testing.T) {
@@ -170,16 +159,14 @@ func TestGenerateTypedAccessors_BlankIdentifierArgIsEscaped(t *testing.T) {
 		{Key: "com.github.example.app.blank", Args: []genArg{{Name: "_", GoType: "string"}}},
 	}
 	src, err := generateTypedAccessors("messages", "com.github.example.app", keys)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
 	got := string(src)
-	if !strings.Contains(got, "__ string") {
-		t.Errorf("expected the \"_\" arg's Go parameter to be escaped, got:\n%s", got)
-	}
-	if !strings.Contains(got, `"_", __`) {
-		t.Errorf("expected the i18n.T call to pass the literal key \"_\" alongside the escaped __ variable, got:\n%s", got)
-	}
+	testutils.ContainsString(t, got, "__ string",
+		"expected the \"_\" arg's Go parameter to be escaped, got:\n%s", got)
+	testutils.ContainsString(t, got, `"_", __`,
+		"expected the i18n.T call to pass the literal key \"_\" alongside the escaped __ variable, got:\n%s", got)
 }
 
 func TestGenerateTypedAccessors_NameCollisionIsRejected(t *testing.T) {
@@ -191,12 +178,10 @@ func TestGenerateTypedAccessors_NameCollisionIsRejected(t *testing.T) {
 		{Key: "com.github.example.app.foo.bar.baz"},
 	}
 	_, err := generateTypedAccessors("messages", "com.github.example.app", keys)
-	if err == nil {
-		t.Fatal("expected an error for two keys colliding on the same generated function name")
+	if !testutils.Error(t, err, "expected an error for two keys colliding on the same generated function name") {
+		return
 	}
-	if !strings.Contains(err.Error(), "FooBarBaz") {
-		t.Errorf("expected the error to name the colliding function, got: %v", err)
-	}
+	testutils.ContainsString(t, err.Error(), "FooBarBaz", "expected the error to name the colliding function, got: %v", err)
 }
 
 // TestGenerateTypedAccessors_FromRegisteredBundle exercises the full path:
@@ -215,26 +200,24 @@ func TestGenerateTypedAccessors_FromRegisteredBundle(t *testing.T) {
 			}},
 		},
 	})
-	if err != nil {
-		t.Fatalf("register: %v", err)
+	if !testutils.NoError(t, err, "register") {
+		return
 	}
 	src, ok := i18n.GetBundleSourceLanguage("com.github.example.gentest")
-	if !ok || src != language.English {
-		t.Fatalf("expected known English source language, got %v ok=%v", src, ok)
+	if !testutils.Assert(t, ok && src == language.English, "expected known English source language, got %v ok=%v", src, ok) {
+		return
 	}
 	keys := collectBundleKeys("com.github.example.gentest", src)
-	if len(keys) != 2 {
-		t.Fatalf("expected 2 keys, got %d: %+v", len(keys), keys)
+	if !testutils.Equal(t, 2, len(keys), "keys: %+v", keys) {
+		return
 	}
 	out, gerr := generateTypedAccessors("messages", "com.github.example.gentest", keys)
-	if gerr != nil {
-		t.Fatalf("generate: %v", gerr)
+	if !testutils.NoError(t, gerr, "generate") {
+		return
 	}
 	s := string(out)
 	for _, w := range []string{"func Hello(count int, name string) string {", "func Plain() string {"} {
-		if !strings.Contains(s, w) {
-			t.Errorf("missing %q in:\n%s", w, s)
-		}
+		testutils.ContainsString(t, s, w, "missing %q in:\n%s", w, s)
 	}
 }
 
@@ -270,67 +253,69 @@ func TestGenerateTypedAccessors_FragmentDiscriminatorIncluded(t *testing.T) {
 			}},
 		},
 	})
-	if err != nil {
-		t.Fatalf("register: %v", err)
+	if !testutils.NoError(t, err, "register") {
+		return
 	}
 	src, ok := i18n.GetBundleSourceLanguage("com.github.example.fragtest")
-	if !ok {
-		t.Fatal("expected known source language")
+	if !testutils.Assert(t, ok, "expected known source language") {
+		return
 	}
 	keys := collectBundleKeys("com.github.example.fragtest", src)
-	if len(keys) != 1 || len(keys[0].Args) != 1 || keys[0].Args[0].Name != "gender" {
-		t.Fatalf("expected exactly one key with a \"gender\" arg, got %+v", keys)
+	if !testutils.Assert(t, len(keys) == 1 && len(keys[0].Args) == 1 && keys[0].Args[0].Name == "gender",
+		"expected exactly one key with a \"gender\" arg, got %+v", keys) {
+		return
 	}
 	out, gerr := generateTypedAccessors("messages", "com.github.example.fragtest", keys)
-	if gerr != nil {
-		t.Fatalf("generate: %v", gerr)
+	if !testutils.NoError(t, gerr, "generate") {
+		return
 	}
-	if !strings.Contains(string(out), "func Greeting(gender any) string {") {
-		t.Errorf("expected a gender parameter on the generated accessor, got:\n%s", out)
-	}
+	testutils.ContainsString(t, string(out), "func Greeting(gender any) string {",
+		"expected a gender parameter on the generated accessor, got:\n%s", out)
 }
 
 func TestExportedFuncNameMultiByte(t *testing.T) {
 	got := exportedFuncName("b", "b.été.x")
-	if got != "ÉtéX" {
-		t.Fatalf("got %q, want %q", got, "ÉtéX")
+	if !testutils.Equal(t, "ÉtéX", got) {
+		return
 	}
-	if !token.IsIdentifier(got) || !utf8.ValidString(got) {
-		t.Fatalf("%q is not a valid identifier", got)
+	if !testutils.Assert(t, token.IsIdentifier(got) && utf8.ValidString(got), "%q is not a valid identifier", got) {
+		return
 	}
 	// First rune that has no upper case is not exported; must be prefixed.
 	got = exportedFuncName("b", "b.日本")
-	if !ast.IsExported(got) || !token.IsIdentifier(got) {
-		t.Fatalf("%q is not an exported identifier", got)
-	}
+	testutils.Assert(t, ast.IsExported(got) && token.IsIdentifier(got), "%q is not an exported identifier", got)
 }
 
 func TestGenerateRejectsInvalidFuncName(t *testing.T) {
 	_, err := generateTypedAccessors("messages", "b", []genKey{{Key: "b.k$x"}})
-	if err == nil || !strings.Contains(err.Error(), "b.k$x") || strings.Contains(err.Error(), "did not gofmt") {
-		t.Fatalf("expected error naming the key, got %v", err)
+	if !testutils.Error(t, err, "expected error naming the key") ||
+		!testutils.ContainsString(t, err.Error(), "b.k$x", "expected error naming the key, got %v", err) ||
+		!testutils.Assert(t, !strings.Contains(err.Error(), "did not gofmt"), "error should not mention gofmt, got %v", err) {
+		return
 	}
 }
 
 func TestGenerateDuplicateParamNames(t *testing.T) {
 	keys := []genKey{{Key: "b.k", Args: []genArg{{"type", "string"}, {"type_", "string"}}}}
 	_, err := generateTypedAccessors("messages", "b", keys)
-	if err == nil || !strings.Contains(err.Error(), "type_") {
-		t.Fatalf("expected duplicate parameter error, got %v", err)
+	if !testutils.Error(t, err, "expected duplicate parameter error") {
+		return
 	}
+	testutils.ContainsString(t, err.Error(), "type_", "expected duplicate parameter error, got %v", err)
 }
 
 func TestGenerateInvalidPackageName(t *testing.T) {
 	for _, pkg := range []string{"my-pkg", "func", "1abc", "a b"} {
 		_, err := generateTypedAccessors(pkg, "b", []genKey{{Key: "b.k"}})
-		if err == nil {
-			t.Fatalf("%q: expected error", pkg)
+		if !testutils.Error(t, err, "%q: expected error", pkg) {
+			return
 		}
-		if strings.Contains(err.Error(), "did not gofmt") || strings.Contains(err.Error(), "i18n.T") {
-			t.Fatalf("%q: error should be readable, got %v", pkg, err)
+		if !testutils.Assert(t, !strings.Contains(err.Error(), "did not gofmt") && !strings.Contains(err.Error(), "i18n.T"),
+			"%q: error should be readable, got %v", pkg, err) {
+			return
 		}
-		if !strings.Contains(err.Error(), pkg) {
-			t.Fatalf("%q: error should name the package, got %v", pkg, err)
+		if !testutils.ContainsString(t, err.Error(), pkg, "%q: error should name the package, got %v", pkg, err) {
+			return
 		}
 	}
 }

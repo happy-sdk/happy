@@ -8,20 +8,22 @@ import (
 	"io"
 	"os"
 	"testing"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 // setStdin replaces os.Stdin with a pipe pre-filled with input and closed.
 func setStdin(t *testing.T, input string) {
 	t.Helper()
 	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
-	if _, err := io.WriteString(w, input); err != nil {
-		t.Fatal(err)
+	if _, err := io.WriteString(w, input); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
+	if err := w.Close(); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	old := os.Stdin
 	os.Stdin = r
@@ -48,12 +50,10 @@ func TestReadLine(t *testing.T) {
 			setStdin(t, tt.input)
 			for i, want := range tt.want {
 				got, err := readLine()
-				if err != nil {
-					t.Fatalf("call %d: unexpected error: %v", i, err)
+				if !testutils.NoError(t, err, "call %d: unexpected error", i) {
+					return
 				}
-				if got != want {
-					t.Errorf("call %d: got %q, want %q", i, got, want)
-				}
+				testutils.Equal(t, want, got, "call %d", i)
 			}
 		})
 	}

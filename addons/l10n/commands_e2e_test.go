@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/i18n"
 	"github.com/happy-sdk/happy/sdk/addon"
 	"github.com/happy-sdk/happy/sdk/cli/command"
@@ -46,8 +47,8 @@ func subcommandNames(t *testing.T, cmds []*command.Command) []string {
 
 	root := command.New("app", command.Config{}).WithSubCommands(cmds...)
 	cmd, _, err := command.Compile(root)
-	if err != nil {
-		t.Fatalf("compile: %v", err)
+	if !testutils.NoError(t, err, "compile") {
+		t.FailNow()
 	}
 	var names []string
 	for _, sc := range cmd.SubCommands() {
@@ -76,9 +77,7 @@ func TestCommandRespectsWithoutFlags(t *testing.T) {
 			cnf := DefaultCommandConfig()
 			tt.modify(&cnf)
 			got := subcommandNames(t, []*command.Command{Command(cnf)})
-			if !slices.Equal(got, tt.want) {
-				t.Errorf("subcommands = %v, want %v", got, tt.want)
-			}
+			testutils.Assert(t, slices.Equal(got, tt.want), "subcommands = %v, want %v", got, tt.want)
 		})
 	}
 }
@@ -91,9 +90,10 @@ func TestCommandWithoutAllSubcommandsFailsCompile(t *testing.T) {
 	os.Args = []string{"app", "l10n"}
 	root := command.New("app", command.Config{}).WithSubCommands(Command(cnf))
 	_, _, err := command.Compile(root)
-	if err == nil || !strings.Contains(err.Error(), "subcommand") {
-		t.Fatalf("err = %v, want a no-subcommand error", err)
+	if !testutils.Error(t, err, "want a no-subcommand error") {
+		return
 	}
+	testutils.ContainsString(t, err.Error(), "subcommand", "want a no-subcommand error, got %v", err)
 }
 
 func TestAddonRespectsConfig(t *testing.T) {
@@ -103,12 +103,12 @@ func TestAddonRespectsConfig(t *testing.T) {
 	cnf.WithoutGenerate = true
 
 	mgr := addon.NewManager()
-	if err := mgr.Add(Addon(cnf)); err != nil {
-		t.Fatalf("add: %v", err)
+	if err := mgr.Add(Addon(cnf)); !testutils.NoError(t, err, "add") {
+		return
 	}
 	cmds := mgr.Commands()
-	if len(cmds) != 1 || cmds[0].Name() != "loc" {
-		t.Fatalf("commands = %v, want exactly [loc]", cmds)
+	if !testutils.Assert(t, len(cmds) == 1 && cmds[0].Name() == "loc", "commands = %v, want exactly [loc]", cmds) {
+		return
 	}
 
 	old := os.Args
@@ -116,35 +116,32 @@ func TestAddonRespectsConfig(t *testing.T) {
 	os.Args = []string{"app", "loc"}
 	root := command.New("app", command.Config{}).WithSubCommands(cmds...)
 	cmd, _, err := command.Compile(root)
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
 	var got []string
 	for _, sc := range cmd.SubCommands() {
 		got = append(got, sc.Name)
 	}
 	slices.Sort(got)
-	if want := []string{"list", "report", "translate"}; !slices.Equal(got, want) {
-		t.Errorf("subcommands = %v, want %v", got, want)
-	}
+	want := []string{"list", "report", "translate"}
+	testutils.Assert(t, slices.Equal(got, want), "subcommands = %v, want %v", got, want)
 }
 
 func TestAddonDefaultConfig(t *testing.T) {
 	mgr := addon.NewManager()
-	if err := mgr.Add(Addon()); err != nil {
-		t.Fatalf("add: %v", err)
+	if err := mgr.Add(Addon()); !testutils.NoError(t, err, "add") {
+		return
 	}
 	cmds := mgr.Commands()
-	if len(cmds) != 1 || cmds[0].Name() != "l10n" {
-		t.Fatalf("commands = %v, want exactly [l10n]", cmds)
-	}
+	testutils.Assert(t, len(cmds) == 1 && cmds[0].Name() == "l10n", "commands = %v, want exactly [l10n]", cmds)
 }
 
 func readFile(t *testing.T, path string) string {
 	t.Helper()
 	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	return string(b)
 }
@@ -156,17 +153,17 @@ func TestSaveTranslationLayouts(t *testing.T) {
 		sess, cleanup := newTestSessionInModule(t, "github.com/acme/app", req...)
 		t.Cleanup(cleanup)
 		root, err := findModuleRoot(sess)
-		if err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, err) {
+			t.FailNow()
 		}
 		if yaml != "" {
-			if err := os.WriteFile(filepath.Join(root, ".happy.yaml"), []byte(yaml), 0o644); err != nil {
-				t.Fatal(err)
+			if err := os.WriteFile(filepath.Join(root, ".happy.yaml"), []byte(yaml), 0o644); !testutils.NoError(t, err) {
+				t.FailNow()
 			}
 		}
 		prefix, err := getAppModulePrefix(sess)
-		if err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, err) {
+			t.FailNow()
 		}
 		return sess, root, prefix
 	}
@@ -174,123 +171,96 @@ func TestSaveTranslationLayouts(t *testing.T) {
 	t.Run("per-lang preserves siblings and registers key", func(t *testing.T) {
 		sess, root, prefix := setup(t, "")
 		path := filepath.Join(root, "l10n", "et.json")
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); !testutils.NoError(t, err) {
+			return
 		}
-		if err := os.WriteFile(path, []byte(`{"other":{"keep":"me"}}`), 0o644); err != nil {
-			t.Fatal(err)
+		if err := os.WriteFile(path, []byte(`{"other":{"keep":"me"}}`), 0o644); !testutils.NoError(t, err) {
+			return
 		}
 		key := prefix + ".help.description"
 		got, err := saveTranslation(sess, language.Estonian, key, "Kirjeldus")
-		if err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, err) {
+			return
 		}
-		if got != path {
-			t.Errorf("path = %q, want %q", got, path)
-		}
+		testutils.Equal(t, path, got, "path")
 		m := readJSONFile(t, path)
-		if m["other"].(map[string]any)["keep"] != "me" {
-			t.Errorf("sibling key lost: %s", readFile(t, path))
-		}
-		if m["help"].(map[string]any)["description"] != "Kirjeldus" {
-			t.Errorf("key not written: %s", readFile(t, path))
-		}
-		if !i18nHas(key, language.Estonian, "Kirjeldus") {
-			t.Errorf("key %q not registered in i18n", key)
-		}
+		testutils.Equal[any](t, "me", m["other"].(map[string]any)["keep"], "sibling key lost: %s", readFile(t, path))
+		testutils.Equal[any](t, "Kirjeldus", m["help"].(map[string]any)["description"], "key not written: %s", readFile(t, path))
+		testutils.Assert(t, i18nHas(key, language.Estonian, "Kirjeldus"), "key %q not registered in i18n", key)
 	})
 
 	t.Run("unified layout nests under lang and preserves other langs", func(t *testing.T) {
 		sess, root, prefix := setup(t, "l10n:\n  layout: unified\n")
 		path := filepath.Join(root, "l10n", "translations.json")
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); !testutils.NoError(t, err) {
+			return
 		}
-		if err := os.WriteFile(path, []byte(`{"de":{"a":"b"}}`), 0o644); err != nil {
-			t.Fatal(err)
+		if err := os.WriteFile(path, []byte(`{"de":{"a":"b"}}`), 0o644); !testutils.NoError(t, err) {
+			return
 		}
 		key := prefix + ".help.title"
 		got, err := saveTranslation(sess, language.Estonian, key, "Pealkiri")
-		if err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, err) {
+			return
 		}
-		if got != path {
-			t.Errorf("path = %q, want %q", got, path)
-		}
+		testutils.Equal(t, path, got, "path")
 		m := readJSONFile(t, path)
-		if m["de"].(map[string]any)["a"] != "b" {
-			t.Errorf("other language lost: %s", readFile(t, path))
-		}
-		if m["et"].(map[string]any)["help"].(map[string]any)["title"] != "Pealkiri" {
-			t.Errorf("key not written: %s", readFile(t, path))
-		}
-		if !i18nHas(key, language.Estonian, "Pealkiri") {
-			t.Errorf("key %q not registered in i18n", key)
-		}
+		testutils.Equal[any](t, "b", m["de"].(map[string]any)["a"], "other language lost: %s", readFile(t, path))
+		testutils.Equal[any](t, "Pealkiri", m["et"].(map[string]any)["help"].(map[string]any)["title"], "key not written: %s", readFile(t, path))
+		testutils.Assert(t, i18nHas(key, language.Estonian, "Pealkiri"), "key %q not registered in i18n", key)
 	})
 
 	t.Run("dependency key goes to dependencies.json", func(t *testing.T) {
 		sess, root, _ := setup(t, "", "github.com/happy-sdk/happy/sdk/cli v1.0.0")
 		path := filepath.Join(root, "l10n", "dependencies.json")
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); !testutils.NoError(t, err) {
+			return
 		}
-		if err := os.WriteFile(path, []byte(`{"keepme":"x"}`), 0o644); err != nil {
-			t.Fatal(err)
+		if err := os.WriteFile(path, []byte(`{"keepme":"x"}`), 0o644); !testutils.NoError(t, err) {
+			return
 		}
 		key := "com.github.happy-sdk.happy.sdk.cli.flags.version"
 		got, err := saveTranslation(sess, language.Estonian, key, "Versioon")
-		if err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, err) {
+			return
 		}
-		if got != path {
-			t.Errorf("path = %q, want %q", got, path)
-		}
+		testutils.Equal(t, path, got, "path")
 		m := readJSONFile(t, path)
-		if m["keepme"] != "x" {
-			t.Errorf("existing key lost: %s", readFile(t, path))
-		}
+		testutils.Equal[any](t, "x", m["keepme"], "existing key lost: %s", readFile(t, path))
 		// extractRootKeyFromDeps splits the full key at the go.mod dependency, then setNestedValue nests per dot.
 		cur := any(m)
 		for _, p := range strings.Split("com.github.happy-sdk.happy.sdk.cli.et.flags.version", ".") {
 			next, ok := cur.(map[string]any)[p]
-			if !ok {
-				t.Fatalf("path segment %q missing: %s", p, readFile(t, path))
+			if !testutils.Assert(t, ok, "path segment %q missing: %s", p, readFile(t, path)) {
+				return
 			}
 			cur = next
 		}
-		if cur != "Versioon" {
-			t.Errorf("value = %v, want Versioon", cur)
-		}
-		if !i18nHas(key, language.Estonian, "Versioon") {
-			t.Errorf("key %q not registered in i18n", key)
-		}
-		if _, err := os.Stat(filepath.Join(root, "l10n", "et.json")); !os.IsNotExist(err) {
-			t.Errorf("dependency key must not create et.json, stat err: %v", err)
-		}
+		testutils.Equal(t, "Versioon", cur, "value")
+		testutils.Assert(t, i18nHas(key, language.Estonian, "Versioon"), "key %q not registered in i18n", key)
+		_, serr := os.Stat(filepath.Join(root, "l10n", "et.json"))
+		testutils.Assert(t, os.IsNotExist(serr), "dependency key must not create et.json, stat err: %v", serr)
 	})
 
 	t.Run("four-segment dependency nests lang right after the module root", func(t *testing.T) {
 		sess, root, _ := setup(t, "", "github.com/vendor/lib v1.0.0")
 		key := "com.github.vendor.lib.flags.version"
 		path, err := saveTranslation(sess, language.Estonian, key, "Versioon")
-		if err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, err) {
+			return
 		}
-		if path != filepath.Join(root, "l10n", "dependencies.json") {
-			t.Fatalf("unexpected path %q", path)
+		if !testutils.Equal(t, filepath.Join(root, "l10n", "dependencies.json"), path, "unexpected path") {
+			return
 		}
 		cur := any(readJSONFile(t, path))
 		for _, p := range strings.Split("com.github.vendor.lib.et.flags.version", ".") {
 			next, ok := cur.(map[string]any)[p]
-			if !ok {
-				t.Fatalf("path segment %q missing: %s", p, readFile(t, path))
+			if !testutils.Assert(t, ok, "path segment %q missing: %s", p, readFile(t, path)) {
+				return
 			}
 			cur = next
 		}
-		if cur != "Versioon" {
-			t.Errorf("value = %v, want Versioon", cur)
-		}
+		testutils.Equal(t, "Versioon", cur, "value")
 	})
 }
 
@@ -313,42 +283,39 @@ func TestTranslateNonInteractive(t *testing.T) {
 	t.Run("writes translation", func(t *testing.T) {
 		key := prefix + ".cmd.hello"
 		out := captureStdout(t, func() {
-			if err := execL10n(t, sess, "translate", "--lang", "et", key, "Tere"); err != nil {
-				t.Fatalf("unexpected error: %v", err)
+			if err := execL10n(t, sess, "translate", "--lang", "et", key, "Tere"); !testutils.NoError(t, err, "unexpected error") {
+				t.FailNow()
 			}
 		})
 		path := filepath.Join(root, "l10n", "et.json")
 		m := readJSONFile(t, path)
-		if m["cmd"].(map[string]any)["hello"] != "Tere" {
-			t.Errorf("file = %s", readFile(t, path))
-		}
-		if !strings.Contains(out, path) {
-			t.Errorf("stdout %q should mention %s", out, path)
-		}
-		if !i18nHas(key, language.Estonian, "Tere") {
-			t.Error("key not registered in i18n")
-		}
+		testutils.Equal[any](t, "Tere", m["cmd"].(map[string]any)["hello"], "file = %s", readFile(t, path))
+		testutils.ContainsString(t, out, path, "stdout %q should mention %s", out, path)
+		testutils.Assert(t, i18nHas(key, language.Estonian, "Tere"), "key not registered in i18n")
 	})
 
 	t.Run("invalid language", func(t *testing.T) {
 		err := execL10n(t, sess, "translate", "--lang", "xx-bad", prefix+".a", "v")
-		if err == nil || !strings.Contains(err.Error(), "invalid language") {
-			t.Fatalf("err = %v, want invalid language", err)
+		if !testutils.Error(t, err, "want invalid language") {
+			return
 		}
+		testutils.ContainsString(t, err.Error(), "invalid language", "want invalid language, got %v", err)
 	})
 
 	t.Run("too many args", func(t *testing.T) {
 		err := execL10n(t, sess, "translate", "--lang", "et", "a", "b", "c")
-		if err == nil || !strings.Contains(err.Error(), "positional arguments") {
-			t.Fatalf("err = %v, want positional arguments error", err)
+		if !testutils.Error(t, err, "want positional arguments error") {
+			return
 		}
+		testutils.ContainsString(t, err.Error(), "positional arguments", "want positional arguments error, got %v", err)
 	})
 
 	t.Run("key outside app prefix is rejected", func(t *testing.T) {
 		err := execL10n(t, sess, "translate", "--lang", "et", "other.key", "v")
-		if err == nil || !strings.Contains(err.Error(), "does not start with app module prefix") {
-			t.Fatalf("err = %v", err)
+		if !testutils.Error(t, err) {
+			return
 		}
+		testutils.ContainsString(t, err.Error(), "does not start with app module prefix", "got %v", err)
 	})
 }
 
@@ -365,8 +332,8 @@ func registerGenBundle(t *testing.T, bundle string) {
 			}},
 		},
 	})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 }
 
@@ -379,40 +346,36 @@ func TestGenerateCommand(t *testing.T) {
 	t.Run("--out writes file and creates parent dirs", func(t *testing.T) {
 		out := filepath.Join(t.TempDir(), "a", "b", "msgs.go")
 		stdout := captureStdout(t, func() {
-			if err := execL10n(t, sess, "generate", "--bundle", bundle, "--out", out, "--package", "msgs"); err != nil {
-				t.Fatalf("unexpected error: %v", err)
+			if err := execL10n(t, sess, "generate", "--bundle", bundle, "--out", out, "--package", "msgs"); !testutils.NoError(t, err, "unexpected error") {
+				t.FailNow()
 			}
 		})
 		src := readFile(t, out)
 		for _, w := range []string{"package msgs", "func Hello(name string) string {"} {
-			if !strings.Contains(src, w) {
-				t.Errorf("generated file missing %q:\n%s", w, src)
-			}
+			testutils.ContainsString(t, src, w, "generated file missing %q:\n%s", w, src)
 		}
-		if !strings.Contains(stdout, out) {
-			t.Errorf("stdout %q should mention %s", stdout, out)
-		}
+		testutils.ContainsString(t, stdout, out, "stdout %q should mention %s", stdout, out)
 	})
 
 	t.Run("unknown bundle", func(t *testing.T) {
 		out := filepath.Join(t.TempDir(), "x", "msgs.go")
 		err := execL10n(t, sess, "generate", "--bundle", "com.example.nope", "--out", out)
-		if err == nil || !strings.Contains(err.Error(), "no translation keys found") {
-			t.Fatalf("err = %v, want no translation keys found", err)
+		if !testutils.Error(t, err, "want no translation keys found") {
+			return
 		}
-		if _, serr := os.Stat(out); !os.IsNotExist(serr) {
-			t.Errorf("no file should be written, stat err: %v", serr)
+		if !testutils.ContainsString(t, err.Error(), "no translation keys found", "want no translation keys found, got %v", err) {
+			return
 		}
+		_, serr := os.Stat(out)
+		testutils.Assert(t, os.IsNotExist(serr), "no file should be written, stat err: %v", serr)
 	})
 
 	t.Run("without --out prints source", func(t *testing.T) {
 		stdout := captureStdout(t, func() {
-			if err := execL10n(t, sess, "generate", "--bundle", bundle); err != nil {
-				t.Fatalf("unexpected error: %v", err)
+			if err := execL10n(t, sess, "generate", "--bundle", bundle); !testutils.NoError(t, err, "unexpected error") {
+				t.FailNow()
 			}
 		})
-		if !strings.Contains(stdout, "package messages") || !strings.Contains(stdout, "func Hello(") {
-			t.Errorf("stdout = %s", stdout)
-		}
+		testutils.Assert(t, strings.Contains(stdout, "package messages") && strings.Contains(stdout, "func Hello("), "stdout = %s", stdout)
 	})
 }

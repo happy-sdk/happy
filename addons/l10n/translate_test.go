@@ -6,13 +6,13 @@ package l10n
 
 import (
 	"encoding/json"
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/i18n"
 	"github.com/happy-sdk/happy/sdk/session"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -32,9 +32,7 @@ func TestExtractRootKey(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.key, func(t *testing.T) {
 			got := extractRootKey(tt.key)
-			if got != tt.want {
-				t.Errorf("extractRootKey(%q) = %q, want %q", tt.key, got, tt.want)
-			}
+			testutils.Equal(t, tt.want, got, "extractRootKey(%q)", tt.key)
 		})
 	}
 }
@@ -59,9 +57,7 @@ func TestExtractRootKeyFromDeps(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.key, func(t *testing.T) {
-			if got := extractRootKeyFromDeps(tt.key, deps); got != tt.want {
-				t.Errorf("extractRootKeyFromDeps(%q) = %q, want %q", tt.key, got, tt.want)
-			}
+			testutils.Equal(t, tt.want, extractRootKeyFromDeps(tt.key, deps), "extractRootKeyFromDeps(%q)", tt.key)
 		})
 	}
 }
@@ -78,9 +74,7 @@ func TestSetNestedValue(t *testing.T) {
 				},
 			},
 		}
-		if !reflect.DeepEqual(m, want) {
-			t.Errorf("setNestedValue result = %#v, want %#v", m, want)
-		}
+		testutils.EqualAny(t, want, m, "setNestedValue result")
 	})
 
 	t.Run("reuses existing nested map", func(t *testing.T) {
@@ -92,35 +86,29 @@ func TestSetNestedValue(t *testing.T) {
 		setNestedValue(m, "cmd.help", "value")
 
 		cmd, ok := m["cmd"].(map[string]any)
-		if !ok {
-			t.Fatal("expected cmd to remain a map")
+		if !testutils.Assert(t, ok, "expected cmd to remain a map") {
+			return
 		}
-		if cmd["existing"] != "other" {
-			t.Error("expected existing sibling key to be preserved")
-		}
-		if cmd["help"] != "value" {
-			t.Error("expected help to be set to value")
-		}
+		testutils.Equal[any](t, "other", cmd["existing"], "expected existing sibling key to be preserved")
+		testutils.Equal[any](t, "value", cmd["help"], "expected help to be set to value")
 	})
 
 	t.Run("single-level key", func(t *testing.T) {
 		m := map[string]any{}
 		setNestedValue(m, "key", "value")
-		if m["key"] != "value" {
-			t.Errorf("expected m[key] = value, got %v", m["key"])
-		}
+		testutils.Equal[any](t, "value", m["key"], "m[key]")
 	})
 }
 
 func readJSONFile(t *testing.T, path string) map[string]any {
 	t.Helper()
 	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("failed to read %s: %v", path, err)
+	if !testutils.NoError(t, err, "failed to read %s", path) {
+		t.FailNow()
 	}
 	var m map[string]any
-	if err := json.Unmarshal(data, &m); err != nil {
-		t.Fatalf("failed to parse %s: %v", path, err)
+	if err := json.Unmarshal(data, &m); !testutils.NoError(t, err, "failed to parse %s", path) {
+		t.FailNow()
 	}
 	return m
 }
@@ -131,21 +119,17 @@ func TestWriteAppTranslationPerLang(t *testing.T) {
 	cnf := defaultL10nFileConfig()
 
 	path, err := writeAppTranslation(l10nDir, cnf, language.Estonian, "help.description", "Abi")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
-	if want := filepath.Join(l10nDir, "et.json"); path != want {
-		t.Errorf("path = %q, want %q", path, want)
-	}
+	testutils.Equal(t, filepath.Join(l10nDir, "et.json"), path, "path")
 
 	m := readJSONFile(t, path)
 	help, ok := m["help"].(map[string]any)
-	if !ok {
-		t.Fatalf("expected nested help map, got %#v", m)
+	if !testutils.Assert(t, ok, "expected nested help map, got %#v", m) {
+		return
 	}
-	if help["description"] != "Abi" {
-		t.Errorf("help.description = %v, want %q", help["description"], "Abi")
-	}
+	testutils.Equal[any](t, "Abi", help["description"], "help.description")
 }
 
 func TestWriteAppTranslationPerLangPreservesSiblingKeys(t *testing.T) {
@@ -153,22 +137,18 @@ func TestWriteAppTranslationPerLangPreservesSiblingKeys(t *testing.T) {
 	l10nDir := filepath.Join(dir, "l10n")
 	cnf := defaultL10nFileConfig()
 
-	if _, err := writeAppTranslation(l10nDir, cnf, language.German, "help.description", "Hilfe"); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if _, err := writeAppTranslation(l10nDir, cnf, language.German, "help.description", "Hilfe"); !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
 	path, err := writeAppTranslation(l10nDir, cnf, language.German, "help.usage", "Verwendung")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
 
 	m := readJSONFile(t, path)
 	help := m["help"].(map[string]any)
-	if help["description"] != "Hilfe" {
-		t.Errorf("expected earlier sibling key help.description to survive, got %v", help["description"])
-	}
-	if help["usage"] != "Verwendung" {
-		t.Errorf("help.usage = %v, want %q", help["usage"], "Verwendung")
-	}
+	testutils.Equal[any](t, "Hilfe", help["description"], "expected earlier sibling key help.description to survive")
+	testutils.Equal[any](t, "Verwendung", help["usage"], "help.usage")
 }
 
 func TestWriteAppTranslationUnifiedPreservesOtherLanguages(t *testing.T) {
@@ -176,33 +156,27 @@ func TestWriteAppTranslationUnifiedPreservesOtherLanguages(t *testing.T) {
 	l10nDir := filepath.Join(dir, "l10n")
 	cnf := l10nFileConfig{Layout: string(layoutUnified)}
 
-	if _, err := writeAppTranslation(l10nDir, cnf, language.German, "help.description", "Hilfe"); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if _, err := writeAppTranslation(l10nDir, cnf, language.German, "help.description", "Hilfe"); !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
 	path, err := writeAppTranslation(l10nDir, cnf, language.Estonian, "help.description", "Abi")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
-	if want := filepath.Join(l10nDir, defaultUnifiedFilename); path != want {
-		t.Errorf("path = %q, want %q", path, want)
-	}
+	testutils.Equal(t, filepath.Join(l10nDir, defaultUnifiedFilename), path, "path")
 
 	m := readJSONFile(t, path)
 
 	de, ok := m["de"].(map[string]any)
-	if !ok {
-		t.Fatalf("expected the earlier-saved German entry to still be present, got %#v", m)
+	if !testutils.Assert(t, ok, "expected the earlier-saved German entry to still be present, got %#v", m) {
+		return
 	}
 	deHelp := de["help"].(map[string]any)
-	if deHelp["description"] != "Hilfe" {
-		t.Errorf("expected German translation saved first to survive the Estonian save, got %v", deHelp["description"])
-	}
+	testutils.Equal[any](t, "Hilfe", deHelp["description"], "expected German translation saved first to survive the Estonian save")
 
 	et := m["et"].(map[string]any)
 	etHelp := et["help"].(map[string]any)
-	if etHelp["description"] != "Abi" {
-		t.Errorf("et.help.description = %v, want %q", etHelp["description"], "Abi")
-	}
+	testutils.Equal[any](t, "Abi", etHelp["description"], "et.help.description")
 }
 
 func TestWriteAppTranslationUnifiedCustomFilename(t *testing.T) {
@@ -211,12 +185,10 @@ func TestWriteAppTranslationUnifiedCustomFilename(t *testing.T) {
 	cnf := l10nFileConfig{Layout: string(layoutUnified), Filename: "strings.json"}
 
 	path, err := writeAppTranslation(l10nDir, cnf, language.French, "greeting", "Bonjour")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
-	if want := filepath.Join(l10nDir, "strings.json"); path != want {
-		t.Errorf("path = %q, want %q", path, want)
-	}
+	testutils.Equal(t, filepath.Join(l10nDir, "strings.json"), path, "path")
 }
 
 func TestWriteDependencyTranslationPreservesOtherEntries(t *testing.T) {
@@ -233,26 +205,20 @@ func TestWriteDependencyTranslationPreservesOtherEntries(t *testing.T) {
 	rootA := "vendorone"
 	rootB := "vendortwo"
 
-	if _, err := writeDependencyTranslation(l10nDir, rootA, language.German, "flags.version", "Version"); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if _, err := writeDependencyTranslation(l10nDir, rootA, language.German, "flags.version", "Version"); !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
 	path, err := writeDependencyTranslation(l10nDir, rootB, language.German, "greeting", "Hallo")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
-	if want := filepath.Join(l10nDir, "dependencies.json"); path != want {
-		t.Errorf("path = %q, want %q", path, want)
-	}
+	testutils.Equal(t, filepath.Join(l10nDir, "dependencies.json"), path, "path")
 
 	m := readJSONFile(t, path)
 	a := m[rootA].(map[string]any)["de"].(map[string]any)
-	if a["flags"].(map[string]any)["version"] != "Version" {
-		t.Errorf("expected earlier dependency entry for %s to survive", rootA)
-	}
+	testutils.Equal[any](t, "Version", a["flags"].(map[string]any)["version"], "expected earlier dependency entry for %s to survive", rootA)
 	b := m[rootB].(map[string]any)["de"].(map[string]any)
-	if b["greeting"] != "Hallo" {
-		t.Errorf("greeting = %v, want %q", b["greeting"], "Hallo")
-	}
+	testutils.Equal[any](t, "Hallo", b["greeting"], "greeting")
 }
 
 func TestSaveTranslationRejectsNonBoundaryPrefix(t *testing.T) {
@@ -260,12 +226,12 @@ func TestSaveTranslationRejectsNonBoundaryPrefix(t *testing.T) {
 	defer cleanup()
 
 	prefix, err := getAppModulePrefix(sess)
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	root, err := findModuleRoot(sess)
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 
 	for _, key := range []string{
@@ -275,12 +241,11 @@ func TestSaveTranslationRejectsNonBoundaryPrefix(t *testing.T) {
 	} {
 		t.Run(key, func(t *testing.T) {
 			path, err := saveTranslation(sess, language.English, key, "v")
-			if err == nil {
-				t.Fatalf("expected error for key %q, got path %q", key, path)
+			if !testutils.Error(t, err, "expected error for key %q, got path %q", key, path) {
+				return
 			}
-			if _, serr := os.Stat(filepath.Join(root, "l10n")); !os.IsNotExist(serr) {
-				t.Errorf("l10n dir should not exist after rejected key, stat err: %v", serr)
-			}
+			_, serr := os.Stat(filepath.Join(root, "l10n"))
+			testutils.Assert(t, os.IsNotExist(serr), "l10n dir should not exist after rejected key, stat err: %v", serr)
 		})
 	}
 }
@@ -289,8 +254,8 @@ func TestSaveTranslationRejectsNonBoundaryPrefix(t *testing.T) {
 func captureStdout(t *testing.T, fn func()) string {
 	t.Helper()
 	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	old := os.Stdout
 	os.Stdout = w
@@ -307,17 +272,17 @@ func TestTranslateSpecificKeyInteractive(t *testing.T) {
 		sess, cleanup := newTestSessionInModule(t, "github.com/acme/app")
 		t.Cleanup(cleanup)
 		prefix, err := getAppModulePrefix(sess)
-		if err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, err) {
+			t.FailNow()
 		}
 		root, err := findModuleRoot(sess)
-		if err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, err) {
+			t.FailNow()
 		}
 		i18n.Initialize(language.English)
 		reg := func(tag language.Tag, key, v string) {
-			if err := i18n.RegisterTranslation(tag, key, v); err != nil {
-				t.Fatal(err)
+			if err := i18n.RegisterTranslation(tag, key, v); !testutils.NoError(t, err) {
+				t.FailNow()
 			}
 		}
 		// every built-in language but the fallback lacks ".missing".
@@ -335,13 +300,11 @@ func TestTranslateSpecificKeyInteractive(t *testing.T) {
 		sess, prefix, root := setup(t)
 		setStdin(t, "x\n")
 		out := captureStdout(t, func() {
-			if err := translateSpecificKeyInteractive(sess, prefix+".missing"); err != nil {
-				t.Fatalf("unexpected error: %v", err)
+			if err := translateSpecificKeyInteractive(sess, prefix+".missing"); !testutils.NoError(t, err, "unexpected error") {
+				t.FailNow()
 			}
 		})
-		if strings.Contains(out, "already fully translated") {
-			t.Errorf("key reported as fully translated:\n%s", out)
-		}
+		testutils.Assert(t, !strings.Contains(out, "already fully translated"), "key reported as fully translated:\n%s", out)
 		var found bool
 		_ = filepath.WalkDir(filepath.Join(root, "l10n"), func(p string, d fs.DirEntry, err error) error {
 			if err == nil && !d.IsDir() {
@@ -351,32 +314,27 @@ func TestTranslateSpecificKeyInteractive(t *testing.T) {
 			}
 			return nil
 		})
-		if !found {
-			t.Errorf("et translation was not written under %s", root)
-		}
+		testutils.Assert(t, found, "et translation was not written under %s", root)
 	})
 
 	t.Run("complete key writes nothing", func(t *testing.T) {
 		sess, prefix, root := setup(t)
 		setStdin(t, "x\n")
 		out := captureStdout(t, func() {
-			if err := translateSpecificKeyInteractive(sess, prefix+".complete"); err != nil {
-				t.Fatalf("unexpected error: %v", err)
+			if err := translateSpecificKeyInteractive(sess, prefix+".complete"); !testutils.NoError(t, err, "unexpected error") {
+				t.FailNow()
 			}
 		})
-		if !strings.Contains(out, "already fully translated") {
-			t.Errorf("expected fully translated message, got:\n%s", out)
-		}
-		if _, err := os.Stat(filepath.Join(root, "l10n")); !os.IsNotExist(err) {
-			t.Errorf("l10n dir should not exist, stat err: %v", err)
-		}
+		testutils.ContainsString(t, out, "already fully translated", "expected fully translated message, got:\n%s", out)
+		_, err := os.Stat(filepath.Join(root, "l10n"))
+		testutils.Assert(t, os.IsNotExist(err), "l10n dir should not exist, stat err: %v", err)
 	})
 
 	t.Run("unknown key errors", func(t *testing.T) {
 		sess, prefix, _ := setup(t)
 		captureStdout(t, func() {
-			if err := translateSpecificKeyInteractive(sess, prefix+".nope"); err == nil {
-				t.Fatal("expected error for unknown key")
+			if err := translateSpecificKeyInteractive(sess, prefix+".nope"); !testutils.Error(t, err, "expected error for unknown key") {
+				t.FailNow()
 			}
 		})
 	})

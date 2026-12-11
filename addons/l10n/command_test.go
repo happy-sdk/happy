@@ -6,9 +6,9 @@ package l10n
 
 import (
 	"os"
-	"strings"
 	"testing"
 
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/i18n"
 	"github.com/happy-sdk/happy/sdk/cli/command"
 	"github.com/happy-sdk/happy/sdk/session"
@@ -17,22 +17,17 @@ import (
 
 func TestDefaultCommandConfig(t *testing.T) {
 	cnf := DefaultCommandConfig()
-	if cnf.Name != "l10n" {
-		t.Errorf("Name = %q, want %q", cnf.Name, "l10n")
-	}
-	if cnf.WithoutReport || cnf.WithoutList || cnf.WithoutTranslate || cnf.WithoutGenerate || cnf.WithoutTUI {
-		t.Error("expected all subcommands to be enabled by default")
-	}
+	testutils.Equal(t, "l10n", cnf.Name, "Name")
+	testutils.Assert(t, !(cnf.WithoutReport || cnf.WithoutList || cnf.WithoutTranslate || cnf.WithoutGenerate || cnf.WithoutTUI),
+		"expected all subcommands to be enabled by default")
 }
 
 func TestCommandBuildsWithoutError(t *testing.T) {
 	cmd := Command(DefaultCommandConfig())
-	if err := cmd.Err(); err != nil {
-		t.Fatalf("Command() with default config returned error: %v", err)
+	if !testutils.NoError(t, cmd.Err(), "Command() with default config returned error") {
+		return
 	}
-	if cmd.Name() != "l10n" {
-		t.Errorf("Name() = %q, want %q", cmd.Name(), "l10n")
-	}
+	testutils.Equal(t, "l10n", cmd.Name(), "Name()")
 }
 
 func TestCommandWithoutSubcommands(t *testing.T) {
@@ -58,8 +53,8 @@ func TestCommandWithoutSubcommands(t *testing.T) {
 			cnf := DefaultCommandConfig()
 			tt.modify(&cnf)
 			cmd := Command(cnf)
-			if err := cmd.Err(); err != nil {
-				t.Fatalf("Command() returned error: %v", err)
+			if !testutils.NoError(t, cmd.Err(), "Command() returned error") {
+				return
 			}
 		})
 	}
@@ -68,32 +63,32 @@ func TestCommandWithoutSubcommands(t *testing.T) {
 func TestSubcommandConstructors(t *testing.T) {
 	t.Run("l10nReport", func(t *testing.T) {
 		cmd := l10nReport()
-		if err := cmd.Err(); err != nil {
-			t.Fatalf("l10nReport() returned error: %v", err)
+		if !testutils.NoError(t, cmd.Err(), "l10nReport() returned error") {
+			return
 		}
 	})
 	t.Run("l10nList", func(t *testing.T) {
 		cmd := l10nList()
-		if err := cmd.Err(); err != nil {
-			t.Fatalf("l10nList() returned error: %v", err)
+		if !testutils.NoError(t, cmd.Err(), "l10nList() returned error") {
+			return
 		}
 	})
 	t.Run("l10nTranslate", func(t *testing.T) {
 		cmd := l10nTranslate()
-		if err := cmd.Err(); err != nil {
-			t.Fatalf("l10nTranslate() returned error: %v", err)
+		if !testutils.NoError(t, cmd.Err(), "l10nTranslate() returned error") {
+			return
 		}
 	})
 	t.Run("l10nGenerate", func(t *testing.T) {
 		cmd := l10nGenerate()
-		if err := cmd.Err(); err != nil {
-			t.Fatalf("l10nGenerate() returned error: %v", err)
+		if !testutils.NoError(t, cmd.Err(), "l10nGenerate() returned error") {
+			return
 		}
 	})
 	t.Run("l10nTUI", func(t *testing.T) {
 		cmd := l10nTUI()
-		if err := cmd.Err(); err != nil {
-			t.Fatalf("l10nTUI() returned error: %v", err)
+		if !testutils.NoError(t, cmd.Err(), "l10nTUI() returned error") {
+			return
 		}
 	})
 }
@@ -133,16 +128,20 @@ func TestTranslateCommandAcceptsPositionalArgs(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := execTranslate(t, sess, tt.args...)
-			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
+			if !testutils.Error(t, err, "want error containing %q", tt.wantErr) {
+				return
+			}
+			if !testutils.ContainsString(t, err.Error(), tt.wantErr) {
+				return
 			}
 		})
 	}
 
 	t.Run("more than two args rejected", func(t *testing.T) {
 		err := execTranslate(t, sess, "--lang", "et", "a", "b", "c")
-		if err == nil || !strings.Contains(err.Error(), "positional arguments") {
-			t.Fatalf("err = %v, want max positional arguments error", err)
+		if !testutils.Error(t, err, "want max positional arguments error") {
+			return
 		}
+		testutils.ContainsString(t, err.Error(), "positional arguments")
 	})
 }
