@@ -570,6 +570,7 @@ func TailReaderLines(ctx context.Context, r io.Reader, n int) iter.Seq[string] {
 
 // ReadLastLines returns an iterator over the last n lines of a ReadSeeker.
 // This is a pure iterator version without context cancellation.
+// If n <= 0 no lines are yielded.
 func ReadLastLines(rs io.ReadSeeker, n int) iter.Seq2[string, error] {
 	return func(yield func(string, error) bool) {
 		lines, err := readLastLines(rs, n)
@@ -589,6 +590,9 @@ func ReadLastLines(rs io.ReadSeeker, n int) iter.Seq2[string, error] {
 // and scans backward to collect lines, restoring the seeker to the end afterward.
 // It assumes the seeker is positioned arbitrarily.
 func readLastLines(rs io.ReadSeeker, n int) ([]string, error) {
+	if n <= 0 {
+		return nil, nil
+	}
 	// Seek to end to get file size
 	endPos, err := rs.Seek(0, io.SeekEnd)
 	if err != nil {

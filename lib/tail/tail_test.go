@@ -1420,3 +1420,18 @@ func TestTailReaderLinesStopsOnError(t *testing.T) {
 	got := slices.Collect(TailReaderLines(context.Background(), &brokenSeeker{}, 2))
 	testutils.Equal(t, 0, len(got), "expected TailReaderLines to stop without yielding on error")
 }
+
+func TestReadLastLinesNonPositive(t *testing.T) {
+	for _, n := range []int{-5, -1, 0} {
+		var got []string
+		for line, err := range ReadLastLines(strings.NewReader("a\nb\n"), n) {
+			if err != nil {
+				t.Fatalf("n=%d: unexpected error: %v", n, err)
+			}
+			got = append(got, line)
+		}
+		if len(got) != 0 {
+			t.Errorf("n=%d: got %v, want no lines", n, got)
+		}
+	}
+}
