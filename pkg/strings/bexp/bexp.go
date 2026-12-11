@@ -111,11 +111,13 @@ func ParseValid(expr string) (res []string, err error) {
 // Error can be ErrEmptyResult if parsing provided str results no paths
 // or first error of os.MkdirAll.
 func MkdirAll(expr string, perm os.FileMode) error {
-	if p, err := ParseValid(expr); err == nil || errors.Is(err, ErrUnchangedBraceExpansion) {
-		for _, dir := range p {
-			if err := os.MkdirAll(dir, perm); err != nil {
-				return err
-			}
+	p, err := ParseValid(expr)
+	if err != nil && !errors.Is(err, ErrUnchangedBraceExpansion) {
+		return err
+	}
+	for _, dir := range p {
+		if err := os.MkdirAll(dir, perm); err != nil {
+			return err
 		}
 	}
 	return nil

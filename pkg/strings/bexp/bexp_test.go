@@ -7,10 +7,13 @@ package bexp
 import (
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 func notEqualMsg(want, got interface{}) string {
@@ -531,4 +534,18 @@ func TestMkdirAllError(t *testing.T) {
 	if err := MkdirAll(treeexp, 0750); err == nil {
 		t.Error(err)
 	}
+}
+
+func TestMkdirAllEmpty(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	err := MkdirAll("", 0o750)
+	if !testutils.ErrorIs(t, err, ErrEmptyResult) {
+		return
+	}
+	entries, rerr := os.ReadDir(dir)
+	if !testutils.NoError(t, rerr) {
+		return
+	}
+	testutils.Equal(t, 0, len(entries))
 }
