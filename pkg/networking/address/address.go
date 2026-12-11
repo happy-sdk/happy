@@ -80,32 +80,43 @@ func (a *Address) String() string {
 	return a.url.String()
 }
 
+// Path returns the address as a URL string with the query removed.
+// Despite its name it is not just the path component: the scheme, host and
+// any fragment are kept (happy://h/inst/x?a=b#f becomes happy://h/inst/x#f).
+// The receiver is not modified.
 func (a *Address) Path() string {
 	urlCopy := *a.url
 	urlCopy.RawQuery = ""
 	return urlCopy.String()
 }
 
+// Host returns the lower-cased host of the address.
 func (a *Address) Host() string {
 	return a.host
 }
 
+// URL returns the underlying URL. It is not a copy; do not modify it.
 func (a *Address) URL() *url.URL {
 	return a.url
 }
 
+// Query returns the parsed query values of the address, without the fragment.
 func (a *Address) Query() url.Values {
 	return a.url.Query()
 }
 
+// Instance returns the lower-cased instance, the first path element.
+// It is empty for a host-only address from FromModule with an empty module.
 func (a *Address) Instance() string {
 	return a.instance
 }
 
+// ReverseDNS returns the reversed-domain form of the module path, or empty.
 func (a *Address) ReverseDNS() string {
 	return a.reversedns
 }
 
+// Module returns the go module path as given to FromModule, or empty.
 func (a *Address) Module() string {
 	return a.module
 }
@@ -256,7 +267,8 @@ func reverseDns(u string) string {
 	return rdns
 }
 
-// Current returns format of current application happy proto address.
+// Current returns the happy address of the current application: this host and
+// an instance derived from the main module path (suffixed "-test" under go test).
 func Current() (*Address, error) {
 	var name string
 	if info, available := debug.ReadBuildInfo(); available {
@@ -272,13 +284,7 @@ func Current() (*Address, error) {
 
 	} else {
 		pc, _, _, _ := runtime.Caller(0)
-		ps := strings.Split(runtime.FuncForPC(pc).Name(), ".")
-		pl := len(ps)
-		if ps[pl-2][0] == '(' {
-			name = strings.Join(ps[0:pl-2], ".")
-		} else {
-			name = strings.Join(ps[0:pl-1], ".")
-		}
+		name = moduleFromFuncName(runtime.FuncForPC(pc).Name())
 	}
 	host, err := os.Hostname()
 	if err != nil {
@@ -291,7 +297,19 @@ func Current() (*Address, error) {
 	return FromModule(host, name)
 }
 
-// Current returns format of current application happy proto address.
+// moduleFromFuncName strips the function (and receiver) from a fully
+// qualified function name, leaving the package path.
+func moduleFromFuncName(fn string) string {
+	ps := strings.Split(fn, ".")
+	pl := len(ps)
+	if pl >= 2 && ps[pl-2][0] == '(' {
+		return strings.Join(ps[0:pl-2], ".")
+	}
+	return strings.Join(ps[0:pl-1], ".")
+}
+
+// CurrentForDepth is like Current but, when build info has no module path,
+// derives the name from the caller d frames up the stack.
 func CurrentForDepth(d int) (*Address, error) {
 	var name string
 	if info, available := debug.ReadBuildInfo(); available {
@@ -307,13 +325,7 @@ func CurrentForDepth(d int) (*Address, error) {
 	}
 	if name == "" {
 		pc, _, _, _ := runtime.Caller(d)
-		ps := strings.Split(runtime.FuncForPC(pc).Name(), ".")
-		pl := len(ps)
-		if ps[pl-2][0] == '(' {
-			name = strings.Join(ps[0:pl-2], ".")
-		} else {
-			name = strings.Join(ps[0:pl-1], ".")
-		}
+		name = moduleFromFuncName(runtime.FuncForPC(pc).Name())
 	}
 	host, err := os.Hostname()
 	if err != nil {

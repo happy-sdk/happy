@@ -7,6 +7,7 @@ package address
 import (
 	"errors"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -158,4 +159,125 @@ func TestResolveServiceRejectsOtherHost(t *testing.T) {
 
 	_, err = a.ResolveService("happy://H/inst/service/x")
 	testutils.NoError(t, err)
+}
+
+func TestAccessorsWithQueryAndFragment(t *testing.T) {
+	a, err := Parse("happy://H/Inst/X?a=b&c=d#f")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "happy://h/inst/X?a=b&c=d#f", a.String())
+	// Path drops the query only; the fragment stays.
+	testutils.Equal(t, "happy://h/inst/X#f", a.Path())
+	testutils.Equal(t, "inst", a.Instance())
+	testutils.Equal(t, "b", a.Query().Get("a"))
+	testutils.Equal(t, "d", a.Query().Get("c"))
+	testutils.Equal(t, "f", a.URL().Fragment)
+	testutils.Equal(t, "/inst/X", a.URL().Path)
+	// Path must not mutate the address.
+	testutils.Equal(t, "a=b&c=d", a.URL().RawQuery)
+}
+
+func TestParseErrors(t *testing.T) {
+	_, err := Parse("")
+	testutils.Error(t, err)
+	_, err = Parse("happy://h/%zz")
+	testutils.Error(t, err)
+}
+
+func TestParseRelativeIsRootedAtCurrent(t *testing.T) {
+	cur, err := Current()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.True(t, strings.HasSuffix(cur.Instance(), "-test"), cur.Instance())
+	a, err := Parse("x")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, cur.Host(), a.Host())
+	testutils.Equal(t, cur.Instance(), a.Instance())
+	testutils.Equal(t, cur.String()+"/x", a.String())
+}
+
+func TestCurrentForDepth(t *testing.T) {
+	a, err := CurrentForDepth(0)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	cur, err := Current()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, cur.String(), a.String())
+	testutils.True(t, strings.HasSuffix(a.Instance(), "-test"), a.Instance())
+}
+
+func TestResolveService(t *testing.T) {
+	a, err := Parse("happy://h/inst")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	s, err := a.ResolveService("foo")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "happy://h/inst/service/foo", s.String())
+
+	s, err = a.ResolveService("happy://h/inst/service/bar")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "happy://h/inst/service/bar", s.String())
+
+	for _, in := range []string{
+		"../x",
+		"service/../..",
+		"happy://h/inst/other/x",
+		"happy://h/%zz",
+	} {
+		_, err := a.ResolveService(in)
+		testutils.Error(t, err, in)
+	}
+}
+
+// ".../servicefoo" is a literal path element below the service root, so it
+// stays inside the service namespace and is accepted.
+func TestResolveServiceLiteralDots(t *testing.T) {
+	a, err := Parse("happy://h/inst")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	s, err := a.ResolveService(".../servicefoo")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "happy://h/inst/service/.../servicefoo", s.String())
+}
+
+func TestFromModuleEmptyHostAndModule(t *testing.T) {
+	_, err := FromModule("", "")
+	if testutils.Error(t, err) {
+		testutils.True(t, errors.Is(err, ErrAddr))
+	}
+	a, err := FromModule("H", "")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "happy://h/", a.String())
+	testutils.Equal(t, "", a.Instance())
+	testutils.Equal(t, "", a.Module())
+}
+
+func TestFromModuleDropsInvalidChars(t *testing.T) {
+	a, err := FromModule("h", "Github.com/A/B C!")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "com-github-a-bc", a.Instance())
+}
+
+func TestModuleFromFuncName(t *testing.T) {
+	testutils.Equal(t, "github.com/a/b", moduleFromFuncName("github.com/a/b.Func"))
+	testutils.Equal(t, "github.com/a/b", moduleFromFuncName("github.com/a/b.(*T).Method"))
 }
