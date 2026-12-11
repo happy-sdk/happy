@@ -382,35 +382,43 @@ func (opts *Options) load(key string) (opt Option, loaded bool) {
 	return opt, true
 }
 
-func (opts *Options) Range(cb func(opt Option) bool) {
+// snapshot returns copies of all options sorted by key, taken under a single
+// read lock.
+func (opts *Options) snapshot() []Option {
 	opts.mu.RLock()
 	defer opts.mu.RUnlock()
-
 	keys := make([]string, 0, len(opts.db))
 	for k := range opts.db {
 		keys = append(keys, k)
 	}
-
 	sort.Strings(keys)
+	snap := make([]Option, 0, len(keys))
 	for _, k := range keys {
-		opt := opts.Get(k)
+		opt, _ := opts.load(k)
+		snap = append(snap, opt)
+	}
+	return snap
+}
+
+// Range calls cb for each Option sorted by key, until cb returns false.
+// Options are snapshotted before the first call and the lock is released, so
+// cb may safely call other Options methods, including Set. Changes made during
+// iteration are not reflected in the remaining Options passed to cb.
+func (opts *Options) Range(cb func(opt Option) bool) {
+	for _, opt := range opts.snapshot() {
 		if !cb(opt) {
 			return
 		}
 	}
 }
 
+// All returns an iterator over Options sorted by key. It has the same
+// semantics as Range: the snapshot is taken when All is called.
 func (opts *Options) All() iter.Seq[Option] {
-	opts.mu.RLock()
-	defer opts.mu.RUnlock()
-	keys := make([]string, 0, len(opts.db))
-	for k := range opts.db {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
+	snap := opts.snapshot()
 	return func(yield func(Option) bool) {
-		for _, k := range keys {
-			if !yield(opts.Get(k)) {
+		for _, opt := range snap {
+			if !yield(opt) {
 				return
 			}
 		}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/vars"
@@ -427,4 +428,69 @@ func TestAddFailureLeavesNoHooks(t *testing.T) {
 	testutils.Error(t, err)
 	_, hasP := s.opts.parsers["p"]
 	testutils.False(t, hasP)
+}
+
+func TestRangeCallbackSetNoDeadlock(t *testing.T) {
+	spec, err := New("a", NewOption("k", "x"), NewOption("j", "x"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	opts, err := spec.Seal()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		var keys []string
+		opts.Range(func(opt Option) bool {
+			keys = append(keys, opt.Key())
+			_ = opts.Get(opt.Key())
+			testutils.NoError(t, opts.Set(opt.Key(), "y"))
+			return true
+		})
+		testutils.Equal(t, "j,k", fmt.Sprint(keys[0], ",", keys[1]))
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("deadlock: Range callback calling Set did not return")
+	}
+	testutils.Equal(t, "y", opts.Get("k").String())
+}
+
+func TestRangeConcurrentSet(t *testing.T) {
+	spec, err := New("a", NewOption("k", "x"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	opts, err := spec.Seal()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 200; j++ {
+				_ = opts.Set("k", j)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 200; j++ {
+				opts.Range(func(Option) bool { return true })
+				for range opts.All() {
+				}
+			}
+		}()
+	}
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("deadlock in concurrent Set + Range")
+	}
 }
