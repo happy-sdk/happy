@@ -2,6 +2,20 @@
 //
 // Copyright © 2025 The Happy Authors
 
+// Package bytesize parses and formats byte sizes in both SI (base 10) and IEC
+// (base 2) units.
+//
+// IECSize counts bytes with binary prefixes (1 KiB = 1024 bytes) and SISize
+// with decimal prefixes (1 kB = 1000 bytes). Both implement Size. Values are
+// stored as uint64, so the largest representable size is 2^64-1 bytes (just
+// under 16 EiB); zettabyte and yottabyte units are not supported.
+//
+// Parse converts text such as "1.5 GB" or "64 MiB" to a Size, choosing the
+// type from the unit. String formats a size for display, rounding to one
+// decimal place; use Bytes or MarshalSetting when the exact count matters.
+//
+// SISize.String uses the SI-conventional lowercase "kB" for kilobytes, whereas
+// the constant is named KB. Parse accepts either spelling.
 package bytesize
 
 import (
@@ -53,6 +67,12 @@ func (s IECSize) MarshalSetting() ([]byte, error) {
 	return strconv.AppendUint(nil, uint64(s), 10), nil
 }
 
+// UnmarshalSetting restores an IECSize from a setting value. It accepts the
+// plain decimal byte count written by MarshalSetting, which is restored
+// exactly, and otherwise falls back to Parse for hand-edited values such as
+// "1.5 GiB". Surrounding whitespace is ignored. A fallback value written with
+// an SI unit ("1 GB") is converted to its byte count and stored as an IECSize.
+// It returns an error if the text is neither form or exceeds 2^64-1 bytes.
 func (s *IECSize) UnmarshalSetting(data []byte) error {
 	n, err := parseSetting(data)
 	if err != nil {
@@ -96,6 +116,12 @@ func (s SISize) MarshalSetting() ([]byte, error) {
 	return strconv.AppendUint(nil, uint64(s), 10), nil
 }
 
+// UnmarshalSetting restores an SISize from a setting value. It accepts the
+// plain decimal byte count written by MarshalSetting, which is restored
+// exactly, and otherwise falls back to Parse for hand-edited values such as
+// "1.5 GB". Surrounding whitespace is ignored. A fallback value written with
+// an IEC unit ("1 GiB") is converted to its byte count and stored as an SISize.
+// It returns an error if the text is neither form or exceeds 2^64-1 bytes.
 func (s *SISize) UnmarshalSetting(data []byte) error {
 	n, err := parseSetting(data)
 	if err != nil {
@@ -163,7 +189,22 @@ var (
 	}
 )
 
-// Parse parses a string like "1.5 GB" or "1024 MiB" into a Size (SISize or IECSize).
+// Parse parses a string like "1.5 GB" or "1024 MiB" into a Size, which is an
+// SISize or an IECSize depending on the unit.
+//
+// The input is a number followed by an optional unit, with optional whitespace
+// between them. Units are case-insensitive and are matched as follows:
+//
+//   - "B", "kB", "MB", "GB", "TB", "PB", "EB" and the bare single letters
+//     "k", "m", "g", "t", "p", "e" are SI (powers of 1000) and yield an SISize.
+//   - "KiB", "MiB", "GiB", "TiB", "PiB", "EiB" and the short forms "Ki", "Mi",
+//     "Gi", "Ti", "Pi", "Ei" are IEC (powers of 1024) and yield an IECSize.
+//   - No unit at all means bytes and yields an IECSize, whereas an explicit
+//     "B" yields an SISize. Both have the same byte count.
+//
+// ZB, YB, ZiB, YiB and their short forms are not accepted: they do not fit in
+// 64 bits. A result of 2^64 bytes or more is rejected as too large. Signs,
+// exponents and other unit names return an error.
 //
 // Leading and trailing whitespace is ignored. Integers without a fraction are
 // parsed exactly (no float64 rounding); fractional values use float64 math.
