@@ -100,3 +100,29 @@ func TestFromCommitsMultipleEntriesOneUnrecognized(t *testing.T) {
 	testutils.Equal(t, 1, len(r.Entries()), "expected only the recognized entry to be recorded")
 	testutils.Equal(t, "kept", r.Entries()[0].Subject, "unexpected surviving subject")
 }
+
+func TestParseGitLogBangBreaking(t *testing.T) {
+	log := strings.Join([]string{
+		commitBlock("aaa1111", "aaa1111full", "Jane Doe", "feat!: x"),
+		commitBlock("bbb2222", "bbb2222full", "Jane Doe", "fix(scope)!: y"),
+	}, "\n")
+
+	r, err := ParseGitLog(log)
+	testutils.NoError(t, err)
+	testutils.Equal(t, 2, len(r.Entries()), "expected both commits as regular entries")
+	testutils.Equal(t, "feat", r.Entries()[0].Typ.Typ, "unexpected first type")
+	testutils.Equal(t, "x", r.Entries()[0].Subject, "unexpected first subject")
+	testutils.Equal(t, "fix", r.Entries()[1].Typ.Typ, "unexpected second type")
+	testutils.Equal(t, "scope", r.Entries()[1].Typ.Scope, "scope should be kept")
+	testutils.Equal(t, 2, len(r.Breaking()), "expected two breaking entries")
+	testutils.Assert(t, r.HasMajorUpdate(), "expected a major update")
+}
+
+func TestParseGitLogBangWithFooterSingleBreaking(t *testing.T) {
+	msg := "feat!: drop api\n\nBREAKING CHANGE: api removed"
+	r, err := ParseGitLog(commitBlock("ccc3333", "ccc3333full", "Jane Doe", msg))
+	testutils.NoError(t, err)
+	testutils.Equal(t, 1, len(r.Entries()), "expected one regular entry")
+	testutils.Equal(t, 1, len(r.Breaking()), "footer and ! must not double-count")
+	testutils.Equal(t, "api removed", r.Breaking()[0].Subject, "footer description should win")
+}

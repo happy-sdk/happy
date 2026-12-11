@@ -64,7 +64,7 @@ func ParseGitLog(log string) (*Release, error) {
 	return FromCommits(commits)
 }
 
-var commitRegex = regexp.MustCompile(`^(?P<Type>[^\(]+)(?:\((?P<Scope>[^\)]*)\))?: (?P<Subject>.+)$`)
+var commitRegex = regexp.MustCompile(`^(?P<Type>[^\(!]+)(?:\((?P<Scope>[^\)]*)\))?(?P<Bang>!)?: (?P<Subject>.+)$`)
 
 // FromCommits classifies a slice of raw Commits into a Release.
 func FromCommits(commits []Commit) (*Release, error) {
@@ -75,25 +75,38 @@ func FromCommits(commits []Commit) (*Release, error) {
 	for _, commit := range commits {
 		lines := strings.Split(commit.message, "\n")
 		var currentSubject, currentType, currentScope string
+		var currentBang, hasFooter bool
+		// bangSubjects holds subjects of "type!:" lines; they are reported as
+		// breaking only if the commit has no explicit BREAKING CHANGE footer.
+		var bangSubjects []string
+		flush := func() {
+			if currentSubject == "" {
+				return
+			}
+			eTyp, err := ParseEntryType(currentType, currentScope)
+			if err == nil {
+				release.Add(commit.shortHash, commit.longHash, commit.author, currentSubject, eTyp)
+				if currentBang {
+					bangSubjects = append(bangSubjects, currentSubject)
+				}
+			}
+		}
 
 		for _, line := range lines {
 			line = strings.TrimSpace(line)
 
 			if subject, ok := strings.CutPrefix(line, breakingChangePrefix); ok {
+				hasFooter = true
 				release.AddBreakingChange(commit.shortHash, commit.longHash, commit.author, strings.TrimSpace(subject))
 				continue
 			}
 
 			if matches := commitRegex.FindStringSubmatch(line); matches != nil {
-				if currentSubject != "" {
-					// Add the previous entry
-					eTyp, err := ParseEntryType(currentType, currentScope)
-					if err == nil {
-						release.Add(commit.shortHash, commit.longHash, commit.author, currentSubject, eTyp)
-					}
-				}
+				// Add the previous entry
+				flush()
 				// Start a new entry
-				currentType, currentScope, currentSubject = matches[1], matches[2], matches[3]
+				currentType, currentScope, currentSubject = matches[1], matches[2], matches[4]
+				currentBang = matches[3] == "!"
 			} else if currentSubject != "" {
 				// Append to the current subject if it's a multiline commit message
 				currentSubject += " " + line
@@ -101,10 +114,11 @@ func FromCommits(commits []Commit) (*Release, error) {
 		}
 
 		// Add the last entry if there's one pending
-		if currentSubject != "" {
-			eTyp, err := ParseEntryType(currentType, currentScope)
-			if err == nil {
-				release.Add(commit.shortHash, commit.longHash, commit.author, currentSubject, eTyp)
+		flush()
+
+		if !hasFooter {
+			for _, subj := range bangSubjects {
+				release.AddBreakingChange(commit.shortHash, commit.longHash, commit.author, subj)
 			}
 		}
 	}
