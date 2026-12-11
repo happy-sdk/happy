@@ -10,11 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"testing"
 
 	"github.com/happy-sdk/happy/addons/mcp/discovery"
 	"github.com/happy-sdk/happy/lib/workspace"
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 func TestIsDisconnect(t *testing.T) {
@@ -31,9 +31,7 @@ func TestIsDisconnect(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := isDisconnect(tt.err); got != tt.want {
-				t.Errorf("isDisconnect(%v) = %v, want %v", tt.err, got, tt.want)
-			}
+			testutils.Equal(t, tt.want, isDisconnect(tt.err), "isDisconnect(%v)", tt.err)
 		})
 	}
 }
@@ -51,9 +49,7 @@ func TestRepoState(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := repoState(&tt.repo); got != tt.want {
-				t.Errorf("repoState = %q, want %q", got, tt.want)
-			}
+			testutils.Equal(t, tt.want, repoState(&tt.repo), "repoState")
 		})
 	}
 }
@@ -62,12 +58,10 @@ func TestWriteDoctor(t *testing.T) {
 	ws := &workspace.Workspace{Root: "/ws"}
 	clean := []*discovery.Repo{{Name: "a", Enabled: true, Onboarded: true}}
 	var out bytes.Buffer
-	if err := writeDoctor(&out, ws, clean); err != nil {
-		t.Fatalf("clean workspace returned error: %v", err)
+	if !testutils.NoError(t, writeDoctor(&out, ws, clean), "clean workspace returned error") {
+		return
 	}
-	if !strings.Contains(out.String(), "No manifest issues.") {
-		t.Errorf("output: %q", out.String())
-	}
+	testutils.ContainsString(t, out.String(), "No manifest issues.", "output: %q", out.String())
 
 	broken := []*discovery.Repo{{
 		Name: "b", Enabled: true, Onboarded: true,
@@ -75,10 +69,9 @@ func TestWriteDoctor(t *testing.T) {
 	}}
 	out.Reset()
 	err := writeDoctor(&out, ws, broken)
-	if err == nil || !errors.Is(err, Error) {
-		t.Fatalf("want wrapped Error, got %v", err)
+	if !testutils.ErrorIs(t, err, Error, "want wrapped Error") {
+		return
 	}
-	if !strings.Contains(out.String(), "b: x.yaml: bad") || !strings.Contains(out.String(), "1 issue(s) found.") {
-		t.Errorf("output: %q", out.String())
-	}
+	testutils.ContainsString(t, out.String(), "b: x.yaml: bad", "output: %q", out.String())
+	testutils.ContainsString(t, out.String(), "1 issue(s) found.", "output: %q", out.String())
 }

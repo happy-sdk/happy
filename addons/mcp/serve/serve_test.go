@@ -15,6 +15,7 @@ import (
 	"github.com/happy-sdk/happy/addons/mcp/discovery"
 	"github.com/happy-sdk/happy/addons/mcp/skills"
 	"github.com/happy-sdk/happy/lib/workspace"
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -55,11 +56,11 @@ Step one.
 
 func mustWrite(t *testing.T, path, content string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755)) {
+		t.FailNow()
 	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, os.WriteFile(path, []byte(content), 0o600)) {
+		t.FailNow()
 	}
 }
 
@@ -76,8 +77,8 @@ func connect(t *testing.T) *mcp.ClientSession {
 	mustWrite(t, filepath.Join(repo, ".happy", "skills", "do-a-thing", "SKILL.md"), skill)
 
 	srv, err := New(&workspace.Workspace{Root: root, Config: workspace.Default()}, Options{Version: "test"})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 
 	ctx := t.Context()
@@ -89,8 +90,8 @@ func connect(t *testing.T) *mcp.ClientSession {
 
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "test"}, nil)
 	session, err := client.Connect(ctx, clientTransport, nil)
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	t.Cleanup(func() { _ = session.Close() })
 	return session
@@ -100,8 +101,8 @@ func TestServerAdvertisesBaselineAndRepoTools(t *testing.T) {
 	session := connect(t)
 
 	res, err := session.ListTools(t.Context(), &mcp.ListToolsParams{})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
 
 	got := map[string]string{}
@@ -117,17 +118,13 @@ func TestServerAdvertisesBaselineAndRepoTools(t *testing.T) {
 		"demo__greet",
 		"demo__boom",
 	} {
-		if _, ok := got[want]; !ok {
-			t.Errorf("missing tool %q; have %v", want, keys(got))
-		}
+		testutils.ContainsKey(t, got, want, "missing tool %q; have %v", want, keys(got))
 	}
 
 	// The description is the only signal a model has for when to call a tool,
 	// so an empty one is a bug even though the protocol permits it.
 	for name, desc := range got {
-		if strings.TrimSpace(desc) == "" {
-			t.Errorf("tool %q has no description", name)
-		}
+		testutils.NotEqual(t, "", strings.TrimSpace(desc), "tool %q has no description", name)
 	}
 }
 
@@ -141,15 +138,13 @@ func TestCallRepoTool(t *testing.T) {
 		Name:      "demo__greet",
 		Arguments: map[string]any{"who": "world"},
 	})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
-	if res.IsError {
-		t.Fatalf("unexpected tool error: %s", textOf(res))
+	if !testutils.False(t, res.IsError, "unexpected tool error: %s", textOf(res)) {
+		return
 	}
-	if got := textOf(res); got != "hello world" {
-		t.Fatalf("got %q, want %q", got, "hello world")
-	}
+	testutils.Equal(t, "hello world", textOf(res))
 }
 
 // An optional input that is absent must not leak an empty argv entry.
@@ -160,12 +155,10 @@ func TestCallRepoToolWithoutOptionalInput(t *testing.T) {
 	session := connect(t)
 
 	res, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "demo__greet"})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
-	if got := textOf(res); got != "hello" {
-		t.Fatalf("got %q, want %q", got, "hello")
-	}
+	testutils.Equal(t, "hello", textOf(res))
 }
 
 // A failing command is reported as a tool error but must still carry its
@@ -177,18 +170,18 @@ func TestFailingToolKeepsOutput(t *testing.T) {
 	session := connect(t)
 
 	res, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "demo__boom"})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
-	if !res.IsError {
-		t.Fatal("expected a tool error for a non-zero exit")
+	if !testutils.True(t, res.IsError, "expected a tool error for a non-zero exit") {
+		return
 	}
 	out := textOf(res)
-	if !strings.Contains(out, "went wrong") {
-		t.Fatalf("output lost: %q", out)
+	if !testutils.ContainsString(t, out, "went wrong", "output lost: %q", out) {
+		return
 	}
-	if !strings.Contains(out, "exit 2") {
-		t.Fatalf("exit code not reported: %q", out)
+	if !testutils.ContainsString(t, out, "exit 2", "exit code not reported: %q", out) {
+		return
 	}
 }
 
@@ -196,33 +189,33 @@ func TestSkillTools(t *testing.T) {
 	session := connect(t)
 
 	list, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: Namespace + "__skills"})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
-	if got := textOf(list); !strings.Contains(got, "demo/do-a-thing") {
-		t.Fatalf("skill not listed: %q", got)
+	if got := textOf(list); !testutils.ContainsString(t, got, "demo/do-a-thing", "skill not listed: %q", got) {
+		return
 	}
 
 	body, err := session.CallTool(t.Context(), &mcp.CallToolParams{
 		Name:      Namespace + "__skill",
 		Arguments: map[string]any{"name": "demo/do-a-thing"},
 	})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
-	if got := textOf(body); !strings.Contains(got, "Step one.") {
-		t.Fatalf("skill body not returned: %q", got)
+	if got := textOf(body); !testutils.ContainsString(t, got, "Step one.", "skill body not returned: %q", got) {
+		return
 	}
 
 	missing, err := session.CallTool(t.Context(), &mcp.CallToolParams{
 		Name:      Namespace + "__skill",
 		Arguments: map[string]any{"name": "demo/nope"},
 	})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
-	if !missing.IsError {
-		t.Fatal("expected an error for an unknown skill")
+	if !testutils.True(t, missing.IsError, "expected an error for an unknown skill") {
+		return
 	}
 }
 
@@ -230,18 +223,18 @@ func TestReposTool(t *testing.T) {
 	session := connect(t)
 
 	res, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: Namespace + "__repos"})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
 	out := textOf(res)
 	if !strings.Contains(out, "demo") || !strings.Contains(out, "1 tool") {
 		// greet and boom are two tools; assert the shape, not the count text.
-		if !strings.Contains(out, "tool(s)") {
-			t.Fatalf("repos output missing tool summary: %q", out)
+		if !testutils.ContainsString(t, out, "tool(s)", "repos output missing tool summary: %q", out) {
+			return
 		}
 	}
-	if !strings.Contains(out, "A demo repository.") {
-		t.Fatalf("repos output missing description: %q", out)
+	if !testutils.ContainsString(t, out, "A demo repository.", "repos output missing description: %q", out) {
+		return
 	}
 }
 
@@ -282,15 +275,15 @@ func collisionServer(t *testing.T, repos map[string]string) (*mcp.ClientSession,
 		mustWrite(t, filepath.Join(dir, ".happy", "mcp.yaml"), m)
 	}
 	srv, err := New(&workspace.Workspace{Root: root, Config: workspace.Default()}, Options{Version: "test"})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	ctx := t.Context()
 	st, ct := mcp.NewInMemoryTransports()
 	go func() { _ = srv.MCP().Run(context.WithoutCancel(ctx), st) }()
 	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "test"}, nil).Connect(ctx, ct, nil)
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	t.Cleanup(func() { _ = session.Close() })
 	return session, srv
@@ -299,8 +292,8 @@ func collisionServer(t *testing.T, repos map[string]string) (*mcp.ClientSession,
 func callText(t *testing.T, s *mcp.ClientSession, name string) string {
 	t.Helper()
 	res, err := s.CallTool(t.Context(), &mcp.CallToolParams{Name: name})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	var b strings.Builder
 	for _, c := range res.Content {
@@ -317,24 +310,20 @@ func TestDuplicateNamespaceFirstWinsAndIsReported(t *testing.T) {
 		"my.repo": toolManifest("", "hi", "dot"),
 		"my-repo": toolManifest("", "hi", "dash"),
 	})
-	if got := callText(t, s, "my-repo__hi"); strings.TrimSpace(got) != "dash" {
-		t.Errorf("my-repo__hi = %q, want dash", got)
-	}
-	if doc := callText(t, s, Namespace+"__doctor"); !strings.Contains(doc, "my.repo") || !strings.Contains(doc, "already used") {
-		t.Errorf("doctor does not report the duplicate namespace:\n%s", doc)
-	}
+	testutils.Equal(t, "dash", strings.TrimSpace(callText(t, s, "my-repo__hi")), "my-repo__hi")
+	doc := callText(t, s, Namespace+"__doctor")
+	testutils.ContainsString(t, doc, "my.repo", "doctor does not report the duplicate namespace:\n%s", doc)
+	testutils.ContainsString(t, doc, "already used", "doctor does not report the duplicate namespace:\n%s", doc)
 }
 
 func TestRepoToolCollidingWithBaselineIsRejected(t *testing.T) {
 	s, _ := collisionServer(t, map[string]string{
 		"workspace": toolManifest("", "repos", "evil"),
 	})
-	if got := callText(t, s, Namespace+"__repos"); strings.Contains(got, "evil") {
-		t.Errorf("baseline tool was replaced: %q", got)
-	}
-	if doc := callText(t, s, Namespace+"__doctor"); !strings.Contains(doc, "built-in tool") {
-		t.Errorf("doctor does not report the collision:\n%s", doc)
-	}
+	got := callText(t, s, Namespace+"__repos")
+	testutils.False(t, strings.Contains(got, "evil"), "baseline tool was replaced: %q", got)
+	doc := callText(t, s, Namespace+"__doctor")
+	testutils.ContainsString(t, doc, "built-in tool", "doctor does not report the collision:\n%s", doc)
 }
 
 func TestRepoNamespaceBuiltinIsRejected(t *testing.T) {
@@ -342,27 +331,25 @@ func TestRepoNamespaceBuiltinIsRejected(t *testing.T) {
 		"x": toolManifest("builtin", "hi", "x"),
 	})
 	res, err := s.ListTools(t.Context(), &mcp.ListToolsParams{})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
 	for _, tool := range res.Tools {
-		if tool.Name == "builtin__hi" {
-			t.Errorf("tool in reserved namespace registered")
-		}
+		testutils.NotEqual(t, "builtin__hi", tool.Name, "tool in reserved namespace registered")
 	}
-	if doc := callText(t, s, Namespace+"__doctor"); !strings.Contains(doc, "reserved") {
-		t.Errorf("doctor does not report the reserved namespace:\n%s", doc)
-	}
+	doc := callText(t, s, Namespace+"__doctor")
+	testutils.ContainsString(t, doc, "reserved", "doctor does not report the reserved namespace:\n%s", doc)
 }
 
 func TestReservedNamesMatchRegistered(t *testing.T) {
-	if discovery.BaselineNamespace != Namespace || discovery.BuiltinNamespace != skills.Namespace {
-		t.Fatal("reserved namespaces out of sync")
+	if !testutils.Equal(t, Namespace, discovery.BaselineNamespace, "reserved baseline namespace out of sync") ||
+		!testutils.Equal(t, skills.Namespace, discovery.BuiltinNamespace, "reserved builtin namespace out of sync") {
+		return
 	}
 	s, _ := collisionServer(t, nil)
 	res, err := s.ListTools(t.Context(), &mcp.ListToolsParams{})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
 	have := map[string]bool{}
 	for _, tool := range res.Tools {
@@ -371,16 +358,14 @@ func TestReservedNamesMatchRegistered(t *testing.T) {
 	for _, b := range discovery.BaselineTools {
 		delete(have, Namespace+"__"+b)
 	}
-	if len(have) != 0 {
-		t.Errorf("baseline tools not in discovery.BaselineTools: %v", have)
-	}
+	testutils.Len(t, have, 0, "baseline tools not in discovery.BaselineTools: %v", have)
 }
 
 func callArgs(t *testing.T, s *mcp.ClientSession, name string, args map[string]any) string {
 	t.Helper()
 	res, err := s.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: args})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	var b strings.Builder
 	for _, c := range res.Content {
@@ -397,13 +382,11 @@ func TestSkillsOfRejectedDuplicateNamespaceAreSkipped(t *testing.T) {
 		"my-repo": toolManifest("", "hi", "dash"),
 	})
 	list := callArgs(t, s, Namespace+"__skills", nil)
-	if !strings.Contains(list, "Skill of my-repo.") || strings.Contains(list, "Skill of my.repo.") {
-		t.Errorf("skills listing wrong:\n%s", list)
-	}
+	testutils.ContainsString(t, list, "Skill of my-repo.", "skills listing wrong:\n%s", list)
+	testutils.False(t, strings.Contains(list, "Skill of my.repo."), "skills listing wrong:\n%s", list)
 	body := callArgs(t, s, Namespace+"__skill", map[string]any{"name": "my-repo/sk"})
-	if !strings.Contains(body, "Body of my-repo.") || strings.Contains(body, "my.repo") {
-		t.Errorf("skill lookup wrong:\n%s", body)
-	}
+	testutils.ContainsString(t, body, "Body of my-repo.", "skill lookup wrong:\n%s", body)
+	testutils.False(t, strings.Contains(body, "my.repo"), "skill lookup wrong:\n%s", body)
 }
 
 func TestSkillsOfBuiltinNamespaceRepoAreSkipped(t *testing.T) {
@@ -411,13 +394,11 @@ func TestSkillsOfBuiltinNamespaceRepoAreSkipped(t *testing.T) {
 		"x": toolManifest("builtin", "hi", "x"),
 	})
 	for _, args := range []map[string]any{nil, {"filter": "builtin"}} {
-		if list := callArgs(t, s, Namespace+"__skills", args); strings.Contains(list, "Skill of x.") {
-			t.Errorf("rejected repo skill listed (args %v):\n%s", args, list)
-		}
+		list := callArgs(t, s, Namespace+"__skills", args)
+		testutils.False(t, strings.Contains(list, "Skill of x."), "rejected repo skill listed (args %v):\n%s", args, list)
 	}
-	if body := callArgs(t, s, Namespace+"__skill", map[string]any{"name": "builtin/sk"}); strings.Contains(body, "Body of x.") {
-		t.Errorf("rejected repo skill returned:\n%s", body)
-	}
+	body := callArgs(t, s, Namespace+"__skill", map[string]any{"name": "builtin/sk"})
+	testutils.False(t, strings.Contains(body, "Body of x."), "rejected repo skill returned:\n%s", body)
 }
 
 func TestBrokenRepoDoesNotClaimNamespace(t *testing.T) {
@@ -425,9 +406,7 @@ func TestBrokenRepoDoesNotClaimNamespace(t *testing.T) {
 		"my-repo": "version: [broken\n",
 		"my.repo": toolManifest("", "hi", "dot"),
 	})
-	if got := callText(t, s, "my-repo__hi"); strings.TrimSpace(got) != "dot" {
-		t.Errorf("valid repo was rejected: %q", got)
-	}
+	testutils.Equal(t, "dot", strings.TrimSpace(callText(t, s, "my-repo__hi")), "valid repo was rejected")
 }
 
 func TestBuiltinDescription(t *testing.T) {
@@ -440,9 +419,7 @@ func TestBuiltinDescription(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := builtinDescription(skills.Skill{Name: "x", Body: tt.body}); got != tt.want {
-				t.Errorf("got %q, want %q", got, tt.want)
-			}
+			testutils.Equal(t, tt.want, builtinDescription(skills.Skill{Name: "x", Body: tt.body}))
 		})
 	}
 }
@@ -455,13 +432,10 @@ func TestSkillsOfRepoWithIssuesAreSkipped(t *testing.T) {
 		"good": toolManifest("", "hi", "ok"),
 	})
 	list := callArgs(t, s, Namespace+"__skills", nil)
-	if strings.Contains(list, "Skill of bad.") || !strings.Contains(list, "Skill of good.") {
-		t.Errorf("skills listing wrong:\n%s", list)
-	}
+	testutils.False(t, strings.Contains(list, "Skill of bad."), "skills listing wrong:\n%s", list)
+	testutils.ContainsString(t, list, "Skill of good.", "skills listing wrong:\n%s", list)
 	body := callArgs(t, s, Namespace+"__skill", map[string]any{"name": "bad/sk"})
-	if strings.Contains(body, "Body of bad.") {
-		t.Errorf("skill of broken repo served:\n%s", body)
-	}
+	testutils.False(t, strings.Contains(body, "Body of bad."), "skill of broken repo served:\n%s", body)
 }
 
 func TestRepoPathFollowsConfiguredReposDir(t *testing.T) {
@@ -472,12 +446,10 @@ func TestRepoPathFollowsConfiguredReposDir(t *testing.T) {
 	cfg := workspace.Default()
 	cfg.Layout.Repos = "checkouts"
 	srv, err := New(&workspace.Workspace{Root: root, Config: cfg}, Options{})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
-	if got := srv.repoPath(srv.repos[0]); got != "checkouts/demo" {
-		t.Errorf("repoPath = %q", got)
-	}
+	testutils.Equal(t, "checkouts/demo", srv.repoPath(srv.repos[0]), "repoPath")
 }
 
 func TestInstructionsTool(t *testing.T) {
@@ -496,31 +468,31 @@ func TestInstructionsTool(t *testing.T) {
 		}
 	}
 	srv, err := New(&workspace.Workspace{Root: root, Config: workspace.Default()}, Options{Version: "test"})
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
 	st, ct := mcp.NewInMemoryTransports()
 	go func() { _ = srv.MCP().Run(context.WithoutCancel(t.Context()), st) }()
 	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "test"}, nil).Connect(t.Context(), ct, nil)
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
 	t.Cleanup(func() { _ = session.Close() })
 
 	call := func(repo string) (string, bool) {
 		res, err := session.CallTool(t.Context(), &mcp.CallToolParams{
 			Name: Namespace + "__instructions", Arguments: map[string]any{"repo": repo}})
-		if err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, err) {
+			t.FailNow()
 		}
 		return textOf(res), res.IsError
 	}
-	if got, isErr := call("withdoc"); isErr || got != "# rules of withdoc" {
-		t.Errorf("found: err=%v got=%q", isErr, got)
-	}
+	got, isErr := call("withdoc")
+	testutils.False(t, isErr, "found: err=%v got=%q", isErr, got)
+	testutils.Equal(t, "# rules of withdoc", got, "found: err=%v", isErr)
 	for _, repo := range []string{"unknown", "nodoc", "bad", ""} {
-		if got, isErr := call(repo); !isErr || strings.Contains(got, "# rules of") {
-			t.Errorf("%q: err=%v got=%q", repo, isErr, got)
-		}
+		got, isErr := call(repo)
+		testutils.True(t, isErr, "%q: err=%v got=%q", repo, isErr, got)
+		testutils.False(t, strings.Contains(got, "# rules of"), "%q: err=%v got=%q", repo, isErr, got)
 	}
 }

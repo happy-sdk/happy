@@ -9,12 +9,13 @@ import (
 	"testing"
 
 	"github.com/goccy/go-yaml"
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 func TestAllHasGetOrientedWithParseableFrontmatter(t *testing.T) {
 	all, err := All()
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		return
 	}
 	var found *Skill
 	for i := range all {
@@ -22,25 +23,24 @@ func TestAllHasGetOrientedWithParseableFrontmatter(t *testing.T) {
 			found = &all[i]
 		}
 	}
-	if found == nil {
-		t.Fatalf("get-oriented missing from %v", all)
+	if !testutils.NotNil(t, found, "get-oriented missing from %v", all) {
+		return
 	}
 	rest, ok := strings.CutPrefix(found.Body, "---\n")
-	if !ok {
-		t.Fatal("no frontmatter")
+	if !testutils.True(t, ok, "no frontmatter") {
+		return
 	}
 	fm, _, ok := strings.Cut(rest, "\n---\n")
-	if !ok {
-		t.Fatal("frontmatter not terminated")
+	if !testutils.True(t, ok, "frontmatter not terminated") {
+		return
 	}
 	var meta struct {
 		Name        string `yaml:"name"`
 		Description string `yaml:"description"`
 	}
-	if err := yaml.Unmarshal([]byte(fm), &meta); err != nil {
-		t.Fatalf("frontmatter: %v", err)
+	if !testutils.NoError(t, yaml.Unmarshal([]byte(fm), &meta), "frontmatter") {
+		return
 	}
-	if meta.Name != "get-oriented" || strings.TrimSpace(meta.Description) == "" {
-		t.Errorf("unexpected meta %+v", meta)
-	}
+	testutils.Equal(t, "get-oriented", meta.Name, "unexpected meta %+v", meta)
+	testutils.NotEqual(t, "", strings.TrimSpace(meta.Description), "unexpected meta %+v", meta)
 }

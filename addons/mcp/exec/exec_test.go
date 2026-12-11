@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 func TestInterpolate(t *testing.T) {
@@ -38,12 +40,10 @@ func TestInterpolate(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := interpolate(tt.in, inputs, nil)
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
+			if !testutils.NoError(t, err, "unexpected error") {
+				return
 			}
-			if got != tt.want {
-				t.Fatalf("got %q, want %q", got, tt.want)
-			}
+			testutils.Equal(t, tt.want, got)
 		})
 	}
 }
@@ -53,54 +53,45 @@ func TestInterpolate(t *testing.T) {
 // run it anyway, which is the worst possible way to surface that.
 func TestInterpolateRejectsUndeclaredField(t *testing.T) {
 	_, err := interpolate("{{ .nope }}", map[string]any{"module": "pkg/vars"}, nil)
-	if !errors.Is(err, ErrUnknownArg) {
-		t.Fatalf("got %v, want ErrUnknownArg", err)
-	}
+	testutils.ErrorIs(t, err, ErrUnknownArg)
 }
 
 // Inputs are substituted into argv entries, never parsed as a command line, so
 // shell metacharacters are inert data.
 func TestInterpolateDoesNotInterpretShellMetacharacters(t *testing.T) {
 	got, err := interpolate("{{ .module }}", map[string]any{"module": "pkg/vars; rm -rf /"}, nil)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
-	if got != "pkg/vars; rm -rf /" {
-		t.Fatalf("got %q, want the value passed through verbatim", got)
-	}
+	testutils.Equal(t, "pkg/vars; rm -rf /", got, "want the value passed through verbatim")
 }
 
 func TestResolveCwdConfinesToRepository(t *testing.T) {
 	root := t.TempDir()
 
 	t.Run("relative stays inside", func(t *testing.T) {
-		if err := os.MkdirAll(filepath.Join(root, "pkg", "vars"), 0o755); err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, os.MkdirAll(filepath.Join(root, "pkg", "vars"), 0o755)) {
+			return
 		}
 		got, err := resolveCwd(root, "pkg/vars")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, err, "unexpected error") {
+			return
 		}
-		if want := filepath.Join(root, "pkg", "vars"); got != want {
-			t.Fatalf("got %q, want %q", got, want)
-		}
+		testutils.Equal(t, filepath.Join(root, "pkg", "vars"), got)
 	})
 
 	t.Run("empty means repository root", func(t *testing.T) {
 		got, err := resolveCwd(root, "")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, err, "unexpected error") {
+			return
 		}
-		if got != root {
-			t.Fatalf("got %q, want %q", got, root)
-		}
+		testutils.Equal(t, root, got)
 	})
 
 	for _, cwd := range []string{"..", "../sibling", "pkg/../../escape", "/etc"} {
 		t.Run("rejects "+cwd, func(t *testing.T) {
-			if _, err := resolveCwd(root, cwd); !errors.Is(err, ErrOutsideRepo) {
-				t.Fatalf("cwd %q: got %v, want ErrOutsideRepo", cwd, err)
-			}
+			_, err := resolveCwd(root, cwd)
+			testutils.ErrorIs(t, err, ErrOutsideRepo, "cwd %q", cwd)
 		})
 	}
 }
@@ -113,15 +104,13 @@ func TestRunCapturesOutput(t *testing.T) {
 		RepoDir: t.TempDir(),
 		Command: []string{"echo", "hello"},
 	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
-	if strings.TrimSpace(res.Output) != "hello" {
-		t.Fatalf("got %q, want %q", res.Output, "hello")
+	if !testutils.Equal(t, "hello", strings.TrimSpace(res.Output)) {
+		return
 	}
-	if res.ExitCode != 0 {
-		t.Fatalf("got exit %d, want 0", res.ExitCode)
-	}
+	testutils.Equal(t, 0, res.ExitCode, "exit code")
 }
 
 // A non-zero exit is the answer to "do the tests pass", not a failure of the
@@ -134,15 +123,13 @@ func TestRunReportsExitCodeWithoutError(t *testing.T) {
 		RepoDir: t.TempDir(),
 		Command: []string{"sh", "-c", "echo failing >&2; exit 3"},
 	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
-	if res.ExitCode != 3 {
-		t.Fatalf("got exit %d, want 3", res.ExitCode)
+	if !testutils.Equal(t, 3, res.ExitCode, "exit code") {
+		return
 	}
-	if !strings.Contains(res.Output, "failing") {
-		t.Fatalf("stderr should be captured, got %q", res.Output)
-	}
+	testutils.ContainsString(t, res.Output, "failing", "stderr should be captured, got %q", res.Output)
 }
 
 func TestRunAppliesConditionalArgs(t *testing.T) {
@@ -158,21 +145,19 @@ func TestRunAppliesConditionalArgs(t *testing.T) {
 
 	req.Inputs = map[string]any{"run": ""}
 	res, err := Run(t.Context(), req)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
-	if strings.TrimSpace(res.Output) != "base" {
-		t.Fatalf("empty condition must add nothing, got %q", res.Output)
+	if !testutils.Equal(t, "base", strings.TrimSpace(res.Output), "empty condition must add nothing") {
+		return
 	}
 
 	req.Inputs = map[string]any{"run": "TestX"}
 	res, err = Run(t.Context(), req)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
-	if strings.TrimSpace(res.Output) != "base -run TestX" {
-		t.Fatalf("got %q, want the conditional args appended", res.Output)
-	}
+	testutils.Equal(t, "base -run TestX", strings.TrimSpace(res.Output), "want the conditional args appended")
 }
 
 func TestRunTimesOut(t *testing.T) {
@@ -184,9 +169,7 @@ func TestRunTimesOut(t *testing.T) {
 		Command: []string{"sleep", "30"},
 		Timeout: 150 * time.Millisecond,
 	})
-	if !errors.Is(err, ErrTimeout) {
-		t.Fatalf("got %v, want ErrTimeout", err)
-	}
+	testutils.ErrorIs(t, err, ErrTimeout)
 }
 
 func TestRunRejectsEscapingCwd(t *testing.T) {
@@ -195,22 +178,19 @@ func TestRunRejectsEscapingCwd(t *testing.T) {
 		Command: []string{"echo", "hi"},
 		Cwd:     "../..",
 	})
-	if !errors.Is(err, ErrOutsideRepo) {
-		t.Fatalf("got %v, want ErrOutsideRepo", err)
-	}
+	testutils.ErrorIs(t, err, ErrOutsideRepo)
 }
 
 func TestInterpolateBraceInValueIsData(t *testing.T) {
 	got, err := interpolate("{{ .x }}", map[string]any{"x": "a {{ b"}, map[string]bool{"x": true})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err, "unexpected error") {
+		return
 	}
-	if got != "a {{ b" {
-		t.Fatalf("got %q", got)
+	if !testutils.Equal(t, "a {{ b", got) {
+		return
 	}
-	if _, err := interpolate("{{ .x }} {{", map[string]any{"x": "v"}, map[string]bool{"x": true}); err == nil {
-		t.Fatal("stray {{ in template must still fail")
-	}
+	_, err = interpolate("{{ .x }} {{", map[string]any{"x": "v"}, map[string]bool{"x": true})
+	testutils.Error(t, err, "stray {{ in template must still fail")
 }
 
 func TestResolveCwdRejectsSymlinkEscape(t *testing.T) {
@@ -218,41 +198,46 @@ func TestResolveCwdRejectsSymlinkEscape(t *testing.T) {
 	if err := os.Symlink(other, filepath.Join(root, "l")); err != nil {
 		t.Skip("symlinks unavailable:", err)
 	}
-	if _, err := resolveCwd(root, "l"); !errors.Is(err, ErrOutsideRepo) {
-		t.Fatalf("got %v, want ErrOutsideRepo", err)
+	_, err := resolveCwd(root, "l")
+	if !testutils.ErrorIs(t, err, ErrOutsideRepo) {
+		return
 	}
-	if err := os.Mkdir(filepath.Join(root, "in"), 0o755); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, os.Mkdir(filepath.Join(root, "in"), 0o755)) {
+		return
 	}
-	if err := os.Symlink("in", filepath.Join(root, "ok")); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, os.Symlink("in", filepath.Join(root, "ok"))) {
+		return
 	}
-	if _, err := resolveCwd(root, "ok"); err != nil {
-		t.Fatalf("inside symlink rejected: %v", err)
+	_, err = resolveCwd(root, "ok")
+	if !testutils.NoError(t, err, "inside symlink rejected") {
+		return
 	}
-	if _, err := resolveCwd(root, "missing"); err == nil || errors.Is(err, ErrOutsideRepo) {
-		t.Fatalf("missing cwd: got %v, want a non-outside error", err)
-	}
+	_, err = resolveCwd(root, "missing")
+	testutils.Error(t, err, "missing cwd: want a non-outside error")
+	testutils.False(t, errors.Is(err, ErrOutsideRepo), "missing cwd: got %v, want a non-outside error", err)
 }
 
 func TestCappedBuffer(t *testing.T) {
 	b := &cappedBuffer{max: 10}
 	for _, w := range []string{"01234", "56789"} {
-		if n, err := b.Write([]byte(w)); n != 5 || err != nil {
-			t.Fatalf("Write = %d, %v", n, err)
+		n, err := b.Write([]byte(w))
+		if !testutils.NoError(t, err, "Write") || !testutils.Equal(t, 5, n, "Write n") {
+			return
 		}
 	}
-	if b.truncated || string(b.buf) != "0123456789" {
-		t.Fatalf("exactly max: truncated=%v buf=%q", b.truncated, b.buf)
+	if !testutils.False(t, b.truncated, "exactly max: truncated") || !testutils.Equal(t, "0123456789", string(b.buf), "exactly max: buf") {
+		return
 	}
-	if n, err := b.Write([]byte("x")); n != 1 || err != nil {
-		t.Fatalf("Write = %d, %v", n, err)
+	n, err := b.Write([]byte("x"))
+	if !testutils.NoError(t, err, "Write") || !testutils.Equal(t, 1, n, "Write n") {
+		return
 	}
-	if !b.truncated || len(b.buf) != 10 {
-		t.Fatalf("over max: truncated=%v len=%d", b.truncated, len(b.buf))
+	if !testutils.True(t, b.truncated, "over max: truncated") || !testutils.Equal(t, 10, len(b.buf), "over max: len") {
+		return
 	}
 	big := &cappedBuffer{max: 4}
-	if n, _ := big.Write(make([]byte, 1<<20)); n != 1<<20 || len(big.buf) != 4 || cap(big.buf) > 1024 {
-		t.Fatalf("large write retained len=%d cap=%d", len(big.buf), cap(big.buf))
-	}
+	n, _ = big.Write(make([]byte, 1<<20))
+	testutils.Equal(t, 1<<20, n, "large write n")
+	testutils.Equal(t, 4, len(big.buf), "large write retained len")
+	testutils.True(t, cap(big.buf) <= 1024, "large write retained cap=%d", cap(big.buf))
 }

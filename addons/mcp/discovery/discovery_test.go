@@ -7,7 +7,6 @@ package discovery
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/happy-sdk/happy/lib/workspace"
@@ -16,11 +15,11 @@ import (
 
 func write(t *testing.T, path, content string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755)) {
+		t.FailNow()
 	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, os.WriteFile(path, []byte(content), 0o600)) {
+		t.FailNow()
 	}
 }
 
@@ -72,9 +71,9 @@ func TestLoadRepoConventionalPaths(t *testing.T) {
 
 	r := LoadRepo(dir)
 	testutils.Equal(t, 0, len(r.Issues), "unexpected issues")
-	testutils.Assert(t, r.Onboarded, "expected onboarded")
+	testutils.True(t, r.Onboarded, "expected onboarded")
 	testutils.Equal(t, "demo", r.Namespace)
-	testutils.Assert(t, r.Instructions != "", "expected AGENTS.md to be found")
+	testutils.NotEqual(t, "", r.Instructions, "expected AGENTS.md to be found")
 	testutils.Equal(t, 1, len(r.Tools))
 	testutils.Equal(t, 1, len(r.Skills))
 	testutils.Equal(t, "demo__build", r.QualifiedTool("build"))
@@ -96,7 +95,7 @@ func TestLoadRepoHonoursProjectManifestPaths(t *testing.T) {
 	testutils.Equal(t, 0, len(r.Issues), "the conventional path must not be read when overridden")
 	testutils.Equal(t, 1, len(r.Tools))
 	testutils.Equal(t, 1, len(r.Skills))
-	testutils.Assert(t, strings.HasSuffix(r.Instructions, filepath.Join("docs", "AGENTS.md")),
+	testutils.HasSuffix(t, r.Instructions, filepath.Join("docs", "AGENTS.md"),
 		"instructions = %q", r.Instructions)
 }
 
@@ -121,16 +120,16 @@ func TestLoadRepoCanOptOut(t *testing.T) {
 	})
 
 	r := LoadRepo(dir)
-	testutils.Assert(t, !r.Enabled, "expected the repository to opt out")
+	testutils.False(t, r.Enabled, "expected the repository to opt out")
 	testutils.Equal(t, 0, len(r.Tools), "an opted-out repository must contribute nothing")
-	testutils.Assert(t, !r.Usable(), "expected unusable")
+	testutils.False(t, r.Usable(), "expected unusable")
 }
 
 func TestLoadRepoWithoutAgentContext(t *testing.T) {
 	_, dir := repoFixture(t, "bare", nil)
 
 	r := LoadRepo(dir)
-	testutils.Assert(t, !r.Onboarded, "expected not onboarded")
+	testutils.False(t, r.Onboarded, "expected not onboarded")
 	testutils.Equal(t, 0, len(r.Issues), "absence is not an error")
 }
 
@@ -153,12 +152,12 @@ func TestManifestIssues(t *testing.T) {
 			_, dir := repoFixture(t, "demo", map[string]string{".happy/mcp.yaml": tt.manifest})
 			r := LoadRepo(dir)
 
-			testutils.Assert(t, len(r.Issues) > 0, "expected an issue")
+			testutils.True(t, len(r.Issues) > 0, "expected an issue")
 			var joined string
 			for _, is := range r.Issues {
 				joined += is.Message + "\n"
 			}
-			testutils.Assert(t, strings.Contains(joined, tt.want),
+			testutils.ContainsString(t, joined, tt.want,
 				"issues %q do not mention %q", joined, tt.want)
 		})
 	}
@@ -181,15 +180,15 @@ func TestLoadIsolatesBrokenRepositories(t *testing.T) {
 	}
 	testutils.Equal(t, 1, len(byName["good"].Tools), "a neighbour's broken manifest affected this repository")
 	testutils.Equal(t, 0, len(byName["good"].Issues))
-	testutils.Assert(t, len(byName["bad"].Issues) > 0, "expected the broken repository to carry issues")
+	testutils.True(t, len(byName["bad"].Issues) > 0, "expected the broken repository to carry issues")
 }
 
 // The workspace reports every directory under its repos directory; only git
 // working trees are repositories.
 func TestLoadSkipsNonCheckouts(t *testing.T) {
 	ws, _ := repoFixture(t, "real", nil)
-	if err := os.MkdirAll(filepath.Join(ws.ReposDir(), "notes"), 0o755); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, os.MkdirAll(filepath.Join(ws.ReposDir(), "notes"), 0o755)) {
+		return
 	}
 
 	repos, err := Load(ws)
@@ -220,8 +219,8 @@ func TestToolDeclaredInputs(t *testing.T) {
 		"properties": map[string]any{"module": map[string]any{"type": "string"}},
 	}}
 	declared := tool.DeclaredInputs()
-	testutils.Assert(t, declared["module"], "declared input not reported")
-	testutils.Assert(t, !declared["nope"], "undeclared input must not be reported")
+	testutils.True(t, declared["module"], "declared input not reported")
+	testutils.False(t, declared["nope"], "undeclared input must not be reported")
 }
 
 func TestLoadRepoRejectsPathsOutsideCheckout(t *testing.T) {
@@ -252,16 +251,15 @@ func TestLoadRepoRejectsPathsOutsideCheckout(t *testing.T) {
 			testutils.Equal(t, 0, len(r.Skills))
 			testutils.Equal(t, "", r.Instructions)
 			testutils.Equal(t, 0, len(r.Tools))
-			if len(r.Issues) != 1 {
-				t.Fatalf("want 1 issue, got %v", r.Issues)
+			if !testutils.Equal(t, 1, len(r.Issues), "want 1 issue, got %v", r.Issues) {
+				return
 			}
 			s := r.Issues[0].String()
-			if r.Issues[0].Path != ".happy.yaml" || !strings.Contains(s, tc.key) {
-				t.Fatalf("issue should name .happy.yaml and %s: %q", tc.key, s)
+			if !testutils.Equal(t, ".happy.yaml", r.Issues[0].Path, "issue path") ||
+				!testutils.ContainsString(t, s, tc.key, "issue should name %s: %q", tc.key, s) {
+				return
 			}
-			if r.Usable() {
-				t.Fatal("repository with rejected path must not be usable")
-			}
+			testutils.False(t, r.Usable(), "repository with rejected path must not be usable")
 		})
 	}
 }
@@ -277,7 +275,8 @@ func TestLoadRepoRejectsSymlinkEscape(t *testing.T) {
 
 	r := LoadRepo(dir)
 	testutils.Equal(t, 0, len(r.Skills))
-	if len(r.Issues) != 1 || !strings.Contains(r.Issues[0].String(), "agent.skills") {
-		t.Fatalf("issues: %v", r.Issues)
+	if !testutils.Equal(t, 1, len(r.Issues), "issues: %v", r.Issues) {
+		return
 	}
+	testutils.ContainsString(t, r.Issues[0].String(), "agent.skills", "issues: %v", r.Issues)
 }

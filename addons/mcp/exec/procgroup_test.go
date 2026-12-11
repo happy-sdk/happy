@@ -7,13 +7,14 @@
 package exec
 
 import (
-	"errors"
 	"os"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 // alive reports whether pid is a running process; zombies awaiting reaping
@@ -40,22 +41,23 @@ func TestRunKillsCommandIgnoringTerm(t *testing.T) {
 		Timeout: 300 * time.Millisecond,
 	})
 	elapsed := time.Since(started)
-	if !errors.Is(err, ErrTimeout) {
-		t.Fatalf("got %v, want ErrTimeout", err)
+	if !testutils.ErrorIs(t, err, ErrTimeout) {
+		return
 	}
-	if elapsed > 2*time.Second {
-		t.Fatalf("Run took %s, want well under 2s", elapsed)
+	if !testutils.True(t, elapsed <= 2*time.Second, "Run took %s, want well under 2s", elapsed) {
+		return
 	}
 	pid, perr := strconv.Atoi(strings.TrimSpace(res.Output))
-	if perr != nil {
-		t.Fatalf("grandchild pid not captured from %q: %v", res.Output, perr)
+	if !testutils.NoError(t, perr, "grandchild pid not captured from %q", res.Output) {
+		return
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for alive(pid) && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}
-	if alive(pid) {
+	stillAlive := alive(pid)
+	if stillAlive {
 		_ = syscall.Kill(pid, syscall.SIGKILL)
-		t.Fatalf("grandchild %d still running after timeout", pid)
 	}
+	testutils.False(t, stillAlive, "grandchild %d still running after timeout", pid)
 }
