@@ -488,3 +488,39 @@ func TestReplaceAttrFuncsIgnoreUserAttrs(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigEmptyRedactionSlicesDoNotPanic(t *testing.T) {
+	for name, set := range map[string]func(*logging.Config){
+		"secrets": func(c *logging.Config) { c.Secrets = []string{} },
+		"omit":    func(c *logging.Config) { c.Omit = []string{} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := logging.DefaultConfig()
+			set(&c)
+			defer func() {
+				if r := recover(); r != nil {
+					t.Errorf("unexpected panic: %v", r)
+				}
+			}()
+			c.HandlerOptions()
+			logging.New(c, logging.DiscardAdapter)
+		})
+	}
+}
+
+func TestSecretsRedactedWithPartialUserReplacer(t *testing.T) {
+	c := logging.DefaultConfig()
+	c.Secrets = []string{"a", "b"}
+	c.ReplaceAttr(func(_ []string, a slog.Attr) slog.Attr {
+		if a.Key == "a" {
+			return slog.String("a", "<redacted>")
+		}
+		return a
+	})
+	buf := logging.NewBuffer()
+	logger := logging.New(c, logging.NewTextAdapter(buf))
+	logger.Info("msg", slog.String("a", "sa"), slog.String("b", "sb"))
+	testutils.NoError(t, logger.Dispose())
+	out := buf.String()
+	testutils.Assert(t, !strings.Contains(out, "sa") && !strings.Contains(out, "sb"), "secret leaked: %s", out)
+}

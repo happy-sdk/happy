@@ -202,33 +202,18 @@ func (c *Config) seal() {
 	}
 	c.lvl.Set(c.Level.Level())
 	c.Adapter = c.Adapter.seal()
-	// ensure omit replacer
-	if c.Omit != nil {
-		if !c.checkReplaceAttr(c.Omit[0], slog.StringValue("omit-value"), "") {
-			c.ReplaceAttr(ReplaceAttrOmit(c.Omit))
-		}
+	// Always chain the redaction replacers after any user replacer: probing
+	// the user replacer is unreliable, and the replacers are idempotent.
+	if len(c.Omit) > 0 {
+		c.ReplaceAttr(ReplaceAttrOmit(c.Omit))
 	}
-
-	// ensure secret replacer
-	if c.Secrets != nil {
-		if !c.checkReplaceAttr(c.Secrets[0], slog.StringValue("secret-value"), secretAttrValue) {
-			c.ReplaceAttr(ReplaceAttrSecrets(c.Secrets))
-		}
+	if len(c.Secrets) > 0 {
+		c.ReplaceAttr(ReplaceAttrSecrets(c.Secrets))
 	}
 	if c.NoTimestamp {
 		c.TimeFormat = ""
 	}
 	c.sealed = true
-}
-
-// checkReplaceAttr verifies if the replaceAttr function produces the expected output.
-func (c *Config) checkReplaceAttr(key string, val slog.Value, expected string) bool {
-	attr := slog.Attr{Key: key, Value: val}
-	if c.replaceAttr == nil {
-		return false
-	}
-	a := c.replaceAttr(nil, attr)
-	return a.String() == expected
 }
 
 // AdapterConfig defines settings for buffered adapters, controlling buffering and retry behavior.
