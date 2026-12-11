@@ -523,3 +523,58 @@ func TestEnsureEntrypointsSymlinkedParentRefused(t *testing.T) {
 	_, err = os.Lstat(filepath.Join(outside, "AGENTS.md"))
 	testutils.Assert(t, os.IsNotExist(err), "file created through symlinked parent")
 }
+
+func TestCheckoutsSymlinks(t *testing.T) {
+	root := marked(t, `
+version: "1"
+org:
+  remote: git@github.com:acme/{repo}.git
+repos:
+  - name: linked
+  - name: filelink
+  - name: dangling
+`)
+	src := filepath.Join(root, "src")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other := t.TempDir()
+	write(t, filepath.Join(other, "target", ".git", "HEAD"), "ref: refs/heads/main\n")
+	write(t, filepath.Join(other, "file.txt"), "x")
+
+	links := map[string]string{
+		"linked":   filepath.Join(other, "target"),
+		"filelink": filepath.Join(other, "file.txt"),
+		"dangling": filepath.Join(other, "nope"),
+	}
+	for name, target := range links {
+		if err := os.Symlink(target, filepath.Join(src, name)); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+	}
+
+	ws, err := Load(root)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	checkouts, err := ws.Checkouts()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	if !testutils.Equal(t, 1, len(checkouts), "only the directory symlink is a checkout") {
+		return
+	}
+	testutils.Equal(t, "linked", checkouts[0].Name)
+	testutils.Assert(t, checkouts[0].IsGit, "expected git checkout through the link")
+
+	missing, err := ws.Missing()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	names := map[string]bool{}
+	for _, r := range missing {
+		names[r.Name] = true
+	}
+	testutils.Assert(t, !names["linked"], "linked checkout must not be reported missing")
+	testutils.Assert(t, names["filelink"] && names["dangling"], "file and dangling links are still missing")
+}

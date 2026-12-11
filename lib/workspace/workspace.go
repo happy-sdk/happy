@@ -25,6 +25,7 @@ package workspace
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -246,10 +247,17 @@ func (w *Workspace) Checkouts() ([]Checkout, error) {
 
 	var out []Checkout
 	for _, e := range entries {
-		if !e.IsDir() {
+		dir := filepath.Join(w.ReposDir(), e.Name())
+		isDir := e.IsDir()
+		if e.Type()&fs.ModeSymlink != 0 {
+			// Follow the link: a checkout may be linked into the repos
+			// directory. Dangling links and links to files are ignored.
+			fi, err := os.Stat(dir)
+			isDir = err == nil && fi.IsDir()
+		}
+		if !isDir {
 			continue
 		}
-		dir := filepath.Join(w.ReposDir(), e.Name())
 		out = append(out, Checkout{
 			Name:  e.Name(),
 			Dir:   dir,
