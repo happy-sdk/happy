@@ -6,6 +6,7 @@ package settings
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -621,4 +622,49 @@ type NilBlueprintSettings struct{}
 
 func (n *NilBlueprintSettings) Blueprint() (*Blueprint, error) {
 	return nil, nil
+}
+
+type getSpecGroup struct {
+	N Int `default:"1"`
+}
+
+type getSpecRoot struct {
+	Grp getSpecGroup
+}
+
+func (getSpecRoot) Blueprint() (*Blueprint, error) { return nil, nil }
+
+func (getSpecGroup) Blueprint() (*Blueprint, error) { return nil, nil }
+
+func TestBlueprint_GetSpec_GroupItself(t *testing.T) {
+	b, err := New(getSpecRoot{})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	got, err := b.GetSpec("grp")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "grp", got.Key)
+	testutils.Equal(t, KindSettings, got.Kind)
+
+	_, err = b.GetSpec("grp.n")
+	testutils.NoError(t, err)
+}
+
+func TestBlueprint_GetSpec_GroupMissingKey(t *testing.T) {
+	b, err := New(getSpecRoot{})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	for _, key := range []string{"grp.missing", "missing", "nogrp.n"} {
+		_, err = b.GetSpec(key)
+		if !testutils.Error(t, err) {
+			continue
+		}
+		msg := err.Error()
+		testutils.True(t, strings.Contains(msg, key) || strings.Contains(msg, strings.SplitN(key, ".", 2)[0]), msg)
+		testutils.False(t, strings.Contains(msg, "()"), msg)
+		testutils.False(t, strings.Contains(msg, " in  "), msg)
+	}
 }

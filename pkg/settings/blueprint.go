@@ -274,29 +274,41 @@ func (b *Blueprint) Describe(key string, lang language.Tag, description string) 
 	b.specs[key] = spec
 }
 
+// GetSpec returns the spec for key. Nested keys use dot notation ("group.key").
+// The key of a nested settings group itself ("group") returns the spec stored
+// for the group, with Kind == KindSettings. A missing group or key returns an
+// error naming the key and the blueprint.
 func (b *Blueprint) GetSpec(key string) (SettingSpec, error) {
-	var (
-		spec SettingSpec
-	)
-	if strings.Contains(key, ".") {
-		group, skey, _ := strings.Cut(key, ".")
-		if g, ok := b.groups[group]; ok {
-			return g.GetSpec(skey)
+	if group, skey, nested := strings.Cut(key, "."); nested {
+		g, ok := b.groups[group]
+		if !ok {
+			return SettingSpec{}, fmt.Errorf("%w: no settings group %q found in %s (key %q)", ErrBlueprint, group, b.describe(), key)
 		}
-		return spec, fmt.Errorf("no settings group %s found in %s (%s) key: %s", group, b.name, b.pkgSettingsStructName, key)
+		spec, err := g.GetSpec(skey)
+		if err != nil {
+			return spec, fmt.Errorf("group %q: %w", group, err)
+		}
+		return spec, nil
 	}
 
-	if g, ok := b.groups[key]; ok {
-		return g.GetSpec(key)
-	}
-
-	var ok bool
-	spec, ok = b.specs[key]
+	spec, ok := b.specs[key]
 	if !ok {
-		return spec, fmt.Errorf("no settings group or key found %s in %s (%s)", key, b.name, b.pkgSettingsStructName)
+		return spec, fmt.Errorf("%w: no settings group or key %q found in %s", ErrBlueprint, key, b.describe())
 	}
-
 	return spec, nil
+}
+
+// describe returns a printable identity of the blueprint without empty parts.
+func (b *Blueprint) describe() string {
+	switch {
+	case b.name != "" && b.pkgSettingsStructName != "":
+		return fmt.Sprintf("%s (%s)", b.name, b.pkgSettingsStructName)
+	case b.name != "":
+		return b.name
+	case b.pkgSettingsStructName != "":
+		return b.pkgSettingsStructName
+	}
+	return "settings blueprint"
 }
 
 func (b *Blueprint) SetDefault(key string, value Value) error {
