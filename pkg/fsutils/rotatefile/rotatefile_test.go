@@ -261,3 +261,61 @@ func TestFindMaxSequenceInDirRejectsBaseFile(t *testing.T) {
 	testutils.Equal(t, 0, findMaxSequenceInDir(dir, "2026121", ".log"))
 	testutils.Equal(t, 0, findMaxSequenceInDir(dir, "20261211", ".bak"))
 }
+
+// Rotated names do not contain the log name: logs sharing a directory and
+// extension share one rotated family unless RotatedFilePrefix is used.
+func TestRotateSharedNamesWithoutPrefix(t *testing.T) {
+	dir := t.TempDir()
+	a, err := Open(filepath.Join(dir, "a.log"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	defer func() { _ = a.Close() }()
+	b, err := Open(filepath.Join(dir, "b.log"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	defer func() { _ = b.Close() }()
+	for _, f := range []*File{a, b} {
+		if _, err := f.Write([]byte("x")); !testutils.NoError(t, err) {
+			return
+		}
+		if !testutils.NoError(t, f.Rotate()) {
+			return
+		}
+	}
+	day := a.btime.Format("20060102")
+	for _, name := range []string{day + ".log", day + ".00001.log"} {
+		_, err := os.Stat(filepath.Join(dir, name))
+		testutils.NoError(t, err, "expected shared rotated file "+name)
+	}
+}
+
+func TestRotateSeparateFilesWithPrefix(t *testing.T) {
+	dir := t.TempDir()
+	var day string
+	for _, n := range []string{"a", "b"} {
+		f, err := Open(filepath.Join(dir, n+".log"), RotatedFilePrefix(n+"."))
+		if !testutils.NoError(t, err) {
+			return
+		}
+		defer func() { _ = f.Close() }()
+		day = f.btime.Format("20060102")
+		for i := 0; i < 2; i++ {
+			if _, err := f.Write([]byte("x")); !testutils.NoError(t, err) {
+				return
+			}
+			if !testutils.NoError(t, f.Rotate()) {
+				return
+			}
+		}
+	}
+	for _, n := range []string{"a", "b"} {
+		for _, name := range []string{n + "." + day + ".log", n + "." + day + ".00001.log"} {
+			_, err := os.Stat(filepath.Join(dir, name))
+			testutils.NoError(t, err, "expected "+name)
+		}
+	}
+	_, err := os.Stat(filepath.Join(dir, day+".log"))
+	testutils.True(t, errors.Is(err, os.ErrNotExist), "unprefixed rotated file must not exist")
+}

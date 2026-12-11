@@ -2,6 +2,21 @@
 //
 // Copyright © 2022 The Happy Authors
 
+// Package rotatefile provides an append-only file that can be rotated.
+//
+// # Rotated file names
+//
+// A rotated file is named prefix + YYYYMMDD + ext, where YYYYMMDD is the
+// creation date of the rotated file, ext is the extension of the log file and
+// prefix is set with [RotatedFilePrefix] (empty by default). Further rotations
+// on the same day get a five digit sequence: prefix + YYYYMMDD + .00001 + ext.
+//
+// The name of the log file itself is NOT part of the rotated name. Rotated
+// names are therefore shared by every log in the same directory (or archive
+// directory, see [ArchiveDir]) that has the same extension and the same
+// prefix: a.log and b.log both rotate into 20261211.log, 20261211.00001.log
+// and so on, and their sequences interleave. Use a distinct [RotatedFilePrefix]
+// per file, e.g. "a." and "b.", to keep them apart.
 package rotatefile
 
 import (
@@ -91,6 +106,12 @@ func ArchiveDir(dir string, perm os.FileMode) Option {
 	}
 }
 
+// RotatedFilePrefix sets a prefix for rotated file names, which have the form
+// prefix + YYYYMMDD + ext. The name of the rotated log is not included by
+// default, so files in the same directory (or archive directory) with the same
+// extension share rotated names and sequence numbers unless they use different
+// prefixes. For example RotatedFilePrefix("a.") rotates a.log into
+// a.20261211.log, a.20261211.00001.log, ...
 func RotatedFilePrefix(prefix string) Option {
 	return func(rf *File) error {
 		rf.rotatedPrefix = prefix
