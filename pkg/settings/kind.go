@@ -113,6 +113,10 @@ func (i Int) SettingKind() Kind {
 
 // UnmarshalSetting updates the Int setting from a byte slice, interpreting it as an integer.
 func (i *Int) UnmarshalSetting(data []byte) error {
+	if len(data) == 0 {
+		*i = 0
+		return nil
+	}
 	// Convert the byte slice to a string, then parse it as an integer.
 	val, err := strconv.Atoi(string(data))
 	if err != nil {
@@ -165,6 +169,10 @@ func (d Duration) MarshalSetting() ([]byte, error) {
 }
 
 func (d *Duration) UnmarshalSetting(data []byte) error {
+	if len(data) == 0 {
+		*d = 0
+		return nil
+	}
 	val, err := time.ParseDuration(string(data))
 	if err != nil {
 		return err
@@ -188,6 +196,10 @@ func (ss StringSlice) MarshalSetting() ([]byte, error) {
 }
 
 func (ss *StringSlice) UnmarshalSetting(data []byte) error {
+	if len(data) == 0 {
+		*ss = StringSlice{}
+		return nil
+	}
 	*ss = strings.Split(string(data), "\x1f")
 	return nil
 }
