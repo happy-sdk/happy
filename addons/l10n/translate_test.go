@@ -65,7 +65,7 @@ func TestExtractRootKeyFromDeps(t *testing.T) {
 func TestSetNestedValue(t *testing.T) {
 	t.Run("creates nested structure", func(t *testing.T) {
 		m := map[string]any{}
-		setNestedValue(m, "cmd.help.description", "value")
+		testutils.NoError(t, setNestedValue(m, "cmd.help.description", "value"))
 
 		want := map[string]any{
 			"cmd": map[string]any{
@@ -83,7 +83,7 @@ func TestSetNestedValue(t *testing.T) {
 				"existing": "other",
 			},
 		}
-		setNestedValue(m, "cmd.help", "value")
+		testutils.NoError(t, setNestedValue(m, "cmd.help", "value"))
 
 		cmd, ok := m["cmd"].(map[string]any)
 		if !testutils.Assert(t, ok, "expected cmd to remain a map") {
@@ -95,8 +95,27 @@ func TestSetNestedValue(t *testing.T) {
 
 	t.Run("single-level key", func(t *testing.T) {
 		m := map[string]any{}
-		setNestedValue(m, "key", "value")
+		testutils.NoError(t, setNestedValue(m, "key", "value"))
 		testutils.Equal[any](t, "value", m["key"], "m[key]")
+	})
+
+	t.Run("overwrites existing leaf with leaf", func(t *testing.T) {
+		m := map[string]any{"a": map[string]any{"b": "old"}}
+		testutils.NoError(t, setNestedValue(m, "a.b", "new"))
+		testutils.Equal[any](t, "new", m["a"].(map[string]any)["b"], "a.b")
+	})
+
+	t.Run("rejects string in the way of a subtree", func(t *testing.T) {
+		m := map[string]any{"a": "leaf"}
+		testutils.Error(t, setNestedValue(m, "a.b", "v"), "a is a string")
+		testutils.Equal[any](t, "leaf", m["a"], "m[a] must be untouched")
+	})
+
+	t.Run("rejects leaf replacing a subtree", func(t *testing.T) {
+		sub := map[string]any{"b": "x"}
+		m := map[string]any{"a": sub}
+		testutils.Error(t, setNestedValue(m, "a", "v"), "a is a subtree")
+		testutils.EqualAny(t, map[string]any{"a": sub}, m, "m must be untouched")
 	})
 }
 
@@ -338,4 +357,29 @@ func TestTranslateSpecificKeyInteractive(t *testing.T) {
 			}
 		})
 	})
+}
+
+func TestWriteTranslationRejectsKeyConflicts(t *testing.T) {
+	l10nDir := filepath.Join(t.TempDir(), "l10n")
+	cnf := defaultL10nFileConfig()
+
+	path, err := writeAppTranslation(l10nDir, cnf, language.Estonian, "a", "leaf")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	before, err := os.ReadFile(path)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	_, err = writeAppTranslation(l10nDir, cnf, language.Estonian, "a.b", "x")
+	testutils.Error(t, err, "app: subtree under leaf must be rejected")
+	after, _ := os.ReadFile(path)
+	testutils.Equal(t, string(before), string(after), "file must be unchanged")
+
+	_, err = writeDependencyTranslation(l10nDir, "root", language.Estonian, "k", "v")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	_, err = writeDependencyTranslation(l10nDir, "root", language.Estonian, "k.sub", "v")
+	testutils.Error(t, err, "dep: subtree under leaf must be rejected")
 }

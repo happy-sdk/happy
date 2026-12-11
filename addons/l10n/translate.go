@@ -375,10 +375,12 @@ func writeAppTranslation(l10nDir string, cnf l10nFileConfig, lang language.Tag, 
 		if !ok {
 			langMap = make(map[string]any)
 		}
-		setNestedValue(langMap, jsonKey, value)
+		if err := setNestedValue(langMap, jsonKey, value); err != nil {
+			return "", err
+		}
 		translations[langKey] = langMap
-	} else {
-		setNestedValue(translations, jsonKey, value)
+	} else if err := setNestedValue(translations, jsonKey, value); err != nil {
+		return "", err
 	}
 
 	if err := writeJSONMap(path, translations); err != nil {
@@ -408,7 +410,9 @@ func writeDependencyTranslation(l10nDir string, rootKey string, lang language.Ta
 	// Construct the nested JSON path: rootKey.lang.keyWithoutRoot
 	// This creates the structure: dependencies[rootKey][lang][keyWithoutRoot] = value
 	jsonKey := rootKey + "." + lang.String() + "." + keyWithoutRoot
-	setNestedValue(translations, jsonKey, value)
+	if err := setNestedValue(translations, jsonKey, value); err != nil {
+		return "", err
+	}
 
 	if err := writeJSONMap(path, translations); err != nil {
 		return "", err
@@ -516,23 +520,43 @@ func extractRootKey(key string) string {
 // Example: setNestedValue(m, "cmd.help.description", "value")
 //
 //	creates m["cmd"]["help"]["description"] = "value"
-func setNestedValue(m map[string]any, key string, value string) {
+//
+// It returns an error, leaving m unmodified, if an intermediate segment is
+// already a non-map value (a leaf would be turned into a subtree), or if the
+// final segment is already a map (a subtree would be replaced by a leaf).
+func setNestedValue(m map[string]any, key string, value string) error {
 	parts := strings.Split(key, ".")
-	current := m
+	last := len(parts) - 1
 
-	// Navigate through the nested structure, creating maps as needed
-	for i := 0; i < len(parts)-1; i++ {
-		part := parts[i]
-		if next, ok := current[part].(map[string]any); ok {
-			// Path already exists, continue navigating
-			current = next
-		} else {
-			// Create nested map for this path segment
-			current[part] = make(map[string]any)
-			current = current[part].(map[string]any)
+	// Validate first so a conflict never leaves m partially modified.
+	current := m
+	for i, part := range parts {
+		existing, ok := current[part]
+		if !ok {
+			break
 		}
+		next, isMap := existing.(map[string]any)
+		if i == last {
+			if isMap {
+				return fmt.Errorf("cannot set translation key %q: %q already holds nested keys", key, strings.Join(parts[:i+1], "."))
+			}
+			break
+		}
+		if !isMap {
+			return fmt.Errorf("cannot set translation key %q: %q is already a translation value, not a group", key, strings.Join(parts[:i+1], "."))
+		}
+		current = next
 	}
 
-	// Set the final value at the target key
-	current[parts[len(parts)-1]] = value
+	current = m
+	for _, part := range parts[:last] {
+		next, ok := current[part].(map[string]any)
+		if !ok {
+			next = make(map[string]any)
+			current[part] = next
+		}
+		current = next
+	}
+	current[parts[last]] = value
+	return nil
 }
