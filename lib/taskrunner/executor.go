@@ -23,7 +23,7 @@ type Executor struct {
 	stdout   *os.File
 	subtasks []Task
 	taskName string
-	sealed   bool
+	sealed   bool // no more subtasks accepted: set for subtask executors and once runSubtasks starts
 	dur      time.Duration
 }
 
@@ -54,9 +54,20 @@ func (e *Executor) AddTick() {
 	e.program.Send(addTickMsg{})
 }
 
+// Subtask queues action to run after the current task's action returns.
+//
+// Subtasks do not nest: the executor passed to a subtask's action is sealed,
+// and so is an executor whose subtasks are already running. Calling Subtask
+// on a sealed executor is a no-op: nothing is queued, the progress total is
+// not changed, and the returned TaskID is the zero value (which, passed to
+// SubtaskD as dependency, means "no dependency").
 func (e *Executor) Subtask(name string, action Action) TaskID {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+
+	if e.sealed {
+		return TaskID{}
+	}
 
 	e.program.Send(addSubTaskMsg{})
 	task := NewTask(name, action)
@@ -64,9 +75,15 @@ func (e *Executor) Subtask(name string, action Action) TaskID {
 	return task.id
 }
 
+// SubtaskD is like Subtask but the subtask runs only if dep did not fail or
+// get skipped. It is a no-op on a sealed executor, see Subtask.
 func (e *Executor) SubtaskD(dep TaskID, name string, action Action) TaskID {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+
+	if e.sealed {
+		return TaskID{}
+	}
 
 	e.program.Send(addSubTaskMsg{})
 
@@ -94,6 +111,7 @@ func (e *Executor) runSubtasks(trFailedTasks []TaskID) (state State, failedTasks
 	subtaskProgressTaskSteps := progressTaskSteps / float64(len(e.subtasks))
 	for _, task := range e.subtasks {
 		ex := newExecutor(task.name, e.program, e.stdout)
+		ex.sealed = true // subtasks do not nest
 		e.program.Send(SetStatusMsg(task.name))
 		e.program.Send(subTaskProgressStepsMsg{steps: subtaskProgressTaskSteps})
 

@@ -215,3 +215,32 @@ func TestExecutorPrintln(t *testing.T) {
 	// confirm the message was processed (progress accounting moved).
 	testutils.Assert(t, final.progressCompletedSteps >= 1, "expected Println's OutputMsg to be processed")
 }
+
+func TestExecutorNestedSubtaskIsNoop(t *testing.T) {
+	var nestedRan bool
+	var nestedID, nestedDID TaskID
+	var sealedInSubtask bool
+	var queued int
+
+	final := runHeadless(t, newTestProgressModel(), func(p *tea.Program) {
+		e := newExecutor("task", p, os.Stdout)
+		e.Subtask("s", func(sx *Executor) Result {
+			sealedInSubtask = sx.sealed
+			nestedID = sx.Subtask("nested", func(*Executor) Result { nestedRan = true; return Success("ok") })
+			nestedDID = sx.SubtaskD(nestedID, "nestedD", func(*Executor) Result { nestedRan = true; return Success("ok") })
+			queued = len(sx.subtasks)
+			return Success("ok")
+		})
+		e.runSubtasks(nil)
+		// sealed after running: further Subtask calls are ignored too.
+		testutils.Equal(t, TaskID{}, e.Subtask("late", func(*Executor) Result { nestedRan = true; return Success("ok") }), "expected zero id on sealed executor")
+		testutils.Equal(t, 0, len(e.subtasks), "expected nothing queued on sealed executor")
+	})
+
+	testutils.Assert(t, sealedInSubtask, "expected subtask executor to be sealed")
+	testutils.Equal(t, TaskID{}, nestedID, "expected zero id for nested Subtask")
+	testutils.Equal(t, TaskID{}, nestedDID, "expected zero id for nested SubtaskD")
+	testutils.Equal(t, 0, queued, "expected nested subtasks not to be queued")
+	testutils.Assert(t, !nestedRan, "nested subtask must not run")
+	testutils.Equal(t, 1, final.totalTasks, "expected totalTasks to count only the first-level subtask")
+}
