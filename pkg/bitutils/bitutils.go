@@ -2,6 +2,8 @@
 //
 // Copyright © 2025 The Happy SDK Authors
 
+// Package bitutils provides small helpers for bit manipulation on uint64
+// values: power-of-two rounding, alignment, fast modulo, and bit reversal.
 package bitutils
 
 import (
@@ -12,12 +14,23 @@ import (
 )
 
 var (
-	Error           = errors.New("bitutils")
-	ErrAlignment    = fmt.Errorf("%w:alignment", Error)
+	// Error is the root error for all errors returned by this package.
+	Error = errors.New("bitutils")
+	// ErrAlignment is returned when an alignment is invalid (not a power of 2)
+	// or when aligning a value would overflow uint64.
+	ErrAlignment = fmt.Errorf("%w:alignment", Error)
+	// ErrDivideByZero is returned when a zero divisor or modulus is given.
 	ErrDivideByZero = fmt.Errorf("%w division by zero", Error)
 )
 
-// NextPowerOfTwo returns the next power of 2 >= n.
+// NextPowerOfTwo returns the smallest power of 2 >= n.
+//
+// NextPowerOfTwo(0) returns 1.
+//
+// If n > 1<<63 no uint64 power of 2 is large enough. In that case it returns
+// math.MaxUint64, which is NOT a power of 2, and gives no other signal.
+// Callers using the result as an alignment or size (e.g. with FastMod or
+// AlignUp) must check n <= 1<<63 beforehand.
 func NextPowerOfTwo(n uint64) uint64 {
 	if n == 0 {
 		return 1
@@ -31,7 +44,7 @@ func NextPowerOfTwo(n uint64) uint64 {
 
 	// Handle overflow cases - anything larger than 1<<63
 	if n > (1 << 63) {
-		return math.MaxUint
+		return math.MaxUint64
 	}
 
 	// Standard bit manipulation algorithm for values < (1<<63)
@@ -52,7 +65,8 @@ func ClearLowestBit(n uint64) uint64 {
 }
 
 // FindLowestBit returns the index of the least significant set bit in n (0-based).
-// Returns 0 if n is 0.
+// Returns 0 if n is 0, which is indistinguishable from n having bit 0 set;
+// callers must check n != 0 first if they need to tell these cases apart.
 func FindLowestBit(n uint64) uint64 {
 	if n == 0 {
 		return 0
@@ -105,7 +119,6 @@ func Log2Ceil(n uint64) uint64 {
 	return uint64(bits.Len64(n - 1))
 }
 
-// ReverseBits reverses the bits of n.
 const (
 	mask1  = 0x5555555555555555
 	mask2  = 0x3333333333333333
