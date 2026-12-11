@@ -337,62 +337,67 @@ func (b *BufferedAdapter[A]) drop() {
 	}
 }
 
+// processRecordsBatch writes records to the adapter in arrival order.
+// Consecutive records of the same kind (standard or HTTP) are written as a run.
 func (b *BufferedAdapter[A]) processRecordsBatch(records []Record) {
 	defer b.queueLen.Add(-int64(len(records)))
 
-	var (
-		stdrec  []Record
-		httprec []HttpRecord
-	)
-
-	// we know that records can not contain http records
-	if b.adapterAcceptsHTTP {
-		for _, r := range records {
-			if r.isHTTP {
-				httprec = append(httprec, HttpRecord{
-					Ctx:    r.Ctx,
-					Record: r.Record,
-					Method: r.http.Method,
-					Code:   r.http.Code,
-					Path:   r.http.Path,
-				})
-			} else {
-				stdrec = append(stdrec, r)
-			}
-		}
-	} else {
-		stdrec = records
-		goto std
+	// records can not contain http records if adapter does not accept them
+	if !b.adapterAcceptsHTTP {
+		b.handleStd(records)
+		return
 	}
 
-	if len(httprec) > 0 {
-		for _, hr := range httprec {
-			if httpa, ok := b.adapter.(AdapterWithHTTPHandle); ok {
-				if err := httpa.HTTP(hr.Ctx, hr.Method, hr.Code, hr.Path, hr.Record); err != nil {
-					b.err.Store(NewAdapterError(err))
-				}
-			} else if httpAdapter, ok := b.adapter.(AdapterWithHTTPBatchHandle); ok {
-				if err := httpAdapter.HTTPBatchHandle([]HttpRecord{
-					{Ctx: hr.Ctx, Record: hr.Record, Method: hr.Method, Code: hr.Code, Path: hr.Path},
-				}); err != nil {
-					b.err.Store(NewAdapterError(err))
-				}
-			}
+	start := 0
+	for i := 1; i <= len(records); i++ {
+		if i < len(records) && records[i].isHTTP == records[start].isHTTP {
+			continue
 		}
+		run := records[start:i]
+		if run[0].isHTTP {
+			b.handleHTTP(run)
+		} else {
+			b.handleStd(run)
+		}
+		start = i
 	}
+}
 
-std:
-	if badapter, ok := b.adapter.(AdapterWithBatchHandle); ok {
-		if err := badapter.BatchHandle(stdrec); err != nil {
-			b.err.Store(NewAdapterError(err))
-			return
+func (b *BufferedAdapter[A]) handleHTTP(records []Record) {
+	for _, r := range records {
+		hr := HttpRecord{
+			Ctx:    r.Ctx,
+			Record: r.Record,
+			Method: r.http.Method,
+			Code:   r.http.Code,
+			Path:   r.http.Path,
 		}
-	} else {
-		// handlerer does not have batch handlerer use std handlerer
-		for _, r := range stdrec {
-			if err := b.adapter.Handle(r.Ctx, r.Record); err != nil {
+		if httpa, ok := b.adapter.(AdapterWithHTTPHandle); ok {
+			if err := httpa.HTTP(hr.Ctx, hr.Method, hr.Code, hr.Path, hr.Record); err != nil {
 				b.err.Store(NewAdapterError(err))
 			}
+		} else if httpAdapter, ok := b.adapter.(AdapterWithHTTPBatchHandle); ok {
+			if err := httpAdapter.HTTPBatchHandle([]HttpRecord{hr}); err != nil {
+				b.err.Store(NewAdapterError(err))
+			}
+		}
+	}
+}
+
+func (b *BufferedAdapter[A]) handleStd(records []Record) {
+	if len(records) == 0 {
+		return
+	}
+	if badapter, ok := b.adapter.(AdapterWithBatchHandle); ok {
+		if err := badapter.BatchHandle(records); err != nil {
+			b.err.Store(NewAdapterError(err))
+		}
+		return
+	}
+	// adapter does not have batch handler, use std handler
+	for _, r := range records {
+		if err := b.adapter.Handle(r.Ctx, r.Record); err != nil {
+			b.err.Store(NewAdapterError(err))
 		}
 	}
 }
