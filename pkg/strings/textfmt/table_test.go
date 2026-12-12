@@ -6,7 +6,9 @@ package textfmt
 
 import (
 	"strings"
+	"sync"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
@@ -393,4 +395,47 @@ func TestTable_ConcurrentAccess(t *testing.T) {
 	testutils.Assert(t, result != "", "table should not be empty")
 	// Should have at least some rows
 	testutils.Assert(t, strings.Contains(result, "│"), "table should have proper structure")
+}
+
+func TestTableAppendedChildMutationWidensParent(t *testing.T) {
+	p := NewTable(TableTitle("P"))
+	p.AddRow("a", "b")
+	c := NewTable()
+	c.AddRow("x", "y")
+	p.Append(c)
+	_ = p.String()
+
+	c.AddRow("a very long cell here", "z")
+	lines := strings.Split(strings.TrimRight(p.String(), "\n"), "\n")
+	want := utf8.RuneCountInString(lines[len(lines)-1])
+	if !testutils.Equal(t, 29, want, "bottom border width") {
+		return
+	}
+	for _, l := range lines {
+		testutils.Equal(t, want, utf8.RuneCountInString(l), "line width: "+l)
+	}
+}
+
+func TestTableConcurrentChildMutation(t *testing.T) {
+	p := NewTable(TableTitle("P"))
+	p.AddRow("a", "b")
+	c := NewTable()
+	c.AddRow("x", "y")
+	p.Append(c)
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 200; i++ {
+			c.AddRow("cell", "z")
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 200; i++ {
+			_ = p.String()
+		}
+	}()
+	wg.Wait()
 }

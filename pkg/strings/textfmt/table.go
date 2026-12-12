@@ -51,10 +51,6 @@ type Table struct {
 	cols          int
 	dividers      map[int]struct{}
 	children      []*Table
-
-	// Cache frequently computed values
-	cachedGlobalWidth int
-	cacheValid        bool
 }
 
 // NewTable creates a new Table with proper initialization
@@ -79,7 +75,6 @@ func (t *Table) AddRow(cols ...string) {
 			return
 		}
 		t.rows = append(t.rows, []string{})
-		t.invalidateCache()
 		return
 	}
 
@@ -94,7 +89,6 @@ func (t *Table) AddRow(cols ...string) {
 	if len(cols) > t.cols {
 		t.cols = len(cols)
 	}
-	t.invalidateCache()
 }
 
 // AddRows adds multiple rows efficiently
@@ -136,7 +130,6 @@ func (t *Table) addRows(rows [][]string) {
 			t.cols = len(row)
 		}
 	}
-	t.invalidateCache()
 }
 
 // AddDivider adds a divider at the current row position
@@ -144,7 +137,6 @@ func (t *Table) AddDivider() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.dividers[len(t.rows)] = struct{}{}
-	t.invalidateCache()
 }
 
 // Append adds a child table
@@ -152,13 +144,12 @@ func (t *Table) Append(child *Table) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.children = append(t.children, child)
-	t.invalidateCache()
 }
 
 // String returns the string representation of the table
 func (t *Table) String() string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	t.mu.RLock()
+	defer t.mu.RUnlock()
 
 	if !t.hasContent() {
 		return ""
@@ -182,30 +173,26 @@ func (t *Table) String() string {
 	return b.String()
 }
 
-// invalidateCache marks the cache as invalid
-func (t *Table) invalidateCache() {
-	t.cacheValid = false
-}
-
 // hasContent checks if table has content
 func (t *Table) hasContent() bool {
 	if len(t.rows) > 0 && (!t.withHeader || len(t.rows) != 1) {
 		return true
 	}
 	for _, c := range t.children {
-		if c.hasContent() {
+		c.mu.RLock()
+		ok := c.hasContent()
+		c.mu.RUnlock()
+		if ok {
 			return true
 		}
 	}
 	return false
 }
 
-// calculateGlobalWidth calculates the global width
+// calculateGlobalWidth calculates the global width. It is not cached: a child
+// can change through its own methods at any time, and the parent cannot know.
+// The caller holds t.mu; descendants are locked as they are visited.
 func (t *Table) calculateGlobalWidth() int {
-	if t.cacheValid {
-		return t.cachedGlobalWidth
-	}
-
 	maxW := 0
 	if t.title != "" {
 		maxW = displayWidth(t.title) + 4
@@ -224,14 +211,14 @@ func (t *Table) calculateGlobalWidth() int {
 	}
 
 	for _, c := range t.children {
+		c.mu.RLock()
 		childW := c.calculateGlobalWidth()
+		c.mu.RUnlock()
 		if childW > maxW {
 			maxW = childW
 		}
 	}
 
-	t.cachedGlobalWidth = maxW
-	t.cacheValid = true
 	return maxW
 }
 
@@ -381,7 +368,9 @@ func (t *Table) writeContent(b *strings.Builder, globalWidth int, isSub bool, pa
 		parentBottomBorder = t.buildBorder('└', '┴', '┘', adjustedCw)
 	}
 	for _, child := range t.children {
+		child.mu.RLock()
 		childLastCw, parentBottomBorder = child.writeContent(b, globalWidth, true, parentBottomBorder)
+		child.mu.RUnlock()
 		if childLastCw != nil {
 			lastCw = childLastCw
 		}
@@ -538,5 +527,4 @@ func (t *Table) Batch(batch *TableBatchOp) {
 		t.dividers[adjustedPos] = struct{}{}
 	}
 
-	t.invalidateCache()
 }
