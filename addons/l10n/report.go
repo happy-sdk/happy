@@ -6,7 +6,6 @@ package l10n
 
 import (
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 
@@ -93,8 +92,9 @@ func l10nReport() *command.Command {
 		)
 		langTable.AddRow("Language", "Total", "Translated", "Missing", "Percentage", "Root Keys")
 
-		// Track if any language falls below the threshold for exit code determination
-		belowThreshold := false
+		// Languages whose application translations fall below the threshold;
+		// reported as an error so the app's normal exit handling applies.
+		var failures []string
 
 		// Get dependency identifiers from go.mod to distinguish app vs dependency keys
 		deps, err := getDependencyIdentifiers(sess)
@@ -132,8 +132,8 @@ func l10nReport() *command.Command {
 					fmt.Sprintf("%d", rootKeysCount),
 				)
 
-				if threshold > 0 && filteredReport.Percentage < threshold {
-					belowThreshold = true
+				if belowThreshold(filteredReport, threshold) {
+					failures = append(failures, fmt.Sprintf("%s (%.1f%%)", lang, filteredReport.Percentage))
 				}
 			}
 
@@ -250,8 +250,8 @@ func l10nReport() *command.Command {
 
 				// Check threshold against app translations only
 				// The threshold check uses app translations to determine if the project meets the quality bar
-				if threshold > 0 && appReport.Percentage < threshold {
-					belowThreshold = true
+				if belowThreshold(appReport, threshold) {
+					failures = append(failures, fmt.Sprintf("%s (%.1f%%)", lang, appReport.Percentage))
 				}
 			}
 
@@ -321,16 +321,31 @@ func l10nReport() *command.Command {
 		// Output the complete report
 		fmt.Println(mainTable.String())
 
-		// Exit with code 1 if any language falls below the threshold
-		// This enables CI/CD workflows to fail builds when translation coverage is insufficient
-		if belowThreshold {
-			os.Exit(1)
-		}
-
-		return nil
+		// Fail if any language falls below the threshold. This enables CI/CD
+		// workflows to fail builds when translation coverage is insufficient.
+		return thresholdError(threshold, failures)
 	})
 
 	return cmd
+}
+
+// thresholdError returns nil when no language failed the threshold, and
+// otherwise an error naming each failing language and its percentage.
+func thresholdError(threshold float64, failures []string) error {
+	if len(failures) == 0 {
+		return nil
+	}
+	return fmt.Errorf("translation coverage below threshold %.1f%%: %s", threshold, strings.Join(failures, ", "))
+}
+
+// belowThreshold reports whether r fails the coverage threshold. A threshold
+// of 0 disables the gate. A report with no keys (Total == 0) has nothing
+// untranslated and always passes, even though its Percentage stays 0.
+func belowThreshold(r i18n.TranslationReport, threshold float64) bool {
+	if threshold <= 0 || r.Total == 0 {
+		return false
+	}
+	return r.Percentage < threshold
 }
 
 // filterReportByDependencies filters a translation report down to just the
