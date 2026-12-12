@@ -25,7 +25,8 @@ var (
 )
 
 // foldDiacritics maps common Latin letters with diacritical marks (from the
-// Latin-1 Supplement and Latin Extended-A Unicode blocks) to their plain
+// Latin-1 Supplement, Latin Extended-A and the Romanian letters of Latin
+// Extended-B) to their plain
 // ASCII equivalent, so e.g. "héllo" becomes "hello" instead of being
 // silently dropped by the ASCII-only filter applied afterwards. Scripts
 // with no Latin transliteration (e.g. CJK, Cyrillic, Arabic) are not
@@ -49,7 +50,27 @@ var foldDiacritics = map[rune]string{
 	'Ŕ': "r", 'Ř': "r", 'ŕ': "r", 'ř': "r",
 	'Š': "s", 'Ś': "s", 'š': "s", 'ś': "s",
 	'ß': "ss",
-	'Ť': "t", 'Þ': "t", 'ť': "t", 'þ': "t",
+	// Latin Extended-A and -B letters used by Turkish, Hungarian, Romanian,
+	// Maltese, Welsh, Latvian, Lithuanian, Sami and others.
+	'Ĉ': "c", 'Ċ': "c", 'ĉ': "c", 'ċ': "c",
+	'Ĕ': "e", 'ĕ': "e",
+	'Ĝ': "g", 'Ğ': "g", 'Ġ': "g", 'Ģ': "g", 'ĝ': "g", 'ğ': "g", 'ġ': "g", 'ģ': "g",
+	'Ĥ': "h", 'Ħ': "h", 'ĥ': "h", 'ħ': "h",
+	'Ĩ': "i", 'Ĭ': "i", 'İ': "i", 'ĩ': "i", 'ĭ': "i", 'ı': "i",
+	'Ĳ': "ij", 'ĳ': "ij",
+	'Ĵ': "j", 'ĵ': "j",
+	'Ķ': "k", 'ķ': "k", 'ĸ': "k",
+	'Ļ': "l", 'Ľ': "l", 'Ŀ': "l", 'ļ': "l", 'ľ': "l", 'ŀ': "l",
+	'Ņ': "n", 'Ŋ': "n", 'ņ': "n", 'ŉ': "n", 'ŋ': "n",
+	'Ŏ': "o", 'Ő': "o", 'ŏ': "o", 'ő': "o",
+	'Ŗ': "r", 'ŗ': "r",
+	'Ŝ': "s", 'Ş': "s", 'Ș': "s", 'ŝ': "s", 'ş': "s", 'ș': "s",
+	'Ţ': "t", 'Ŧ': "t", 'Ț': "t", 'ţ': "t", 'ŧ': "t", 'ț': "t",
+	'Ũ': "u", 'Ŭ': "u", 'Ű': "u", 'Ų': "u", 'ũ': "u", 'ŭ': "u", 'ű': "u", 'ų': "u",
+	'Ŵ': "w", 'ŵ': "w",
+	'Ŷ': "y", 'ŷ': "y",
+	'Ť': "t", 'ť': "t",
+	'Þ': "th", 'þ': "th",
 	'Ù': "u", 'Ú': "u", 'Û': "u", 'Ü': "u", 'Ū': "u", 'Ů': "u",
 	'ù': "u", 'ú': "u", 'û': "u", 'ü': "u", 'ū': "u", 'ů': "u",
 	'Ý': "y", 'Ÿ': "y", 'ý': "y", 'ÿ': "y",
