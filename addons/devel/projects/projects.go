@@ -199,7 +199,10 @@ func (api *API) listProjects(sess *session.Context, searchPaths, ignore []string
 
 			info, found, err := project.Detect(path)
 			if err != nil {
-				return err
+				sess.Log().Warn("skipping directory that cannot be inspected",
+					slog.String("path", path),
+					slog.String("error", err.Error()))
+				return nil
 			}
 
 			if !found {

@@ -79,3 +79,37 @@ func TestGenerateFreshProjectListNoNotImplLog(t *testing.T) {
 	testutils.Assert(t, !strings.Contains(out, "notimpl"), "no notimpl record expected, got: %s", out)
 	testutils.Assert(t, !strings.Contains(out, "should add wd"), "TODO message leaked: %s", out)
 }
+
+func TestListProjectsSkipsUninspectableDir(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"a/go.mod": "module example.com/a\n\ngo 1.27\n\nrequire github.com/happy-sdk/happy v1.0.0\n",
+		"b/go.mod": "garbage (((",
+		"c/go.mod": "module example.com/c\n\ngo 1.27\n\nrequire github.com/happy-sdk/happy v1.0.0\n",
+	}
+	for name, content := range files {
+		p := filepath.Join(root, name)
+		if !testutils.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755)) {
+			return
+		}
+		if !testutils.NoError(t, os.WriteFile(p, []byte(content), 0o644)) {
+			return
+		}
+	}
+	sess, buf, cleanup, err := session.CreateTestSession(nil)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	t.Cleanup(cleanup)
+
+	api := &API{}
+	prjs := api.listProjects(sess, []string{root}, nil, false, true)
+
+	var got []string
+	for _, p := range prjs {
+		got = append(got, filepath.Base(p.Path))
+	}
+	slices.Sort(got)
+	testutils.Assert(t, slices.Equal(got, []string{"a", "c"}), "projects found: %v", got)
+	testutils.Assert(t, strings.Contains(strings.ToLower(buf.String()), "warn"), "expected a warning, got: %s", buf.String())
+}
