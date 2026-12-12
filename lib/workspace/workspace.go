@@ -28,6 +28,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -190,7 +191,11 @@ func (w *Workspace) Save() error {
 		Layout  Layout     `yaml:"layout,omitempty"`
 		Agents  *agentsOut `yaml:"agents,omitempty"`
 		Repos   []Repo     `yaml:"repos,omitempty"`
-	}{c.Version, c.Org, c.Layout, nil, c.Repos}
+		HQ      *HQ        `yaml:"hq,omitempty"`
+	}{c.Version, c.Org, c.Layout, nil, c.Repos, nil}
+	if !reflect.DeepEqual(c.HQ, HQ{}) {
+		out.HQ = &c.HQ
+	}
 	if c.Agents.Entrypoints != nil || c.Agents.Instructions != "" {
 		out.Agents = &agentsOut{Instructions: c.Agents.Instructions}
 		if c.Agents.Entrypoints != nil {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // FileName is the workspace marker, deliberately distinct from the project
@@ -45,6 +46,89 @@ type Config struct {
 	// are listed, and listing one that is absent is what lets clone and doctor
 	// say something useful about it.
 	Repos []Repo `yaml:"repos,omitempty"`
+	// HQ configures happy-hq, the virtual maintainers of this workspace. It is
+	// a section of this file, rather than a file of its own, because it is about
+	// this workspace and nothing else: who the owner is, which repositories the
+	// agents work on, and how much they may use.
+	HQ HQ `yaml:"hq,omitempty"`
+}
+
+// HQ is the happy-hq section of the workspace file.
+type HQ struct {
+	// Owner is who every agent commit is made as: author, committer and sign-off.
+	Owner Owner `yaml:"owner,omitempty"`
+	// Repos are the repositories the agents work on, highest priority first. A
+	// name is one of Config.Repos.
+	Repos []string `yaml:"repos,omitempty"`
+	// Data is the directory, below layout.repos, of happy-hq's data repository:
+	// the charter, the goals, the task board. It defaults to happy-hq-data.
+	Data string `yaml:"data,omitempty"`
+	// Limits keep the agents from using more than the owner wants.
+	Limits HQLimits `yaml:"limits,omitempty"`
+	// Model is the model of agent sessions; empty uses the account's default.
+	Model string `yaml:"model,omitempty"`
+}
+
+// Owner is the person the agents work on behalf of.
+type Owner struct {
+	Name  string `yaml:"name,omitempty"`
+	Email string `yaml:"email,omitempty"`
+}
+
+// HQLimits bound what the agents use. A zero value means the default.
+type HQLimits struct {
+	// Weekly is the share of the weekly allowance, above 0 and at most 1, after
+	// which a run wraps up. Default 0.8.
+	Weekly float64 `yaml:"weekly,omitempty"`
+	// AwaitingReview stops taking tasks when this many wait for review.
+	// Default 20.
+	AwaitingReview int `yaml:"awaiting_review,omitempty"`
+	// Session is the wall clock limit of one agent session, a duration such as
+	// 45m. Default 45m.
+	Session string `yaml:"session,omitempty"`
+}
+
+// DefaultHQData is where the data repository is unless HQ.Data says otherwise.
+const DefaultHQData = "happy-hq-data"
+
+// DataDir is the data repository's directory name below layout.repos.
+func (h HQ) DataDir() string {
+	if h.Data == "" {
+		return DefaultHQData
+	}
+	return h.Data
+}
+
+// Validate reports the first setting of the section that cannot work.
+func (h HQ) Validate() error {
+	seen := map[string]bool{}
+	for i, r := range h.Repos {
+		if r == "" || seen[r] {
+			return fmt.Errorf("%w: hq.repos[%d] %q is empty or repeated", ErrConfig, i, r)
+		}
+		seen[r] = true
+	}
+	if h.Data != "" {
+		if err := validRelDir("hq.data", h.Data); err != nil {
+			return err
+		}
+		if strings.ContainsRune(h.Data, '/') || strings.ContainsRune(h.Data, filepath.Separator) {
+			return fmt.Errorf("%w: hq.data %q must be a single path element", ErrConfig, h.Data)
+		}
+	}
+	if h.Limits.Weekly < 0 || h.Limits.Weekly > 1 {
+		return fmt.Errorf("%w: hq.limits.weekly %v must be above 0 and at most 1", ErrConfig, h.Limits.Weekly)
+	}
+	if h.Limits.AwaitingReview < 0 {
+		return fmt.Errorf("%w: hq.limits.awaiting_review %d must not be negative", ErrConfig, h.Limits.AwaitingReview)
+	}
+	if h.Limits.Session != "" {
+		d, err := time.ParseDuration(h.Limits.Session)
+		if err != nil || d < time.Minute {
+			return fmt.Errorf("%w: hq.limits.session %q must be a duration of at least a minute, such as 45m", ErrConfig, h.Limits.Session)
+		}
+	}
+	return nil
 }
 
 // Org identifies where repositories come from by default. It is optional, and
@@ -175,6 +259,10 @@ func (c Config) Validate() error {
 		if err := validRelPath(fmt.Sprintf("agents.entrypoints[%d]", i), e); err != nil {
 			return err
 		}
+	}
+
+	if err := c.HQ.Validate(); err != nil {
+		return err
 	}
 
 	seenName := make(map[string]bool, len(c.Repos))

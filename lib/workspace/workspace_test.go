@@ -918,3 +918,81 @@ func TestEnsureEntrypointsFilesystemErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestHQSection(t *testing.T) {
+	const doc = `version: "1"
+org:
+  name: acme
+  remote: git@example.test:{repo}.git
+repos:
+- name: api
+- name: web
+hq:
+  owner:
+    name: Ann Owner
+    email: ann@example.test
+  repos: [api, web]
+  data: acme-hq
+  limits:
+    weekly: 0.6
+    awaiting_review: 12
+    session: 30m
+  model: haiku
+`
+	t.Run("is read and written back", func(t *testing.T) {
+		root := marked(t, doc)
+		ws, err := Load(root)
+		if !testutils.NoError(t, err) {
+			return
+		}
+		testutils.Equal(t, "Ann Owner", ws.Config.HQ.Owner.Name)
+		testutils.EqualAny(t, []string{"api", "web"}, ws.Config.HQ.Repos)
+		testutils.Equal(t, "acme-hq", ws.Config.HQ.DataDir())
+		testutils.Equal(t, 12, ws.Config.HQ.Limits.AwaitingReview)
+		testutils.Equal(t, "30m", ws.Config.HQ.Limits.Session)
+
+		ws.Config.HQ.Limits.Weekly = 0.7
+		if !testutils.NoError(t, ws.Save()) {
+			return
+		}
+		again, err := Load(root)
+		if !testutils.NoError(t, err) {
+			return
+		}
+		testutils.EqualAny(t, ws.Config.HQ, again.Config.HQ)
+	})
+
+	t.Run("is left out of the file when empty", func(t *testing.T) {
+		root := marked(t, "version: \"1\"\n")
+		ws, err := Load(root)
+		if !testutils.NoError(t, err) {
+			return
+		}
+		testutils.NoError(t, ws.Save())
+		data, err := os.ReadFile(ws.MarkerPath())
+		testutils.NoError(t, err)
+		testutils.Assert(t, !strings.Contains(string(data), "hq"), "an empty section was written: %s", data)
+		testutils.Equal(t, DefaultHQData, ws.Config.HQ.DataDir())
+	})
+
+	t.Run("is strict like the rest of the file", func(t *testing.T) {
+		_, err := Load(marked(t, "version: \"1\"\nhq:\n  owners: x\n"))
+		testutils.Assert(t, errors.Is(err, ErrConfig), "an unknown key was accepted: %v", err)
+	})
+
+	t.Run("refuses what cannot work", func(t *testing.T) {
+		for name, hq := range map[string]string{
+			"weekly over one":   "limits: {weekly: 1.5}",
+			"negative weekly":   "limits: {weekly: -0.1}",
+			"negative queue":    "limits: {awaiting_review: -1}",
+			"short session":     "limits: {session: 5s}",
+			"session not time":  "limits: {session: soon}",
+			"repeated repo":     "repos: [a, a]",
+			"data with a slash": "data: a/b",
+			"data escapes":      "data: ../x",
+		} {
+			_, err := Load(marked(t, "version: \"1\"\nhq:\n  "+hq+"\n"))
+			testutils.Assert(t, errors.Is(err, ErrConfig), "%s: %v", name, err)
+		}
+	})
+}
