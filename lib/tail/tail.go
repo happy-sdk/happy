@@ -346,7 +346,7 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 			if n == 0 {
 				n = DefaultInitialLines
 			}
-			lines, err := readLastLines(file, n)
+			lines, err := readLastTerminatedLines(file, n)
 			if err != nil {
 				yield("", err)
 				return
@@ -676,6 +676,8 @@ func ReadLastLines(rs io.ReadSeeker, n int) iter.Seq2[string, error] {
 // readLastLines reads the last n lines from an io.ReadSeeker. It seeks to the end
 // and scans backward to collect lines, restoring the seeker to the end afterward.
 // It assumes the seeker is positioned arbitrarily.
+//
+// An unterminated last line counts as a line: the reader is finite.
 func readLastLines(rs io.ReadSeeker, n int) ([]string, error) {
 	if n <= 0 {
 		return nil, nil
@@ -685,8 +687,50 @@ func readLastLines(rs io.ReadSeeker, n int) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return readLastLinesBefore(rs, n, endPos)
+}
+
+// readLastTerminatedLines is readLastLines for a file that may still be
+// written to: a final line without its newline may be incomplete, so it is not
+// returned and the offset is left at its start (like scanTerminated), for it to
+// be read complete once terminated.
+func readLastTerminatedLines(rs io.ReadSeeker, n int) ([]string, error) {
+	endPos, err := rs.Seek(0, io.SeekEnd)
+	if err != nil {
+		return nil, err
+	}
+	end := endPos
+	buf := make([]byte, 4096)
+	for pos := endPos; pos > 0; {
+		size := min(int64(len(buf)), pos)
+		pos -= size
+		if _, err := rs.Seek(pos, io.SeekStart); err != nil {
+			return nil, err
+		}
+		nRead, err := io.ReadFull(rs, buf[:size])
+		if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+			return nil, err
+		}
+		if i := bytes.LastIndexByte(buf[:nRead], '\n'); i >= 0 {
+			end = pos + int64(i) + 1
+			break
+		}
+		end = pos
+	}
+	if n <= 0 {
+		_, err = rs.Seek(end, io.SeekStart)
+		return nil, err
+	}
+	return readLastLinesBefore(rs, n, end)
+}
+
+// readLastLinesBefore reads the last n lines of the first endPos bytes and
+// leaves the offset at endPos.
+func readLastLinesBefore(rs io.ReadSeeker, n int, endPos int64) ([]string, error) {
+	var err error
 	if endPos == 0 {
-		return nil, nil // Empty file
+		_, err = rs.Seek(0, io.SeekStart)
+		return nil, err // Empty
 	}
 
 	var lines []string

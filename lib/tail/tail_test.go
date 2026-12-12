@@ -1648,3 +1648,32 @@ func TestTailReaderSeekableNegativeStreamsOnlyAppended(t *testing.T) {
 		testutils.Equal(t, "new1", got[0], "existing content must be skipped")
 	}
 }
+
+func TestTailFileHoldsBackUnterminatedInitialLine(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "f.log")
+	if !testutils.NoError(t, os.WriteFile(p, []byte("one\ntwo-par"), 0o600)) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			return
+		}
+		_, _ = f.WriteString("tial\n")
+		_ = f.Close()
+	}()
+	var got []string
+	for line, err := range TailFile(ctx, p, 0) {
+		if !testutils.NoError(t, err) {
+			return
+		}
+		got = append(got, line)
+		if len(got) == 2 {
+			break
+		}
+	}
+	testutils.Equal(t, "one,two-partial", strings.Join(got, ","))
+}
