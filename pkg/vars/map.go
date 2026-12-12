@@ -329,23 +329,70 @@ func (m *Map) MarshalJSON() ([]byte, error) {
 	return json.Marshal(objMap)
 }
 
+// UnmarshalJSON decodes a JSON object into the map.
+//
+// JSON null values are skipped: the key is not stored. Arrays and nested
+// objects are not supported and cause an error, so data is never lost
+// silently. The input is decoded and validated completely before anything is
+// stored; on error the Map is left unchanged. Existing read-only variables
+// are never overwritten and also cause an error.
 func (m *Map) UnmarshalJSON(data []byte) error {
-	// Create a map to hold the key-value pairs from the JSON data
-	var objMap map[string]any
-
-	// Use json.Unmarshal to parse the JSON data into the map
-	if err := json.Unmarshal(data, &objMap); err != nil {
+	vs, err := decodeJSONVariables(data, false)
+	if err != nil {
 		return err
 	}
 
-	// Iterate over the map and add the key-value pairs to the synm.Map
-	for key, value := range objMap {
-		if err := m.Store(key, value); err != nil {
-			return err
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	for _, v := range vs {
+		if curr, has := m.db[v.Name()]; has && curr.ReadOnly() {
+			return errorf("%w: can not set value for %s", ErrReadOnly, v.Name())
 		}
 	}
-
+	if m.db == nil {
+		m.db = make(map[string]Variable)
+	}
+	for _, v := range vs {
+		m.db[v.Name()] = v
+	}
 	return nil
+}
+
+// decodeJSONVariables decodes a JSON object into validated variables, sorted
+// by key. Null values are skipped, arrays and objects are rejected.
+func decodeJSONVariables(data []byte, ro bool) ([]Variable, error) {
+	var objMap map[string]any
+	if err := json.Unmarshal(data, &objMap); err != nil {
+		return nil, err
+	}
+	keys := make([]string, 0, len(objMap))
+	for k := range objMap {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	vs := make([]Variable, 0, len(keys))
+	seen := make(map[string]string, len(keys))
+	for _, key := range keys {
+		value := objMap[key]
+		switch value.(type) {
+		case nil:
+			continue
+		case []any, map[string]any:
+			return nil, errorf("%w: unsupported JSON array or object value for key %q", Error, key)
+		}
+		v, err := New(key, value, ro)
+		if err != nil {
+			return nil, err
+		}
+		if prev, dup := seen[v.Name()]; dup {
+			return nil, errorf("%w: keys %q and %q normalise to the same key", Error, prev, key)
+		}
+		seen[v.Name()] = key
+		vs = append(vs, v)
+	}
+	return vs, nil
 }
 
 func (m *Map) ToGoMap() map[string]string {
@@ -542,10 +589,6 @@ func (m *ReadOnlyMap) MarshalJSON() ([]byte, error) {
 		return true
 	})
 
-	if len(objMap) == 0 {
-		return []byte("null"), nil
-	}
-
 	// Use json.Marshal to convert the map to JSON
 	b, err := json.Marshal(objMap)
 	if err != nil {
@@ -555,22 +598,32 @@ func (m *ReadOnlyMap) MarshalJSON() ([]byte, error) {
 	return b, nil
 }
 
+// UnmarshalJSON decodes a JSON object into the map with the same rules as
+// Map.UnmarshalJSON: null values are skipped, arrays and objects are rejected
+// and on error the map is left unchanged.
 func (m *ReadOnlyMap) UnmarshalJSON(data []byte) error {
-	// Create a map to hold the key-value pairs from the JSON data
-	var objMap map[string]any
-
-	// Use json.Unmarshal to parse the JSON data into the map
-	if err := json.Unmarshal(data, &objMap); err != nil {
+	vs, err := decodeJSONVariables(data, true)
+	if err != nil {
 		return err
 	}
 
-	// Iterate over the map and add the key-value pairs to the synm.Map
-	for key, value := range objMap {
-		if err := m.storeReadOnly(key, value, true); err != nil {
-			return err
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	for _, v := range vs {
+		if curr, has := m.db[v.Name()]; has && curr.ReadOnly() {
+			return errorf("%w: can not set value for %s", ErrReadOnly, v.Name())
 		}
 	}
-
+	if m.db == nil {
+		m.db = make(map[string]Variable)
+	}
+	for _, v := range vs {
+		if _, has := m.db[v.Name()]; !has {
+			atomic.AddInt64(&m.len, 1)
+		}
+		m.db[v.Name()] = v
+	}
 	return nil
 }
 
