@@ -453,7 +453,7 @@ func TestBufferedAdapterBufferFullDrop(t *testing.T) {
 	config.Adapter.FlushInterval = time.Second
 	config.seal()
 
-	droppedRecords := expvar.NewInt(fmt.Sprintf("logging.buffered_adapter.dropped_records_%s", t.Name()))
+	droppedRecords := new(expvar.Int)
 	adapterI := NewBufferedTextAdapter(NewBuffer(), droppedRecords).Compose(config)
 	logger := New(config, adapterI)
 	defer func() {
@@ -739,7 +739,7 @@ func TestBufferedAdapterFlush(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			droppedRecords := expvar.NewInt(fmt.Sprintf("logging.buffered_adapter.dropped_records_%s", t.Name()))
+			droppedRecords := new(expvar.Int)
 			logger, buf := newBufferedLogger(tt.config, droppedRecords)
 			defer func() {
 				_ = logger.Dispose()
