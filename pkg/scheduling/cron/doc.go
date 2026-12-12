@@ -186,9 +186,8 @@ For example:
 	# Runs at 6am in Asia/Tokyo
 	cron.New().AddFunc("CRON_TZ=Asia/Tokyo 0 6 * * ?", ...)
 
-	# Runs at 6am in Asia/Tokyo
+	# Runs at 6am in Asia/Tokyo, although the instance location is America/New_York
 	c := cron.New(cron.WithLocation(nyc))
-	c.SetLocation("America/New_York")
 	c.AddFunc("CRON_TZ=Asia/Tokyo 0 6 * * ?", ...)
 
 The prefix "TZ=(TIME ZONE)" is also supported for legacy compatibility.
