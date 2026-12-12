@@ -66,7 +66,21 @@ func NewTable(opts ...TableOption) *Table {
 	return t
 }
 
-// AddRow adds a row to the table
+// sanitizeCells returns a copy of cells in which every line break and tab is
+// replaced by a single space, so each cell occupies exactly one line and
+// its display width matches what is written.
+func sanitizeCells(cells []string) []string {
+	out := make([]string, len(cells))
+	for i, c := range cells {
+		out[i] = cellReplacer.Replace(c)
+	}
+	return out
+}
+
+var cellReplacer = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ")
+
+// AddRow adds a row to the table. Cells are single-line: line breaks
+// (\n, \r) and tabs are replaced with a single space.
 func (t *Table) AddRow(cols ...string) {
 	if len(cols) == 0 {
 		t.mu.Lock()
@@ -82,8 +96,7 @@ func (t *Table) AddRow(cols ...string) {
 	defer t.mu.Unlock()
 
 	// Pre-allocate if we know the exact size
-	row := make([]string, len(cols))
-	copy(row, cols)
+	row := sanitizeCells(cols)
 
 	t.rows = append(t.rows, row)
 	if len(cols) > t.cols {
@@ -122,8 +135,7 @@ func (t *Table) addRows(rows [][]string) {
 		}
 
 		// Copy to avoid sharing slices
-		newRow := make([]string, len(row))
-		copy(newRow, row)
+		newRow := sanitizeCells(row)
 		t.rows = append(t.rows, newRow)
 
 		if len(row) > t.cols {
@@ -132,7 +144,10 @@ func (t *Table) addRows(rows [][]string) {
 	}
 }
 
-// AddDivider adds a divider at the current row position
+// AddDivider adds a divider at the current row position. A divider added
+// after the last row is ignored, as the bottom border already closes the
+// table. A divider before the first row is rendered directly under the
+// top border.
 func (t *Table) AddDivider() {
 	t.mu.Lock()
 	defer t.mu.Unlock()

@@ -439,3 +439,40 @@ func TestTableConcurrentChildMutation(t *testing.T) {
 	}()
 	wg.Wait()
 }
+
+func TestTable_CellsAreSingleLine(t *testing.T) {
+	tbl := NewTable()
+	tbl.AddRow("a\nb", "c\td")
+	tbl.AddRows([][]string{{"x\r\ny", "z"}})
+	out := tbl.String()
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	if !testutils.Equal(t, 4, len(lines), out) {
+		return
+	}
+	for _, l := range lines {
+		testutils.Equal(t, utf8.RuneCountInString(lines[0]), utf8.RuneCountInString(l), out)
+		testutils.Assert(t, !strings.ContainsAny(l, "\t\r"), out)
+	}
+	testutils.Assert(t, strings.Contains(out, "│ a b │ c d │"), out)
+}
+
+func TestTable_TrailingDividerIgnored(t *testing.T) {
+	plain := NewTable()
+	plain.AddRow("a")
+	want := plain.String()
+
+	tbl := NewTable()
+	tbl.AddRow("a")
+	tbl.AddDivider()
+	testutils.Equal(t, want, tbl.String())
+}
+
+func TestTable_LeadingDividerRendered(t *testing.T) {
+	tbl := NewTable()
+	tbl.AddDivider()
+	tbl.AddRow("a")
+	tbl.AddRow("b")
+	lines := strings.Split(strings.TrimRight(tbl.String(), "\n"), "\n")
+	testutils.Assert(t, len(lines) >= 3, tbl.String())
+	testutils.Assert(t, strings.HasPrefix(lines[1], "├"), tbl.String())
+}
