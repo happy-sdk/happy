@@ -446,69 +446,35 @@ func TestBufferedAdapterDispose(t *testing.T) {
 }
 
 func TestBufferedAdapterBufferFullDrop(t *testing.T) {
-	t.Skip()
-	config := defaultTestConfig()
-	config.Adapter.BufferSize = 10
-	config.Adapter.Policy = AdapterPolicyDrop
-	config.Adapter.FlushInterval = time.Second
-	config.seal()
-
+	const extra = 10
 	droppedRecords := new(expvar.Int)
-	adapterI := NewBufferedTextAdapter(NewBuffer(), droppedRecords).Compose(config)
-	logger := New(config, adapterI)
-	defer func() {
-		testutils.NoError(t, logger.Dispose())
-	}()
-
-	// Reset droppedLogs for test isolation
-	droppedRecords.Set(0)
+	b := NewBufferedAdapter[Adapter](&DefaultAdapter{}, AdapterConfig{BufferSize: 10, Policy: AdapterPolicyDrop}, droppedRecords)
+	// the ring buffer rounds the size up (see normalizeBufferSize)
+	capacity := b.config.BufferSize
+	testutils.Assert(t, capacity >= 10, "capacity %d", capacity)
+	// Keep the worker from starting so nothing drains the buffer and the
+	// outcome does not depend on scheduling.
+	b.workerStart.Do(func() {})
 	ctx := context.Background()
 
-	// Give queue time to process initial setup
-	time.Sleep(time.Millisecond * 10)
-
-	adapter := adapterI.(*adapter)
-	bufadapter := adapter.handler.(*BufferedAdapter[Adapter])
-
-	adapter.w.mu.Lock()
-	defer adapter.w.mu.Unlock()
-
-	expectedCapacity := int(config.Adapter.BufferSize) // Channel capacity
-
-	var firstError error
-	successCount := 0
-	errorCount := 0
-
-	for i := 0; i < expectedCapacity+10; i++ {
-		err := bufadapter.Handle(ctx, slog.Record{
+	successCount, errorCount := 0, 0
+	for i := 0; i < capacity+extra; i++ {
+		err := b.Handle(ctx, slog.Record{
 			Level:   LevelInfo.Level(),
 			Message: fmt.Sprintf("message %d", i),
 		})
-
 		if err == nil {
 			successCount++
-		} else {
-			errorCount++
-			if firstError == nil {
-				firstError = err
-			}
-			testutils.Assert(t,
-				errors.Is(err, ErrAdapterBufferFull),
-				"Expected ErrAdapterBufferFull, got: %v", err)
+			continue
 		}
+		errorCount++
+		testutils.Assert(t, errors.Is(err, ErrAdapterBufferFull), "expected ErrAdapterBufferFull, got: %v", err)
 	}
 
-	// Verify that we could buffer exactly the expected capacity
-	testutils.Assert(t, successCount == expectedCapacity,
-		"Expected to buffer %d items successfully, got %d", expectedCapacity, successCount)
-
-	// Verify that subsequent items were dropped
-	testutils.Assert(t, errorCount > 0,
-		"Expected some items to be dropped, but got %d errors", errorCount)
-
-	// Verify the first error was ErrAdapterBufferFull
-	testutils.Assert(t, firstError != nil && errors.Is(firstError, ErrAdapterBufferFull),
-		"Expected ErrAdapterBufferFull as first error")
+	testutils.Equal(t, capacity, successCount, "records buffered")
+	testutils.Equal(t, extra, errorCount, "records dropped")
+	testutils.Equal(t, int64(extra), b.Dropped())
+	testutils.Equal(t, int64(extra), droppedRecords.Value())
 }
 
 func TestBufferedAdapterFlush(t *testing.T) {

@@ -421,7 +421,6 @@ func TestProcessAttrsEmpty(t *testing.T) {
 }
 
 func TestBufferedAdapterBatchWrites(t *testing.T) {
-	t.Skip()
 	config := logging.DefaultConfig()
 	config.SetSlogOutput = false
 	config.Adapter.BufferSize = 1024
