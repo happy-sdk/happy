@@ -40,6 +40,14 @@ func (v Version) IsValid() bool {
 	return semverIsValid(string(v))
 }
 
+// UnmarshalJSON decodes a JSON string into a canonical version. A missing
+// "v" prefix is added and the core MAJOR[.MINOR[.PATCH]] is padded with ".0"
+// up to three parts; the pre-release and build parts are left untouched, so
+// "1.0-beta" becomes "v1.0.0-beta". An empty string, null or an invalid
+// version is an error.
+//
+// [Parse] on the other hand does not canonicalise: it only adds the "v"
+// prefix and keeps shorthand such as "v1.2" as given.
 func (v *Version) UnmarshalJSON(b []byte) error {
 	var str string
 	if err := json.Unmarshal(b, &str); err != nil {
@@ -51,17 +59,18 @@ func (v *Version) UnmarshalJSON(b []byte) error {
 	if str[0] != 'v' {
 		str = "v" + str
 	}
-	parts := strings.Split(str, ".")
-	if l := len(parts); l < 3 {
-		if l < 2 {
-			str += ".0"
-		}
-		str += ".0"
+	core, rest := str, ""
+	if i := strings.IndexAny(str, "-+"); i >= 0 {
+		core, rest = str[:i], str[i:]
 	}
-	*v = Version(str)
-	if !v.IsValid() {
+	for n := strings.Count(core, "."); n < 2; n++ {
+		core += ".0"
+	}
+	str = core + rest
+	if !IsValid(str) {
 		return fmt.Errorf("%w: invalid version: %s", Error, str)
 	}
+	*v = Version(str)
 
 	return nil
 }
