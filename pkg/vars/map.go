@@ -280,8 +280,8 @@ func (m *Map) Len() int {
 	return int(atomic.LoadInt64(&m.len))
 }
 
-// GetWithPrefix return all variables with prefix if any as new Map
-// and strip prefix from keys.
+// ExtractWithPrefix returns all variables with prefix if any as new Map
+// and strips prefix from keys.
 func (m *Map) ExtractWithPrefix(prfx string) *Map {
 	vars := new(Map)
 	m.Range(func(v Variable) bool {
@@ -494,8 +494,8 @@ func (m *ReadOnlyMap) Len() int {
 	return int(atomic.LoadInt64(&m.len))
 }
 
-// GetWithPrefix return all variables with prefix if any as new Map
-// and strip prefix from keys.
+// WithPrefix returns all variables with prefix if any as new ReadOnlyMap
+// and strips prefix from keys.
 func (m *ReadOnlyMap) WithPrefix(prefix string) (rmap *ReadOnlyMap, err error) {
 	rmap = new(ReadOnlyMap)
 	// Only m.db is read here; writes happen on the freshly-created rmap,

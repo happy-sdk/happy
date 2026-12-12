@@ -81,7 +81,7 @@ func (f *Common) Name() string {
 	return f.name
 }
 
-// Default sets flag default.
+// Default returns flag default value.
 func (f *Common) Default() vars.Variable {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
@@ -133,7 +133,7 @@ func (f *Common) UsageAliases() string {
 	return strings.Join(aliases, ",")
 }
 
-// IsHidden reports whether flag should be visible in help menu.
+// Hidden reports whether flag is hidden from the help menu.
 func (f *Common) Hidden() bool {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
@@ -149,7 +149,7 @@ func (f *Common) Hide() {
 
 // Global reports whether this flag is global.
 // By default all flags are global flags. You can mark flag non-global
-// by calling .BelongsTo(cmdname string).
+// by calling .AttachTo(cmdname string).
 func (f *Common) Global() bool {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
@@ -159,12 +159,12 @@ func (f *Common) Global() bool {
 // AttachTo marks flag non global and belonging to provided named command.
 // Parsing the flag will only succeed if naemd command was found before the flag.
 // This is useful to have same flag both global and sub command level.
-// Special case is .BelongsTo("*") which marks flag to be parsed
+// Special case is .AttachTo("*") which marks flag to be parsed
 // if any subcommand is present.
 // e.g. verbose flag:
 // you can define 2 BoolFlag's with name "verbose" and alias "v"
-// and mark one of these with BelongsTo("*").
-// BelongsTo(os.Args[0] | "/") are same as global and will be.
+// and mark one of these with AttachTo("*").
+// AttachTo(os.Args[0] | "/") are same as global and will be.
 func (f *Common) AttachTo(cmdname string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -173,8 +173,8 @@ func (f *Common) AttachTo(cmdname string) {
 	}
 }
 
-// CommandName returns empty string if command is not set with .BelongsTo
-// When BelongsTo is set to wildcard "*" then this function will return
+// BelongsTo returns empty string if command is not set with .AttachTo
+// When AttachTo is set to wildcard "*" then this function will return
 // name of the command which triggered this flag to be parsed.
 func (f *Common) BelongsTo() string {
 	f.mu.RLock()
@@ -209,7 +209,7 @@ func (f *Common) Present() bool {
 	return f.isPresent
 }
 
-// V returns vars.Variable for this flag.
+// Var returns vars.Variable for this flag.
 // where key is flag and Value flags value.
 func (f *Common) Var() vars.Variable {
 	f.mu.RLock()
@@ -231,7 +231,7 @@ func (f *Common) Value() string {
 	return f.defval.String()
 }
 
-// Required sets this flag as required.
+// MarkAsRequired sets this flag as required.
 func (f *Common) MarkAsRequired() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -240,7 +240,7 @@ func (f *Common) MarkAsRequired() {
 	}
 }
 
-// IsRequired returns true if this flag is required.
+// Required returns true if this flag is required.
 func (f *Common) Required() bool {
 	f.mu.RLock()
 	defer f.mu.RUnlock()

@@ -451,7 +451,7 @@ func ParseValueAs(val string, kind Kind) (Value, error) {
 	}, err
 }
 
-// ParseKinddVariable parses variable and returns parser error for given kind
+// ParseVariableAs parses variable and returns parser error for given kind
 // if parsing to requested kind fails.
 func ParseVariableAs(key, val string, ro bool, kind Kind) (Variable, error) {
 	v, err := ParseValueAs(val, kind)
@@ -475,15 +475,15 @@ func ValueOf(val any) Value {
 	return v
 }
 
-// ParseFromBytes parses []bytes to string, creates []string by new line
-// and calls ParseFromStrings.
+// ParseMapFromBytes parses []bytes to string, creates []string by new line
+// and calls ParseMapFromSlice.
 func ParseMapFromBytes(b []byte) (*Map, error) {
 	slice := stringsSplit(string(b[0:]), '\n')
 	return ParseMapFromSlice(slice)
 }
 
-// ParseKeyValSlice parses variables from any []"key=val" slice and
-// returns Collection.
+// ParseMapFromSlice parses variables from any []"key=val" slice and
+// returns *Map.
 func ParseMapFromSlice(kv []string) (*Map, error) {
 	vars := new(Map)
 

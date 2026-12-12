@@ -126,7 +126,7 @@ func (s *FlagSet) AddSet(set ...Flags) error {
 	return nil
 }
 
-// GetSetTree
+// GetActiveSets returns this set followed by all present subsets, recursively.
 func (s *FlagSet) GetActiveSets() []Flags {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -165,7 +165,7 @@ func (s *FlagSet) Args() []vars.Value {
 	return s.args
 }
 
-// Args returns parsed arguments for this flag set.
+// AcceptsArgs reports whether this flag set accepts positional arguments.
 func (s *FlagSet) AcceptsArgs() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

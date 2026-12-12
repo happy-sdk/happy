@@ -59,7 +59,7 @@ type (
 
 	// Flag is howi/cli/flags.Flags interface.
 	Flag interface {
-		// Get primary name for the flag. Usually that is long option
+		// Name returns primary name for the flag. Usually that is long option.
 		Name() string
 
 		// Get flag default value
@@ -72,11 +72,11 @@ type (
 		// useful for help menus
 		Flag() string
 
-		// Return flag aliases
+		// Aliases returns flag aliases.
 		Aliases() []string
 		UsageAliases() string
 
-		// IsHidden reports whether to show that flag in help menu or not.
+		// Hidden reports whether flag is hidden from the help menu.
 		Hidden() bool
 
 		// Hide flag from help menu.
@@ -85,7 +85,7 @@ type (
 		// Global reports whether this flag was global and was set before any command or arg
 		Global() bool
 
-		// BelongsTo marks flag non global and belonging to provided named command.
+		// AttachTo marks flag non global and belonging to provided named command.
 		AttachTo(cmdname string)
 		// BelongsTo returns empty string if command is not set with .AttachTo
 		// When AttachTo is set to wildcard "*" then this function will return
@@ -105,10 +105,10 @@ type (
 		// where key is flag and Value flags value.
 		Var() vars.Variable
 
-		// Required sets this flag as required
+		// MarkAsRequired sets this flag as required
 		MarkAsRequired()
 
-		// IsRequired returns true if this flag is required
+		// Required returns true if this flag is required
 		Required() bool
 
 		// Parse value for the flag from given string. It returns true if flag
@@ -216,7 +216,7 @@ func normalizeAliases(a []string) []string {
 	return aliases
 }
 
-// NewFlagSet is wrapper to parse flags together.
+// NewFlagSetAs creates a flag set, as a wrapper to parse flags together.
 // e.g. under specific command. Where "name" is command name
 // to search before parsing the flags under this set.
 // argsn is number of command line arguments allowed within this set.
@@ -536,6 +536,7 @@ type GenericFlag[VAR vars.VariableIface[VAL], VAL vars.ValueIface] struct {
 	f Flag
 }
 
+// Var returns the variable for this flag.
 func (f *GenericFlag[VAR, VAL]) Var() (v VAR) {
 	return vars.AsVariable[VAR, VAL](f.f.Var())
 }
@@ -544,7 +545,7 @@ func (f *GenericFlag[VAR, VAL]) Default() VAR {
 	return vars.AsVariable[VAR, VAL](f.f.Default())
 }
 
-// Get primary name for the flag. Usually that is long option
+// Name returns primary name for the flag. Usually that is long option.
 func (f *GenericFlag[VAR, VAL]) Name() string {
 	return f.f.Name()
 }
@@ -560,7 +561,7 @@ func (f *GenericFlag[VAR, VAL]) Flag() string {
 	return f.f.Flag()
 }
 
-// Return flag aliases
+// Aliases returns flag aliases.
 func (f *GenericFlag[VAR, VAL]) Aliases() []string {
 	return f.f.Aliases()
 }
@@ -568,7 +569,7 @@ func (f *GenericFlag[VAR, VAL]) UsageAliases() string {
 	return f.f.UsageAliases()
 }
 
-// IsHidden reports whether to show that flag in help menu or not.
+// Hidden reports whether flag is hidden from the help menu.
 func (f *GenericFlag[VAR, VAL]) Hidden() bool {
 	return f.f.Hidden()
 }
@@ -578,18 +579,18 @@ func (f *GenericFlag[VAR, VAL]) Hide() {
 	f.f.Hide()
 }
 
-// IsGlobal reports whether this flag was global and was set before any command or arg
+// Global reports whether this flag was global and was set before any command or arg
 func (f *GenericFlag[VAR, VAL]) Global() bool {
 	return f.f.Global()
 }
 
-// BelongsTo marks flag non global and belonging to provided named command.
+// AttachTo marks flag non global and belonging to provided named command.
 func (f *GenericFlag[VAR, VAL]) AttachTo(cmdname string) {
 	f.f.AttachTo(cmdname)
 }
 
-// BelongsTo returns empty string if command is not set with .BelongsTo
-// When BelongsTo is set to wildcard "*" then this function will return
+// BelongsTo returns empty string if command is not set with .AttachTo
+// When AttachTo is set to wildcard "*" then this function will return
 // name of the command which triggered this flag to be parsed.
 func (f *GenericFlag[VAR, VAL]) BelongsTo() string {
 	return f.f.BelongsTo()
@@ -611,12 +612,12 @@ func (f *GenericFlag[VAR, VAL]) Present() bool {
 	return f.f.Present()
 }
 
-// Required sets this flag as required
+// MarkAsRequired sets this flag as required
 func (f *GenericFlag[VAR, VAL]) MarkAsRequired() {
 	f.f.MarkAsRequired()
 }
 
-// IsRequired returns true if this flag is required
+// Required returns true if this flag is required
 func (f *GenericFlag[VAR, VAL]) Required() bool {
 	return f.f.Required()
 }
