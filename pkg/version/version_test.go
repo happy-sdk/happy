@@ -5,8 +5,12 @@
 package version
 
 import (
+	"errors"
 	"regexp"
+	"strings"
 	"testing"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 func TestParse(t *testing.T) {
@@ -19,25 +23,35 @@ func TestParse(t *testing.T) {
 		{"1.2.3", "v1.2.3", false}, // Should add "v" prefix
 		{"v0.0.1-alpha", "v0.0.1-alpha", false},
 		{"invalid", "", true},   // Invalid version
-		{"v1.2", "v1.2", false}, // Missing patch version
+		{"v1.2", "v1.2", false}, // Shorthand is valid
 		{"1.x.3", "", true},     // Invalid characters
 	}
 
 	for _, tt := range tests {
-		v, err := Parse(tt.input)
-		if (err != nil) != tt.wantErr {
-			t.Errorf("Parse(%q) error = %v, wantErr %v", tt.input, err, tt.wantErr)
-		}
-		if v.String() != tt.expected {
-			t.Errorf("Parse(%q) = %v, want %v", tt.input, v, tt.expected)
-		}
+		t.Run(tt.input, func(t *testing.T) {
+			v, err := Parse(tt.input)
+			if tt.wantErr {
+				testutils.ErrorIs(t, err, Error)
+			} else {
+				testutils.NoError(t, err)
+			}
+			testutils.Equal(t, tt.expected, v.String())
+		})
 	}
 }
 
 func TestVersionString(t *testing.T) {
-	v := Version("v1.2.3+build.123")
-	if v.String() != "v1.2.3+build.123" {
-		t.Errorf("String() = %v, want %v", v.String(), "v1.2.3+build.123")
+	testutils.Equal(t, "v1.2.3+build.123", Version("v1.2.3+build.123").String())
+}
+
+func TestIsValid(t *testing.T) {
+	for _, s := range []string{"v1", "v1.2", "v1.2.3", "v1.2.3-rc.1+b"} {
+		testutils.Assert(t, IsValid(s), s)
+		testutils.Assert(t, Version(s).IsValid(), s)
+	}
+	for _, s := range []string{"", "1.2.3", "v", "vx", "v1.2.3.4", "v01.2.3", "v1.2-rc"} {
+		testutils.Assert(t, !IsValid(s), s)
+		testutils.Assert(t, !Version(s).IsValid(), s)
 	}
 }
 
@@ -49,23 +63,23 @@ func TestBuildMetadata(t *testing.T) {
 		{"v1.2.3+build.123", "build.123"},
 		{"v1.2.3", ""},
 		{"v0.0.1-dev+git.abc123", "git.abc123"},
+		{"v1.2.3-rc.1+b.1", "b.1"},
+		{"v1.2", ""},
+		{"", ""},
+		{"garbage+x", ""},
 	}
 
 	for _, tt := range tests {
-		if got := tt.input.Build(); got != tt.expected {
-			t.Errorf("Build() = %v, want %v", got, tt.expected)
-		}
+		testutils.Equal(t, tt.expected, tt.input.Build(), string(tt.input))
 	}
 }
 
 func TestCurrentVersionFormat(t *testing.T) {
 	v := Current().String()
 
-	// The version should start with "v0.0.1-devel" or be a valid semver tag
-	validVersion := regexp.MustCompile(`^(?P<major>0|[v1-9]\d*)\.(?P<minor>0|[1-9]\d*)\.(?P<patch>0|[1-9]\d*)(?:-(?P<prerelease>(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+(?P<buildmetadata>[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$`)
-	if !validVersion.MatchString(v) {
-		t.Errorf("Current() = %v, which is not a valid version format", v)
-	}
+	validVersion := regexp.MustCompile(`^v(?P<major>0|[1-9]\d*)\.(?P<minor>0|[1-9]\d*)\.(?P<patch>0|[1-9]\d*)(?:-(?P<prerelease>(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+(?P<buildmetadata>[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$`)
+	testutils.Assert(t, validVersion.MatchString(v), v)
+	testutils.Assert(t, IsValid(v), v)
 }
 
 func TestPrerelease(t *testing.T) {
@@ -76,12 +90,16 @@ func TestPrerelease(t *testing.T) {
 		{"v1.2.3-alpha", "alpha"},
 		{"v1.2.3", ""},
 		{"v0.0.1-dev", "dev"},
+		{"v1.2.3-rc.1+build", "rc.1"},
+		{"v1.2.3-a-b", "a-b"},
+		{"v1.2.3+build", ""},
+		{"v1.2", ""},
+		{"", ""},
+		{"nonsense-alpha", ""},
 	}
 
 	for _, tt := range tests {
-		if got := Prerelease(tt.input); got != tt.expected {
-			t.Errorf("Prerelease(%q) = %v, want %v", tt.input, got, tt.expected)
-		}
+		testutils.Equal(t, tt.expected, Prerelease(tt.input), tt.input)
 	}
 }
 
@@ -91,13 +109,112 @@ func TestIsDev(t *testing.T) {
 		expected bool
 	}{
 		{"v0.0.1-devel", true},
+		{"v0.0.1-devel+git.abc", true},
 		{"v1.2.3-alpha", false},
+		{"v1.2.3-develop", false},
+		{"v1.2.3-devel.1", false},
 		{"v1.2.3", false},
+		{"", false},
+		{"devel", false},
 	}
 
 	for _, tt := range tests {
-		if got := IsDev(tt.input); got != tt.expected {
-			t.Errorf("IsDev(%q) = %v, want %v", tt.input, got, tt.expected)
-		}
+		testutils.Equal(t, tt.expected, IsDev(tt.input), tt.input)
 	}
+}
+
+func TestCompare(t *testing.T) {
+	tests := []struct {
+		v, w Version
+		want int
+	}{
+		{"v1.2.3", "v1.2.3", 0},
+		{"v1.2.3", "v1.2.4", -1},
+		{"v1.3.0", "v1.2.9", 1},
+		{"v2.0.0", "v10.0.0", -1},
+		{"v1.2.3-alpha", "v1.2.3", -1},
+		{"v1.2.3-alpha", "v1.2.3-beta", -1},
+		{"v1.2.3-rc.2", "v1.2.3-rc.10", -1},
+		{"v1.2.3+a", "v1.2.3+b", 0},
+		{"v1.2", "v1.2.0", 0},
+		{"v1", "v1.0.0", 0},
+		{"invalid", "v1.0.0", -1},
+		{"v1.0.0", "invalid", 1},
+		{"invalid", "other", 0},
+	}
+	for _, tt := range tests {
+		testutils.Equal(t, tt.want, Compare(tt.v, tt.w), string(tt.v)+" vs "+string(tt.w))
+	}
+}
+
+func TestSetting(t *testing.T) {
+	var s Setting
+	b, err := (new(Setting)).MarshalSetting()
+	testutils.NoError(t, err)
+	testutils.Equal(t, 0, len(b))
+
+	in := Setting("v1.2.3-rc.1+b")
+	b, err = in.MarshalSetting()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "v1.2.3-rc.1+b", string(b))
+
+	if !testutils.NoError(t, s.UnmarshalSetting(b)) {
+		return
+	}
+	testutils.Equal(t, in, s)
+	testutils.Equal(t, "v1.2.3-rc.1+b", s.String())
+	testutils.Equal(t, Version("v1.2.3-rc.1+b"), Version(s))
+}
+
+func TestIncrementPatchVersion(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"v1.2.3", "v1.2.4"},
+		{"v0.0.0", "v0.0.1"},
+		{"v1.2.9", "v1.2.10"},
+		{"1.2.3", "1.2.3"},       // no prefix: unchanged
+		{"v1.2", "v1.2"},         // shorthand: unchanged
+		{"v1.2.3.4", "v1.2.3.4"}, // too many parts
+		{"v1.x.3", "v1.x.3"},     // not numeric
+		{"v1.2.x", "v1.2.x"},
+		{"", ""},
+	}
+	for _, tt := range tests {
+		testutils.Equal(t, tt.want, incrementPatchVersion(tt.in), tt.in)
+	}
+}
+
+func TestOfDirOutsideGit(t *testing.T) {
+	re := regexp.MustCompile(`^v0\.0\.1-devel\+\d+$`)
+	got := OfDir(t.TempDir())
+	testutils.Assert(t, re.MatchString(got.String()), got.String())
+	testutils.Assert(t, got.IsValid())
+	testutils.Assert(t, IsDev(got.String()))
+	testutils.Assert(t, strings.HasPrefix(fallbackVersion().String(), "v0.0.1-devel+"))
+}
+
+func TestOfDirWorkingDir(t *testing.T) {
+	dir := newTaggedRepo(t)
+	t.Chdir(dir)
+	testutils.Equal(t, "v1.2.3", OfDir("").String())
+	testutils.Equal(t, "v1.2.3", OfDir(".").String())
+}
+
+func TestOfDirUntaggedRepo(t *testing.T) {
+	if !gitAvailable(t) {
+		return
+	}
+	dir := t.TempDir()
+	gitRun(t, dir, "init", "-q")
+	gitRun(t, dir, "commit", "-q", "--allow-empty", "-m", "one")
+	re := regexp.MustCompile(`^v0\.0\.1-devel\+git\.[0-9a-f]{7}\.\d+$`)
+	got := OfDir(dir).String()
+	testutils.Assert(t, re.MatchString(got), got)
+	testutils.Assert(t, IsValid(got), got)
+}
+
+func TestErrorSentinel(t *testing.T) {
+	_, err := Parse("nope")
+	testutils.Assert(t, errors.Is(err, Error))
 }

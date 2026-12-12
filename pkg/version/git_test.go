@@ -26,6 +26,15 @@ func gitRun(t *testing.T, dir string, args ...string) {
 	}
 }
 
+func gitAvailable(t *testing.T) bool {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+		return false
+	}
+	return true
+}
+
 func newTaggedRepo(t *testing.T) string {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {

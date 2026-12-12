@@ -2,6 +2,12 @@
 //
 // Copyright © 2022 The Happy Authors
 
+// Package version parses, validates and compares semantic versions and
+// derives the version of a running binary or of a directory checkout.
+//
+// Versions follow the semantics of golang.org/x/mod/semver: they carry a "v"
+// prefix, and shorthand such as "v1" or "v1.2" is valid. Build metadata is
+// ignored when comparing.
 package version
 
 import (
@@ -36,6 +42,8 @@ func (v Version) Build() string {
 	return strings.Trim(semverBuild(v.String()), "+")
 }
 
+// IsValid reports whether v is a valid semantic version. Shorthand such as
+// "v1.2" is valid; a version without the "v" prefix is not.
 func (v Version) IsValid() bool {
 	return semverIsValid(string(v))
 }
@@ -75,10 +83,9 @@ func (v *Version) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Current attempts to generate the closest realistic semantic version
-// without requiring -ldflags, using Go module build info.
-
-// Parse attempts to parse a version string and returns a valid `Version` type.
+// Parse parses a version string and returns a valid [Version]. It adds a
+// missing "v" prefix but does not pad shorthand: Parse("1.2") is "v1.2",
+// which is valid per x/mod semver. An invalid string is an error.
 func Parse(v string) (Version, error) {
 	if !strings.HasPrefix(v, "v") {
 		v = "v" + v
@@ -89,6 +96,8 @@ func Parse(v string) (Version, error) {
 	return Version(v), nil
 }
 
+// IsValid reports whether v is a valid semantic version with the "v" prefix.
+// Shorthand such as "v1.2" is valid.
 func IsValid(v string) bool {
 	return semverIsValid(v)
 }
@@ -105,6 +114,8 @@ func IsDev(v string) bool {
 
 // Current attempts to generate the closest realistic semantic version
 // without requiring -ldflags, using Go module build info and Git fallbacks.
+// When no build or VCS information is available it returns the fallback
+// version, which embeds the current time (see [OfDir]).
 func Current() Version {
 	bi, ok := debug.ReadBuildInfo()
 	if !ok {
@@ -200,6 +211,14 @@ func Current() Version {
 	return Version(fmt.Sprintf("v%d.0.1-devel%s", major, suffix))
 }
 
+// OfDir returns the version of the git checkout in dir; an empty dir or "."
+// means the working directory. At an exact tag it is the tag, after a tag a
+// Go style pseudo-version based on the next patch version, and with
+// uncommitted changes "+dirty" is appended. A repository without a usable tag
+// gives "v0.0.1-devel+git.<commit>[.<unix time>][.dirty]". Outside a git
+// repository (or when git is unavailable) it returns the fallback version
+// "v0.0.1-devel+<unix milliseconds>", which embeds the current time and so
+// differs on every call.
 func OfDir(dir string) Version {
 	if dir == "" || dir == "." {
 		if wd, err := os.Getwd(); err != nil {
@@ -435,7 +454,9 @@ func isGitRepo(wd string) bool {
 	return cmd.Run() == nil
 }
 
-// fallbackVersion returns a basic development version when no VCS info is available
+// fallbackVersion returns a basic development version when no VCS info is
+// available. It embeds the current time in milliseconds, so it differs on
+// every call.
 func fallbackVersion() Version {
 	return Version(fmt.Sprintf("v0.0.1-devel+%d", time.Now().UnixMilli()))
 }

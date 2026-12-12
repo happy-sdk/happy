@@ -4,6 +4,8 @@
 
 package version
 
+// Setting is a [Version] that can be stored as a setting value. The value is
+// stored as given and is not validated.
 type Setting Version
 
 // MarshalSetting converts the String setting to a byte slice for storage or transmission.
@@ -23,8 +25,3 @@ func (s *Setting) UnmarshalSetting(data []byte) error {
 func (s Setting) String() string {
 	return string(s)
 }
-
-// // SettingKind returns the kind of setting
-// func (s Setting) SettingKind() Kind {
-// 	return KindString
-// }
