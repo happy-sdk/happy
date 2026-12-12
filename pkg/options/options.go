@@ -374,6 +374,11 @@ func (opts *Options) IsSet(key string) bool {
 
 // Accepts reports whether given option key is accepted by Options.
 func (opts *Options) Accepts(key string) bool {
+	pkey, err := vars.ParseKey(key)
+	if err != nil {
+		return false
+	}
+	key = pkey
 	opts.mu.RLock()
 	defer opts.mu.RUnlock()
 	if _, ok := opts.db[key]; ok {
@@ -473,6 +478,12 @@ func (opts *Options) All() iter.Seq[Option] {
 // ErrOptionReadOnly for ReadOnly options, ErrOptionOnce when a Once option is
 // already set, or the parser or validator error.
 func (opts *Options) Set(key string, val any) error {
+	pkey, err := vars.ParseKey(key)
+	if err != nil {
+		return errors.Join(fmt.Errorf("%w(%s): invalid key %q", ErrOption, opts.name, key), err)
+	}
+	key = pkey
+
 	opts.mu.Lock()
 	defer opts.mu.Unlock()
 

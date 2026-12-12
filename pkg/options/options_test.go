@@ -573,3 +573,37 @@ func TestExtendFailureLeavesReceiverUnchanged(t *testing.T) {
 		})
 	}
 }
+
+func TestWildcardKeyIsParsedLikeDeclaredKey(t *testing.T) {
+	newSpec := func(t *testing.T) *Spec {
+		t.Helper()
+		s, err := New("wild")
+		if !testutils.NoError(t, err) {
+			t.FailNow()
+		}
+		s.AllowWildcard()
+		return s
+	}
+
+	t.Run("normalised", func(t *testing.T) {
+		s := newSpec(t)
+		if !testutils.NoError(t, s.Set("  foo ", 1)) {
+			return
+		}
+		opts := s.opts
+		opt, ok := opts.Load("foo")
+		testutils.Assert(t, ok, "normalised key must be found")
+		testutils.Equal(t, "foo", opt.Key())
+		testutils.Assert(t, opts.Accepts("  foo "))
+		_, raw := opts.db["  foo "]
+		testutils.Assert(t, !raw, "raw key must not be stored")
+	})
+
+	t.Run("invalid", func(t *testing.T) {
+		for _, key := range []string{"", "a=b", "1abc", "a\x00b", "a$b", "\"\""} {
+			s := newSpec(t)
+			testutils.Error(t, s.Set(key, 1), "key %q", key)
+			testutils.Equal(t, 0, s.opts.Len(), "key %q", key)
+		}
+	})
+}
