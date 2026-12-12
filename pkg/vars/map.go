@@ -175,14 +175,15 @@ func (m *Map) LoadOrDefault(key string, value any) (v Variable, loaded bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
+	// existing
+	if val, ok := m.db[key]; ok {
+		return val, true
+	}
+
 	if len(key) > 0 {
 		if def, ok := value.(Variable); ok {
 			return def, false
 		}
-	}
-	// existing
-	if val, ok := m.db[key]; ok {
-		return val, true
 	}
 
 	v, err := New(key, value, false)
@@ -412,14 +413,15 @@ func (m *ReadOnlyMap) LoadOrDefault(key string, value any) (v Variable, loaded b
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
+	// existing
+	if val, ok := m.db[key]; ok {
+		return val, true
+	}
+
 	if len(key) > 0 {
 		if def, ok := value.(Variable); ok {
 			return def, false
 		}
-	}
-	// existing
-	if val, ok := m.db[key]; ok {
-		return val, true
 	}
 
 	v, err := New(key, value, false)

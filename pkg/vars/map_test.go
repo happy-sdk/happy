@@ -806,3 +806,45 @@ func newUnsafeValue(val any) vars.Value {
 	v, _ := vars.NewValue(val)
 	return v
 }
+
+func TestLoadOrDefaultVariableDefault(t *testing.T) {
+	type loader interface {
+		LoadOrDefault(key string, value any) (vars.Variable, bool)
+	}
+	m := vars.NewMap()
+	if err := m.Store("k", "v"); !testutils.NoError(t, err) {
+		return
+	}
+	ro, err := vars.ReadOnlyMapFrom(m)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	def, err := vars.New("k", "def", false)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	absent, err := vars.New("absent", "def", false)
+	if !testutils.NoError(t, err) {
+		return
+	}
+
+	for name, l := range map[string]loader{"Map": m, "ReadOnlyMap": ro} {
+		t.Run(name, func(t *testing.T) {
+			v, loaded := l.LoadOrDefault("k", def)
+			testutils.Equal(t, "v", v.String(), "existing key, Variable default")
+			testutils.Equal(t, true, loaded)
+
+			v, loaded = l.LoadOrDefault("absent", absent)
+			testutils.Equal(t, "def", v.String(), "absent key, Variable default")
+			testutils.Equal(t, false, loaded)
+
+			v, loaded = l.LoadOrDefault("k", "plain")
+			testutils.Equal(t, "v", v.String(), "existing key, plain default")
+			testutils.Equal(t, true, loaded)
+
+			v, loaded = l.LoadOrDefault("absent", "plain")
+			testutils.Equal(t, "plain", v.String(), "absent key, plain default")
+			testutils.Equal(t, false, loaded)
+		})
+	}
+}
