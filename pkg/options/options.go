@@ -281,9 +281,16 @@ func (spec *Spec) Accepts(key string) bool {
 	return spec.opts.Accepts(key)
 }
 
+// AllowWildcard makes the Spec accept any key. It is a no-op once the Spec
+// is sealed, since the sealed Options share the same state.
 func (spec *Spec) AllowWildcard() {
 	spec.mu.Lock()
 	defer spec.mu.Unlock()
+	if spec.sealed {
+		return
+	}
+	spec.opts.mu.Lock()
+	defer spec.opts.mu.Unlock()
 	spec.opts.wildcards = append(spec.opts.wildcards, "")
 }
 

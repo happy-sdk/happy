@@ -494,3 +494,37 @@ func TestRangeConcurrentSet(t *testing.T) {
 		t.Fatal("deadlock in concurrent Set + Range")
 	}
 }
+
+func TestAllowWildcardAfterSealIsIgnored(t *testing.T) {
+	s, err := New("a", NewOption("k", "v"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	o, err := s.Seal()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	s.AllowWildcard()
+	testutils.Error(t, o.Set("new.key", 1))
+	testutils.Equal(t, 1, o.Len())
+	testutils.Assert(t, !o.Accepts("new.key"), "sealed options must not accept new keys")
+}
+
+func TestAllowWildcardConcurrentWithSet(t *testing.T) {
+	s, err := New("a", NewOption("k", "v"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	s.AllowWildcard()
+	o, err := s.Seal()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(2)
+		go func() { defer wg.Done(); s.AllowWildcard() }()
+		go func() { defer wg.Done(); _ = o.Set("x.y", 1); _ = o.Accepts("x.y") }()
+	}
+	wg.Wait()
+}
