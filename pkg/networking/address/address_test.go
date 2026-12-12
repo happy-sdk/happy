@@ -323,3 +323,26 @@ func TestAddressParseRef(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveServiceBoundary(t *testing.T) {
+	a, err := Parse("happy://h/inst")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	for _, in := range []string{"happy://h/inst/service", "happy://h/inst/service/x"} {
+		_, err := a.ResolveService(in)
+		testutils.NoError(t, err, in)
+	}
+	for _, in := range []string{
+		"happy://h/inst/servicefoo",
+		"happy://h/inst/service-x",
+		"happy://h/other/service/x",
+	} {
+		_, err := a.ResolveService(in)
+		testutils.Error(t, err, in)
+	}
+	_, err = a.ResolveService("happy://h/other/service/x")
+	if err != nil {
+		testutils.Assert(t, strings.Contains(err.Error(), "instance"), err.Error())
+	}
+}

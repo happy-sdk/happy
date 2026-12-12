@@ -179,7 +179,12 @@ func (a *Address) ResolveService(svc string) (*Address, error) {
 		return nil, fmt.Errorf("%w: service %s is not on host %s", ErrAddr, svcaddr.String(), a.host)
 	}
 
-	if !strings.HasPrefix(svcaddr.url.Path, "/"+svcaddr.instance+"/service") {
+	root := "/" + a.instance + "/service"
+	p := svcaddr.url.Path
+	if p != root && !strings.HasPrefix(p, root+"/") {
+		if first, _, _ := strings.Cut(strings.TrimPrefix(p, "/"), "/"); first != a.instance {
+			return nil, fmt.Errorf("%w: service %s is not in instance %s", ErrAddr, svcaddr.String(), a.instance)
+		}
 		return nil, fmt.Errorf("%w: not a service %s", ErrAddr, svcaddr.String())
 	}
 
