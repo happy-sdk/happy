@@ -45,6 +45,9 @@ type Settings struct {
 	errs       []error
 }
 
+// legacyTimestampFormatKey is the misspelled key used before v1.300.0.
+const legacyTimestampFormatKey = "app.logging.timeestamp_format"
+
 func (s *Settings) Blueprint() (*settings.Blueprint, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -75,6 +78,12 @@ func (s *Settings) Blueprint() (*settings.Blueprint, error) {
 
 	for keyfrom, keyto := range s.migrations {
 		if err := b.Migrate(keyfrom, keyto); err != nil {
+			s.errs = append(s.errs, err)
+		}
+	}
+	// Saved profiles written before the key typo was fixed.
+	if _, ok := s.migrations[legacyTimestampFormatKey]; !ok {
+		if err := b.Migrate(legacyTimestampFormatKey, "app.logging.timestamp_format"); err != nil {
 			s.errs = append(s.errs, err)
 		}
 	}
@@ -111,7 +120,7 @@ func (s *Settings) GetFallbackLanguage() string {
 type LoggingSettings struct {
 	Level           logging.Level   `key:"level,config" default:"info" mutation:"mutable" desc:"logging level"`
 	WithSource      settings.Bool   `key:"with_source,config" default:"false" mutation:"once" desc:"Show source location in log messages"`
-	TimestampFormat settings.String `key:"timeestamp_format,config" default:"15:04:05.000" mutation:"once" desc:"Timestamp format for log messages"`
+	TimestampFormat settings.String `key:"timestamp_format,config" default:"15:04:05.000" mutation:"once" desc:"Timestamp format for log messages"`
 	NoTimestamp     settings.Bool   `key:"no_timestamp,config" default:"false" mutation:"once" desc:"Do not show timestamps"`
 	NoSlogDefault   settings.Bool   `key:"no_slog_default" default:"false" mutation:"once" desc:"Do not set the default slog logger"`
 }

@@ -784,7 +784,7 @@ func (init *Initializer) configureLogger() (err error) {
 		noSlogDefault = init.profile.Get("app.logging.no_slog_default").Value().Bool()
 		withSource = init.profile.Get("app.logging.with_source").Value().Bool()
 		tslocStr = init.profile.Get("app.datetime.location").Value().String()
-		timestampFormat = init.profile.Get("app.logging.timeestamp_format").Value().String()
+		timestampFormat = init.profile.Get("app.logging.timestamp_format").Value().String()
 		noTimestamp = init.profile.Get("app.logging.no_timestamp").Value().Bool()
 	} else {
 		lvl = logging.LevelDebug
