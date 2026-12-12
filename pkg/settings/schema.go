@@ -39,6 +39,12 @@ func (s *Schema) set(key string, spec SettingSpec) error {
 }
 
 // Profile creates the profile name from the schema, applying pref when not nil.
+//
+// Keys in pref that name an immutable setting are ignored, as Profile.Set
+// would reject them: the declared default is kept. Non-persistent settings
+// that are mutable or settable once are still applied.
+// Keys that match no setting (after migrations) still return an error
+// wrapping ErrProfile.
 func (s *Schema) Profile(name string, pref *Preferences) (*Profile, error) {
 	profile := &Profile{
 		name:   name,

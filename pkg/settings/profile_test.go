@@ -656,3 +656,43 @@ func TestProfile_All_ConcurrentSet(t *testing.T) {
 	}()
 	wg.Wait()
 }
+
+func TestProfile_Load_IgnoresImmutablePreferences(t *testing.T) {
+	schema := Schema{
+		version: version.Version("v1.0.0"),
+		settings: map[string]SettingSpec{
+			"imm": {
+				Key:        "imm",
+				Kind:       KindString,
+				Mutability: SettingImmutable,
+				Value:      "a",
+				IsSet:      true,
+			},
+			"mut": {
+				Key:        "mut",
+				Kind:       KindString,
+				Mutability: SettingMutable,
+				Value:      "a",
+			},
+			"saved": {
+				Key:        "saved",
+				Kind:       KindString,
+				Mutability: SettingOnce,
+				Persistent: true,
+				Value:      "a",
+			},
+		},
+	}
+	prefs := NewPreferences("v1.0.0")
+	for _, k := range []string{"imm", "mut", "saved"} {
+		prefs.Set(k, "hacked")
+	}
+
+	profile, err := schema.Profile("test", prefs)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "a", profile.Get("imm").String())
+	testutils.Equal(t, "hacked", profile.Get("mut").String())
+	testutils.Equal(t, "hacked", profile.Get("saved").String())
+}

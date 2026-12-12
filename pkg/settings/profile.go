@@ -247,6 +247,11 @@ func (p *Profile) load(prefs *Preferences) (err error) {
 		}
 
 		if ok {
+			// A stale or hand-edited file must not override a setting the
+			// developer declared immutable, just as Set rejects it.
+			if s.mutability == SettingImmutable {
+				continue
+			}
 			s.vv, err = vars.NewAs(lkey, val, true, vars.Kind(s.kind))
 			if err != nil {
 				return fmt.Errorf("%w: preferences key(%s) %s", ErrProfile, lkey, err.Error())
