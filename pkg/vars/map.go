@@ -288,12 +288,13 @@ func (m *Map) Len() int {
 }
 
 // ExtractWithPrefix returns all variables with prefix if any as new Map
-// and strips prefix from keys.
+// and strips prefix from keys. A variable whose name equals the prefix
+// would get an empty key and is skipped.
 func (m *Map) ExtractWithPrefix(prfx string) *Map {
 	vars := new(Map)
 	m.Range(func(v Variable) bool {
 		key := v.Name()
-		if len(key) >= len(prfx) && key[0:len(prfx)] == prfx {
+		if len(key) > len(prfx) && key[0:len(prfx)] == prfx {
 			_ = vars.Store(key[len(prfx):], v)
 		}
 		return true
@@ -550,7 +551,8 @@ func (m *ReadOnlyMap) Len() int {
 }
 
 // WithPrefix returns all variables with prefix if any as new ReadOnlyMap
-// and strips prefix from keys.
+// and strips prefix from keys. A variable whose name equals the prefix
+// would get an empty key and is skipped, without affecting other entries.
 func (m *ReadOnlyMap) WithPrefix(prefix string) (rmap *ReadOnlyMap, err error) {
 	rmap = new(ReadOnlyMap)
 	// Only m.db is read here; writes happen on the freshly-created rmap,
@@ -562,7 +564,7 @@ func (m *ReadOnlyMap) WithPrefix(prefix string) (rmap *ReadOnlyMap, err error) {
 	for _, v := range m.db {
 		key := v.Name()
 
-		if len(key) >= len(prefix) && key[0:len(prefix)] == prefix {
+		if len(key) > len(prefix) && key[0:len(prefix)] == prefix {
 			err = rmap.storeReadOnly(key[len(prefix):], v, true)
 			if err != nil {
 				return
