@@ -17,6 +17,9 @@ import (
 var (
 	Error                    = errors.New("taskrunner")
 	ErrCompletedWithFailures = fmt.Errorf("%w: completed with failures", Error)
+	// ErrInterrupted is returned by Run when the user quit the program before
+	// all tasks completed.
+	ErrInterrupted = fmt.Errorf("%w: interrupted", Error)
 )
 
 type SetStatusMsg string

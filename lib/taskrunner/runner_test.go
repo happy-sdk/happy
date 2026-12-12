@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -475,4 +476,25 @@ func TestRunWithoutTTY(t *testing.T) {
 	tr := New("root")
 	tr.Add("task", func(ex *Executor) (res Result) { return Success("ok") })
 	testutils.NoError(t, tr.Run())
+}
+
+func TestRunnerRunInterrupted(t *testing.T) {
+	withHeadlessNewProgram(t)
+	tr := New("root")
+	var laterRan atomic.Bool
+	tr.Add("slow", func(ex *Executor) (res Result) {
+		ex.program.Send(tea.KeyPressMsg{Code: 'q', Text: "q"})
+		time.Sleep(300 * time.Millisecond)
+		return Success("ok")
+	})
+	tr.Add("later", func(ex *Executor) (res Result) {
+		laterRan.Store(true)
+		return Success("ok")
+	})
+
+	err := tr.Run()
+	testutils.Error(t, err)
+	testutils.Assert(t, errors.Is(err, ErrInterrupted), "expected ErrInterrupted, got %v", err)
+	time.Sleep(500 * time.Millisecond)
+	testutils.Assert(t, !laterRan.Load(), "task started after the run was interrupted")
 }

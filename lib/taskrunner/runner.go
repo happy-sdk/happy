@@ -194,6 +194,10 @@ func (tr *Runner) Run() error {
 		return fmt.Errorf("%w: unexpected model type", Error)
 	}
 
+	if !fmTyped.finished {
+		return ErrInterrupted
+	}
+
 	if fmTyped.failures > 0 {
 		return fmt.Errorf("%w: failed tasks: %d/%d", ErrCompletedWithFailures, fmTyped.failures, fmTyped.totalTasks)
 	}
@@ -227,7 +231,13 @@ func (tr *Runner) captureOutput(pr *os.File) {
 }
 
 func (tr *Runner) executeTasks(originalStdout *os.File) {
+	if tr.ctx == nil {
+		tr.ctx = context.Background()
+	}
 	for _, task := range tr.tasks {
+		if tr.ctx.Err() != nil {
+			return
+		}
 		e := newExecutor(task.name, tr.program, originalStdout)
 		if task.id == uuid.Nil {
 			res := Failure("invalid task id")
@@ -293,6 +303,9 @@ func (tr *Runner) executeTasks(originalStdout *os.File) {
 		tr.program.Send(res)
 	}
 
+	if tr.ctx.Err() != nil {
+		return
+	}
 	// Send all tasks complete message
 	tr.program.Send(allTasksCompleteMsg{
 		ExecDur: tr.dur,
