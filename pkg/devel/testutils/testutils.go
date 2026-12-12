@@ -598,7 +598,8 @@ func Contains[Container Containable[Item], Item comparable](
 	return contains(tt, container, item, msgAndArgs...)
 }
 
-// Alternative: Separate interfaces for better type safety
+// SliceOrMap constrains Contains-style helpers to slices of T or maps keyed by T
+// whose values are of type any.
 type SliceOrMap[T comparable] interface {
 	~[]T | ~map[T]any
 }
