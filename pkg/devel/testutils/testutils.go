@@ -157,14 +157,7 @@ func Assert(tt TestingIface, condition bool, msgAndArgs ...any) bool {
 
 // True asserts that the specified value is true.
 //
-// Deprecated: Use Assert instead.
-// Replace:
-//
 //	testutils.True(t, myBool, "myBool should be true")
-//
-// With:
-//
-//	testutils.Assert(t, myBool, "myBool should be true")
 func True(tt TestingIface, value bool, msgAndArgs ...any) bool {
 	tt.Helper()
 	return Assert(tt, value, msgAndArgs...)
@@ -172,14 +165,7 @@ func True(tt TestingIface, value bool, msgAndArgs ...any) bool {
 
 // False asserts that the specified value is false.
 //
-// Deprecated: Use Assert with negation instead.
-// Replace:
-//
 //	testutils.False(t, myBool, "myBool should be false")
-//
-// With:
-//
-//	testutils.Assert(t, !myBool, "myBool should be false")
 func False(tt TestingIface, value bool, msgAndArgs ...any) bool {
 	tt.Helper()
 	return Assert(tt, !value, msgAndArgs...)

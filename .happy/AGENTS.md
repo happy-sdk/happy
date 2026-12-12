@@ -92,7 +92,7 @@ testutils.Equal(t, "want", v.Name) // Equal(tt, want, got): want comes first
   Inside helpers called from a test, use `t.FailNow()` since `return` would only
   leave the helper.
 - Argument order is `want, got`, not `got, want`.
-- Available: `NoError`, `Error`, `ErrorIs`, `Equal`, `NotEqual`, `EqualAny`,
+- Available: `NoError`, `Error`, `ErrorIs`, `Equal`, `NotEqual`, `EqualAny`, `Assert`,
   `True`, `False`, `Nil`, `NotNil`, `Len`, `HasPrefix`, `HasSuffix`, `Contains*`,
   `IsType`, plus table helpers `NewResults`/`Results.Add`/`Results.Test`.
 - `Equal`/`NotEqual` require `comparable` types; use `EqualAny` otherwise.
