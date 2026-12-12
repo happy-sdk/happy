@@ -7,6 +7,9 @@ import "time"
 
 // ConstantDelaySchedule represents a simple recurring duty cycle, e.g. "Every 5 minutes".
 // It does not support jobs more frequent than once a second.
+//
+// A schedule whose Delay is zero or negative is treated as disabled:
+// IsDisabled reports true and Cron.Schedule returns -1 without registering it.
 type ConstantDelaySchedule struct {
 	Delay    time.Duration
 	Disabled bool
@@ -37,5 +40,5 @@ func (recurring ConstantDelaySchedule) Interval() time.Duration {
 }
 
 func (recurring ConstantDelaySchedule) IsDisabled() bool {
-	return recurring.Disabled
+	return recurring.Disabled || recurring.Delay <= 0
 }

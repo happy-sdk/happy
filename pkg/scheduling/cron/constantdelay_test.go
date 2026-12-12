@@ -4,6 +4,7 @@
 package cron
 
 import (
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -53,5 +54,21 @@ func TestConstantDelayNext(t *testing.T) {
 		actual := Every(c.delay).Next(getTime(c.time))
 		expected := getTime(c.expected)
 		testutils.Equal(t, expected, actual, "%s, \"%s\": (expected) %v != %v (actual)", c.time, c.delay, expected, actual)
+	}
+}
+
+func TestConstantDelayScheduleInvalidDelayDisabled(t *testing.T) {
+	for _, s := range []ConstantDelaySchedule{{}, {Delay: -time.Second}} {
+		if !testutils.Assert(t, s.IsDisabled(), "%+v must be disabled", s) {
+			return
+		}
+		var n int64
+		c := New(WithLogger(DiscardLogger))
+		id := c.Schedule(s, JobFunc(func() { atomic.AddInt64(&n, 1) }))
+		testutils.Equal(t, EntryID(-1), id)
+		c.Start()
+		time.Sleep(100 * time.Millisecond)
+		c.Stop()
+		testutils.Equal(t, int64(0), atomic.LoadInt64(&n))
 	}
 }
