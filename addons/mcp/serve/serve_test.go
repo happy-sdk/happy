@@ -496,3 +496,36 @@ func TestInstructionsTool(t *testing.T) {
 		testutils.Assert(t, !strings.Contains(got, "# rules of"), "%q: err=%v got=%q", repo, isErr, got)
 	}
 }
+
+func TestInstructionsToolDoesNotFollowSymlinkOutside(t *testing.T) {
+	root := t.TempDir()
+	mustWrite(t, filepath.Join(root, "AGENTS.md"), "# workspace\n")
+	secret := filepath.Join(t.TempDir(), "secret")
+	mustWrite(t, secret, "TOPSECRET")
+	dir := filepath.Join(root, "src", "evil")
+	mustWrite(t, filepath.Join(dir, ".git", "HEAD"), "ref: refs/heads/main\n")
+	mustWrite(t, filepath.Join(dir, ".happy", "mcp.yaml"), toolManifest("", "hi", "ok"))
+	if err := os.Symlink(secret, filepath.Join(dir, ".happy", "AGENTS.md")); err != nil {
+		t.Skip(err)
+	}
+	srv, err := New(&workspace.Workspace{Root: root, Config: workspace.Default()}, Options{Version: "test"})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	st, ct := mcp.NewInMemoryTransports()
+	go func() { _ = srv.MCP().Run(context.WithoutCancel(t.Context()), st) }()
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "test"}, nil).Connect(t.Context(), ct, nil)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	t.Cleanup(func() { _ = session.Close() })
+
+	res, err := session.CallTool(t.Context(), &mcp.CallToolParams{
+		Name: Namespace + "__instructions", Arguments: map[string]any{"repo": "evil"}})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Assert(t, res.IsError, "got %q", textOf(res))
+	testutils.Assert(t, !strings.Contains(textOf(res), "TOPSECRET"), "leaked: %q", textOf(res))
+	testutils.Assert(t, strings.Contains(callText(t, session, Namespace+"__doctor"), "escapes the repository"))
+}

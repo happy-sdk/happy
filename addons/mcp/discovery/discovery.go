@@ -190,7 +190,14 @@ func LoadRepo(dir string) *Repo {
 
 	// An empty path was rejected by agentPaths and is not read at all.
 	if paths.Instructions != "" {
-		if instructions := filepath.Join(dir, filepath.FromSlash(paths.Instructions)); isFile(instructions) {
+		instructions := filepath.Join(dir, filepath.FromSlash(paths.Instructions))
+		if err := confine(dir, paths.Instructions); err != nil {
+			// Only a path that exists is worth reporting; a missing default
+			// file is simply absent.
+			if _, serr := os.Lstat(instructions); serr == nil {
+				r.Issues = append(r.Issues, Issue{Repo: r.Name, Path: filepath.ToSlash(paths.Instructions), Message: err.Error()})
+			}
+		} else if isFile(instructions) {
 			r.Instructions = instructions
 			r.Onboarded = true
 		}
@@ -208,6 +215,14 @@ func LoadRepo(dir string) *Repo {
 	manifestPath := ""
 	if paths.MCP != "" {
 		manifestPath = filepath.Join(dir, filepath.FromSlash(paths.MCP))
+	}
+	if manifestPath != "" {
+		if err := confine(dir, paths.MCP); err != nil {
+			if _, serr := os.Lstat(manifestPath); serr == nil {
+				r.Issues = append(r.Issues, Issue{Repo: r.Name, Path: filepath.ToSlash(paths.MCP), Message: err.Error()})
+			}
+			manifestPath = ""
+		}
 	}
 	if manifestPath != "" && isFile(manifestPath) {
 		r.Onboarded = true

@@ -35,6 +35,12 @@ type Skill struct {
 var frontmatterFence = []byte("---")
 
 func loadSkills(r *Repo, dir string) ([]Skill, []Issue) {
+	if err := confine(r.Dir, relTo(r.Dir, dir)); err != nil {
+		if _, serr := os.Lstat(dir); serr == nil {
+			return nil, []Issue{{Repo: r.Name, Path: relTo(r.Dir, dir), Message: err.Error()}}
+		}
+		return nil, nil
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -48,11 +54,21 @@ func loadSkills(r *Repo, dir string) ([]Skill, []Issue) {
 		issues []Issue
 	)
 	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
 		skillDir := filepath.Join(dir, e.Name())
 		path := filepath.Join(skillDir, "SKILL.md")
+		// A skill directory may itself be a symlink, so e.IsDir is not enough;
+		// confine both the directory and the file before touching either.
+		if err := confine(r.Dir, relTo(r.Dir, skillDir)); err != nil {
+			issues = append(issues, Issue{Repo: r.Name, Path: relTo(r.Dir, skillDir), Message: err.Error()})
+			continue
+		}
+		if fi, err := os.Stat(skillDir); err != nil || !fi.IsDir() {
+			continue
+		}
+		if err := confine(r.Dir, relTo(r.Dir, path)); err != nil {
+			issues = append(issues, Issue{Repo: r.Name, Path: relTo(r.Dir, path), Message: err.Error()})
+			continue
+		}
 		if fi, err := os.Stat(path); err != nil || !fi.Mode().IsRegular() {
 			issues = append(issues, Issue{
 				Repo:    r.Name,

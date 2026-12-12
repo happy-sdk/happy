@@ -280,3 +280,81 @@ func TestLoadRepoRejectsSymlinkEscape(t *testing.T) {
 	}
 	testutils.ContainsString(t, r.Issues[0].String(), "agent.skills", "issues: %v", r.Issues)
 }
+
+func symlinkOrSkip(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip(err)
+	}
+}
+
+// TestLoadRepoConfinesDefaultPaths covers symlinks under the default
+// locations, which no .happy.yaml value ever passes through.
+func TestLoadRepoConfinesDefaultPaths(t *testing.T) {
+	skill := "---\nname: x\ndescription: d.\n---\nLEAK\n"
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, dir, outside string)
+		path  string
+	}{
+		{"instructions", func(t *testing.T, dir, outside string) {
+			write(t, filepath.Join(outside, "secret"), "LEAK")
+			symlinkOrSkip(t, filepath.Join(outside, "secret"), filepath.Join(dir, ".happy", "AGENTS.md"))
+		}, ".happy/AGENTS.md"},
+		{"skill file", func(t *testing.T, dir, outside string) {
+			write(t, filepath.Join(outside, "secret"), skill)
+			symlinkOrSkip(t, filepath.Join(outside, "secret"), filepath.Join(dir, ".happy", "skills", "x", "SKILL.md"))
+		}, ".happy/skills/x/SKILL.md"},
+		{"skill dir", func(t *testing.T, dir, outside string) {
+			write(t, filepath.Join(outside, "x", "SKILL.md"), skill)
+			symlinkOrSkip(t, filepath.Join(outside, "x"), filepath.Join(dir, ".happy", "skills", "x"))
+		}, ".happy/skills/x"},
+		{"skills root", func(t *testing.T, dir, outside string) {
+			write(t, filepath.Join(outside, "x", "SKILL.md"), skill)
+			symlinkOrSkip(t, outside, filepath.Join(dir, ".happy", "skills"))
+		}, ".happy/skills"},
+		{"mcp manifest", func(t *testing.T, dir, outside string) {
+			write(t, filepath.Join(outside, "mcp.yaml"), validManifest)
+			symlinkOrSkip(t, filepath.Join(outside, "mcp.yaml"), filepath.Join(dir, ".happy", "mcp.yaml"))
+		}, ".happy/mcp.yaml"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, dir := repoFixture(t, "r", nil)
+			tt.setup(t, dir, t.TempDir())
+			r := LoadRepo(dir)
+			testutils.Equal(t, "", r.Instructions)
+			testutils.Equal(t, 0, len(r.Skills))
+			testutils.Equal(t, 0, len(r.Tools))
+			if !testutils.Equal(t, 1, len(r.Issues), "issues: %v", r.Issues) {
+				return
+			}
+			testutils.ContainsString(t, r.Issues[0].Path, tt.path)
+			testutils.ContainsString(t, r.Issues[0].Message, "escapes the repository")
+			testutils.Assert(t, !r.Usable())
+		})
+	}
+}
+
+func TestLoadRepoAllowsInRepoSymlinks(t *testing.T) {
+	_, dir := repoFixture(t, "r", map[string]string{
+		"docs/rules.md":                  "# rules\n",
+		"docs/mcp.yaml":                  validManifest,
+		"docs/real/SKILL.md":             "---\nname: linked\ndescription: d.\n---\nbody\n",
+		".happy/skills/other/SKILL.md":   "---\nname: other\ndescription: d.\n---\nbody\n",
+		".happy/skills/stub/placeholder": "",
+	})
+	symlinkOrSkip(t, filepath.Join(dir, "docs", "rules.md"), filepath.Join(dir, ".happy", "AGENTS.md"))
+	symlinkOrSkip(t, filepath.Join(dir, "docs", "mcp.yaml"), filepath.Join(dir, ".happy", "mcp.yaml"))
+	symlinkOrSkip(t, filepath.Join(dir, "docs", "real"), filepath.Join(dir, ".happy", "skills", "linked"))
+	_ = os.RemoveAll(filepath.Join(dir, ".happy", "skills", "stub"))
+
+	r := LoadRepo(dir)
+	testutils.Equal(t, 0, len(r.Issues), "issues: %v", r.Issues)
+	testutils.Assert(t, r.Instructions != "")
+	testutils.Equal(t, 2, len(r.Skills))
+	testutils.Equal(t, 1, len(r.Tools))
+}
