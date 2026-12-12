@@ -24,18 +24,3 @@ func ExampleDuration() {
 	// 1 day 1 hour
 	// 1 minute
 }
-
-func ExampleParseBytes() {
-	for _, s := range []string{"1.5 GB", "1kb", "1 KiB", "1,024"} {
-		n, err := humanize.ParseBytes(s)
-		fmt.Println(n, err)
-	}
-	_, err := humanize.ParseBytes("1 furlong")
-	fmt.Println(err)
-	// Output:
-	// 1500000000 <nil>
-	// 1000 <nil>
-	// 1024 <nil>
-	// 1024 <nil>
-	// unhandled size name: furlong
-}

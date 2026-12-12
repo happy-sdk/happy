@@ -7,6 +7,5 @@
 // [Duration] renders a [time.Duration] such as "1 hour 30 minutes" or "1h 30m".
 // It is deliberately lossy: see its documentation for the precision rules.
 //
-// The byte helpers [Bytes], [IBytes] and [ParseBytes], and the size constants,
-// are deprecated. Use github.com/happy-sdk/happy/pkg/bytesize instead.
+// Byte sizes are not handled here; see github.com/happy-sdk/happy/pkg/bytesize.
 package humanize

@@ -105,7 +105,6 @@ func (r *Profiler) Update() {
 	// Key memory statistics
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
-	// _ = r.db.Store("mem.allocated", humanize.IBytes(mem.Alloc))
 	_ = r.db.Store("mem.total_allocated", bytesize.IECSize(mem.TotalAlloc).String())
 	_ = r.db.Store("mem.sys", bytesize.IECSize(mem.Sys).String())
 	_ = r.db.Store("mem.heap.alloc", bytesize.IECSize(mem.HeapAlloc).String())
