@@ -7,6 +7,7 @@ package l10n
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -168,4 +169,48 @@ func TestWriteJSONMapFailureKeepsOriginal(t *testing.T) {
 	err := writeJSONMap(path, map[string]any{"a": make(chan int)})
 	testutils.Error(t, err)
 	testutils.EqualAny(t, map[string]any{"a": "1"}, readJSONFile(t, path), "content")
+}
+
+func TestWriteJSONMapDeterministic(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "et.json")
+	m := map[string]any{
+		"zulu": "z", "alpha": "a", "mike": "m", "echo": "e",
+		"nested": map[string]any{"y": "1", "b": "2", "q": "3", "a": "4", "k": "5"},
+		"kilo":   "k", "bravo": "b", "delta": "d",
+	}
+	outputs := map[string]struct{}{}
+	var last []byte
+	for range 30 {
+		if !testutils.NoError(t, writeJSONMap(path, m)) {
+			return
+		}
+		data, err := os.ReadFile(path)
+		if !testutils.NoError(t, err) {
+			return
+		}
+		outputs[string(data)] = struct{}{}
+		last = data
+	}
+	testutils.Equal(t, 1, len(outputs), "same map must always produce identical bytes")
+
+	out := string(last)
+	order := []string{`"alpha"`, `"bravo"`, `"delta"`, `"echo"`, `"kilo"`, `"mike"`, `"nested"`, `"zulu"`}
+	pos := -1
+	for _, k := range order {
+		i := strings.Index(out, k)
+		if !testutils.Assert(t, i > pos, "top-level key %s out of order", k) {
+			return
+		}
+		pos = i
+	}
+	nested := out[strings.Index(out, `"nested"`):strings.Index(out, `"zulu"`)]
+	pos = -1
+	for _, k := range []string{`"a"`, `"b"`, `"k"`, `"q"`, `"y"`} {
+		i := strings.Index(nested, k)
+		if !testutils.Assert(t, i > pos, "nested key %s out of order", k) {
+			return
+		}
+		pos = i
+	}
 }

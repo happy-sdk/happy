@@ -438,11 +438,11 @@ func readJSONMap(path string) (map[string]any, error) {
 	return m, nil
 }
 
-// writeJSONMap marshals m as indented JSON and writes it to path atomically:
+// writeJSONMap marshals m as indented JSON with sorted keys and writes it to path atomically:
 // the data goes to a temp file in the same directory which is then renamed
 // over path, so a crash mid-write never leaves a truncated file.
 func writeJSONMap(path string, m map[string]any) error {
-	data, err := json.Marshal(m, jsontext.WithIndent("  "))
+	data, err := json.Marshal(m, json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {
 		return fmt.Errorf("failed to marshal JSON: %w", err)
 	}
