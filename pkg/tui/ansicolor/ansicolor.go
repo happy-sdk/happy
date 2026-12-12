@@ -54,25 +54,21 @@ var flagOrder = []Flag{
 	BrightBackground,
 }
 
-var ansiflags map[Flag]rune
-
-func init() {
-	ansiflags = sync.OnceValue(func() map[Flag]rune {
-		flags := map[Flag]rune{
-			Reset:            '0',
-			Bold:             '1',
-			Faint:            '2',
-			Italic:           '3',
-			Underline:        '4',
-			Reverse:          '7',
-			Conceal:          '8',
-			Strike:           '9',
-			Overlined:        53,
-			BrightForeground: 90,
-			BrightBackground: 100,
-		}
-		return flags
-	})()
+// ansiflags maps each flag to its SGR parameter. Parameters can have several
+// digits, so they are strings.
+var ansiflags = map[Flag]string{
+	Reset:     "0",
+	Bold:      "1",
+	Faint:     "2",
+	Italic:    "3",
+	Underline: "4",
+	Reverse:   "7",
+	Conceal:   "8",
+	Strike:    "9",
+	Overlined: "53",
+	// Bright white, used only when no explicit colour is given.
+	BrightForeground: "97",
+	BrightBackground: "107",
 }
 
 func New() Theme {
@@ -95,14 +91,20 @@ func New() Theme {
 	}
 }
 
+// Text wraps text in an SGR escape sequence built from fg, bg and flags.
+//
+// BrightForeground and BrightBackground select the bright (high intensity)
+// white as the foreground or background colour (SGR 97 and 107). They apply
+// only while the matching colour is not valid; an explicit fg or bg colour
+// takes precedence and the flag is then ignored.
 func Text(text string, fg, bg Color, flags Flag) string {
-	// Calculate exact size needed
+	// Capacity hint only; append grows the buffer if it is too small.
 	size := len(text) + 7 // \033[ + m + \033[0m
 
 	if flags > 0 {
 		for _, flag := range flagOrder {
 			if flags&flag != 0 {
-				size += 2 // flag digit + semicolon
+				size += len(ansiflags[flag]) + 1 // parameter + semicolon
 			}
 		}
 	}
@@ -124,10 +126,13 @@ func Text(text string, fg, bg Color, flags Flag) string {
 	if flags > 0 {
 		for _, flag := range flagOrder {
 			if flags&flag != 0 {
+				if (flag == BrightForeground && fg.valid) || (flag == BrightBackground && bg.valid) {
+					continue
+				}
 				if needsSemi {
 					result = append(result, semi)
 				}
-				result = append(result, byte(ansiflags[flag]))
+				result = append(result, ansiflags[flag]...)
 				needsSemi = true
 			}
 		}

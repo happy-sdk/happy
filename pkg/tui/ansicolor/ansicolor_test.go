@@ -8,6 +8,8 @@ import (
 	"image/color"
 	"strings"
 	"testing"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 func TestHEX(t *testing.T) {
@@ -246,4 +248,30 @@ func BenchmarkText_Parallel(b *testing.B) {
 			_ = Text(text, redColor, blueColor, Bold|Underline)
 		}
 	})
+}
+
+func TestTextMultiDigitFlags(t *testing.T) {
+	red := RGB(1, 2, 3)
+	tests := []struct {
+		name  string
+		fg    Color
+		bg    Color
+		flags Flag
+		want  string
+	}{
+		{"overlined", InvalidColor, InvalidColor, Overlined, "\x1b[53ma\x1b[0m"},
+		{"bold overlined", InvalidColor, InvalidColor, Bold | Overlined, "\x1b[1;53ma\x1b[0m"},
+		{"overlined fg", red, InvalidColor, Overlined, "\x1b[53;38;2;1;2;3ma\x1b[0m"},
+		{"bright fg", InvalidColor, InvalidColor, BrightForeground, "\x1b[97ma\x1b[0m"},
+		{"bright bg", InvalidColor, InvalidColor, BrightBackground, "\x1b[107ma\x1b[0m"},
+		{"bright bg bold", InvalidColor, InvalidColor, BrightBackground | Bold, "\x1b[1;107ma\x1b[0m"},
+		{"bright both", InvalidColor, InvalidColor, BrightForeground | BrightBackground, "\x1b[97;107ma\x1b[0m"},
+		{"bright fg ignored with colour", red, red, BrightForeground | BrightBackground, "\x1b[38;2;1;2;3;48;2;1;2;3ma\x1b[0m"},
+		{"bright fg with bg only", InvalidColor, red, BrightForeground, "\x1b[97;48;2;1;2;3ma\x1b[0m"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testutils.Equal(t, tt.want, Text("a", tt.fg, tt.bg, tt.flags))
+		})
+	}
 }
