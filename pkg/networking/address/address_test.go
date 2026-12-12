@@ -102,7 +102,7 @@ func TestParseRejectsMissingInstanceOrHost(t *testing.T) {
 		if !testutils.Error(t, err, in) {
 			continue
 		}
-		testutils.True(t, errors.Is(err, ErrAddr), in)
+		testutils.Assert(t, errors.Is(err, ErrAddr), in)
 	}
 }
 
@@ -128,7 +128,7 @@ func TestFromModuleInstanceMatchesRegexp(t *testing.T) {
 			continue
 		}
 		testutils.Equal(t, want, a.Instance(), in)
-		testutils.True(t, re.MatchString(a.Instance()), in)
+		testutils.Assert(t, re.MatchString(a.Instance()), in)
 		testutils.Equal(t, "h", a.Host())
 		testutils.Equal(t, in, a.Module())
 	}
@@ -140,7 +140,7 @@ func TestFromModuleRejectsMalformed(t *testing.T) {
 		if !testutils.Error(t, err, in) {
 			continue
 		}
-		testutils.True(t, errors.Is(err, ErrAddr), in)
+		testutils.Assert(t, errors.Is(err, ErrAddr), in)
 	}
 	_, err := FromModule("", "a")
 	testutils.Error(t, err)
@@ -155,7 +155,7 @@ func TestResolveServiceRejectsOtherHost(t *testing.T) {
 	if !testutils.Error(t, err) {
 		return
 	}
-	testutils.True(t, errors.Is(err, ErrAddr))
+	testutils.Assert(t, errors.Is(err, ErrAddr))
 
 	_, err = a.ResolveService("happy://H/inst/service/x")
 	testutils.NoError(t, err)
@@ -190,7 +190,7 @@ func TestParseRelativeIsRootedAtCurrent(t *testing.T) {
 	if !testutils.NoError(t, err) {
 		return
 	}
-	testutils.True(t, strings.HasSuffix(cur.Instance(), "-test"), cur.Instance())
+	testutils.Assert(t, strings.HasSuffix(cur.Instance(), "-test"), cur.Instance())
 	a, err := Parse("x")
 	if !testutils.NoError(t, err) {
 		return
@@ -210,7 +210,7 @@ func TestCurrentForDepth(t *testing.T) {
 		return
 	}
 	testutils.Equal(t, cur.String(), a.String())
-	testutils.True(t, strings.HasSuffix(a.Instance(), "-test"), a.Instance())
+	testutils.Assert(t, strings.HasSuffix(a.Instance(), "-test"), a.Instance())
 }
 
 func TestResolveService(t *testing.T) {
@@ -258,7 +258,7 @@ func TestResolveServiceLiteralDots(t *testing.T) {
 func TestFromModuleEmptyHostAndModule(t *testing.T) {
 	_, err := FromModule("", "")
 	if testutils.Error(t, err) {
-		testutils.True(t, errors.Is(err, ErrAddr))
+		testutils.Assert(t, errors.Is(err, ErrAddr))
 	}
 	a, err := FromModule("H", "")
 	if !testutils.NoError(t, err) {

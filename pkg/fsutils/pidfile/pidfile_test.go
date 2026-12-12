@@ -180,7 +180,7 @@ func TestPIDInvalidContent(t *testing.T) {
 			defer func() { _ = pf.Close() }()
 			pid, err := pf.PID()
 			testutils.Error(t, err, "expected error for %q", content)
-			testutils.True(t, errors.Is(err, Error), "error must wrap Error")
+			testutils.Assert(t, errors.Is(err, Error), "error must wrap Error")
 			testutils.Equal(t, 0, pid)
 		})
 	}

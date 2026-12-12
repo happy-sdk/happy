@@ -34,7 +34,7 @@ func TestTruncateRunes(t *testing.T) {
 	for _, n := range []int{0, 1, 2, 3, 4, 5, 12, 13, 14} {
 		got := truncate(in, n)
 		testutils.Assert(t, utf8.ValidString(got), "truncate(%d) = %q invalid UTF-8", n, got)
-		testutils.Assert(t, !(utf8.RuneCountInString(got) > n && n < 13), "truncate(%d) = %q too long", n, got)
+		testutils.Assert(t, utf8.RuneCountInString(got) <= n || n >= 13, "truncate(%d) = %q too long", n, got)
 	}
 	testutils.Equal(t, "ééééééééé...", truncate(in, 12))
 }

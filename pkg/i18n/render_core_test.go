@@ -106,11 +106,11 @@ func TestArgList_ArrayAndExt(t *testing.T) {
 	testutils.Equal(t, 4, len(a.ext))
 	for key, want := range map[string]int{"k0": 100, "k1": 1, "k7": 7, "k8": 8, "k10": 200, "k11": 11} {
 		v, ok := a.lookup(key)
-		testutils.True(t, ok, key)
+		testutils.Assert(t, ok, key)
 		testutils.Equal(t, want, v.(int), key)
 	}
 	_, ok := a.lookup("nope")
-	testutils.False(t, ok)
+	testutils.Assert(t, !ok)
 }
 
 func TestRender_ManyArgsLastWins(t *testing.T) {
@@ -157,7 +157,7 @@ func TestGetMessageArgTypes_Kinds(t *testing.T) {
 	testutils.NoError(t, RegisterTranslation(language.English, "test.core.at.msg", NewMessage("{n:number} items")))
 
 	types, ok := GetMessageArgTypes(language.English, "test.core.at.str")
-	if !testutils.True(t, ok) {
+	if !testutils.Assert(t, ok) {
 		return
 	}
 	testutils.Equal(t, 3, len(types))
@@ -166,14 +166,14 @@ func TestGetMessageArgTypes_Kinds(t *testing.T) {
 	testutils.Equal(t, ArgTypeCurrency, types["p"])
 
 	types, ok = GetMessageArgTypes(language.English, "test.core.at.msg")
-	if !testutils.True(t, ok) {
+	if !testutils.Assert(t, ok) {
 		return
 	}
 	testutils.Equal(t, 1, len(types))
 	testutils.Equal(t, ArgTypeNumber, types["n"])
 
 	types, ok = GetMessageArgTypes(language.English, "test.core.at.unregistered")
-	testutils.False(t, ok)
+	testutils.Assert(t, !ok)
 	testutils.Equal(t, 0, len(types))
 }
 
@@ -181,11 +181,11 @@ func TestManager_MessageArgTypes_OtherValue(t *testing.T) {
 	m := newManager()
 	m.dictionaries[language.English] = map[string]any{"k": 42}
 	types, ok := m.messageArgTypes(language.English, "k")
-	testutils.True(t, ok)
+	testutils.Assert(t, ok)
 	testutils.NotNil(t, types)
 	testutils.Equal(t, 0, len(types))
 	_, ok = m.messageArgTypes(language.French, "k")
-	testutils.False(t, ok)
+	testutils.Assert(t, !ok)
 }
 
 func TestManager_GetPrinterFor_Branches(t *testing.T) {
@@ -203,13 +203,13 @@ func TestManager_GetPrinterFor_Branches(t *testing.T) {
 	if !testutils.NoError(t, err) {
 		return
 	}
-	testutils.True(t, p == m.currentPrinter, "current printer")
+	testutils.Assert(t, p == m.currentPrinter, "current printer")
 
 	p, err = m.getPrinterFor(language.English)
 	if !testutils.NoError(t, err) {
 		return
 	}
-	testutils.True(t, p == m.fallbackPrinter, "fallback printer")
+	testutils.Assert(t, p == m.fallbackPrinter, "fallback printer")
 
 	p1, err := m.getPrinterFor(language.German)
 	if !testutils.NoError(t, err) {
@@ -221,7 +221,7 @@ func TestManager_GetPrinterFor_Branches(t *testing.T) {
 	if !testutils.NoError(t, err) {
 		return
 	}
-	testutils.True(t, p1 == p2, "cached printer reused")
+	testutils.Assert(t, p1 == p2, "cached printer reused")
 }
 
 func TestManager_GetPrinterFor_Concurrent(t *testing.T) {
@@ -249,6 +249,6 @@ func TestManager_GetPrinterFor_Concurrent(t *testing.T) {
 	wg.Wait()
 	for i := 0; i < n; i++ {
 		testutils.NoError(t, errs[i])
-		testutils.True(t, printers[i] == printers[0], "all callers must share one cached printer")
+		testutils.Assert(t, printers[i] == printers[0], "all callers must share one cached printer")
 	}
 }

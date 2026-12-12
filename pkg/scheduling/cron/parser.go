@@ -328,7 +328,7 @@ func getField(field string, r bounds, fieldOpt ParseOption) (uint64, error) {
 		// and cannot be combined with other values, offsets or steps.
 		for _, expr := range ranges {
 			if strings.HasPrefix(expr, "L") && field != "L" {
-				return 0, fmt.Errorf("L must be the only value of the field (lists, ranges, offsets and steps are not supported): %q", field)
+				return 0, fmt.Errorf("field value L must be the only value of the field (lists, ranges, offsets and steps are not supported): %q", field)
 			}
 		}
 	}

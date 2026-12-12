@@ -126,7 +126,7 @@ func TestDefaultANSITheme(t *testing.T) {
 	// New() seeds the builder with the default theme even if WithANSI is
 	// never called.
 	testutils.EqualAny(t, ansicolor.New(), brand.ANSI())
-	testutils.True(t, brand.ANSI().Primary.Valid())
+	testutils.Assert(t, brand.ANSI().Primary.Valid())
 }
 
 func TestBuildReturnsIndependentCopy(t *testing.T) {
@@ -162,7 +162,7 @@ func TestZeroValueBuilder(t *testing.T) {
 	}
 	z.WithANSI(theme)
 	b, err := z.Build()
-	if !testutils.NoError(t, err) || !testutils.True(t, b != nil, "Build returned nil Brand") {
+	if !testutils.NoError(t, err) || !testutils.Assert(t, b != nil, "Build returned nil Brand") {
 		return
 	}
 	testutils.Equal(t, pal, b.Colors())
@@ -173,7 +173,7 @@ func TestZeroValueBuilder(t *testing.T) {
 func TestZeroValueBuilderBuildDefaults(t *testing.T) {
 	var z Builder
 	b, err := z.Build()
-	if !testutils.NoError(t, err) || !testutils.True(t, b != nil, "Build returned nil Brand") {
+	if !testutils.NoError(t, err) || !testutils.Assert(t, b != nil, "Build returned nil Brand") {
 		return
 	}
 	testutils.EqualAny(t, ansicolor.New(), b.ANSI())

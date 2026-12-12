@@ -47,31 +47,31 @@ func TestSettingSpecFromField_Tags(t *testing.T) {
 	}
 
 	// required: empty and "true" are required, "false" is not.
-	testutils.True(t, get("plain").Required, "empty required tag means required")
-	testutils.True(t, get("req").Required)
-	testutils.True(t, !get("opt").Required, "required:false")
+	testutils.Assert(t, get("plain").Required, "empty required tag means required")
+	testutils.Assert(t, get("req").Required)
+	testutils.Assert(t, !get("opt").Required, "required:false")
 
 	// mutation
 	testutils.Equal(t, SettingImmutable, get("plain").Mutability)
-	testutils.True(t, get("plain").IsSet)
+	testutils.Assert(t, get("plain").IsSet)
 	testutils.Equal(t, SettingOnce, get("once").Mutability)
 	testutils.Equal(t, SettingMutable, get("mut").Mutability)
 	testutils.Equal(t, SettingOnce, get("saved").Mutability)
-	testutils.True(t, get("saved").Persistent)
+	testutils.Assert(t, get("saved").Persistent)
 
 	// secret
-	testutils.True(t, get("sec").Secret)
-	testutils.True(t, !get("notsec").Secret)
+	testutils.Assert(t, get("sec").Secret)
+	testutils.Assert(t, !get("notsec").Secret)
 
 	// desc
 	testutils.Equal(t, "hello", get("desc").i18n[language.English])
-	testutils.True(t, get("plain").i18n == nil)
+	testutils.Assert(t, get("plain").i18n == nil)
 
 	// i18n
-	testutils.True(t, get("i18n").isI18n)
+	testutils.Assert(t, get("i18n").isI18n)
 	testutils.Equal(t, "i18n", get("i18n").i18nKey)
 	testutils.Equal(t, "my.key", get("i18nset").i18nKey)
-	testutils.True(t, !get("plain").isI18n)
+	testutils.Assert(t, !get("plain").isI18n)
 }
 
 type boolDefaultTrue struct {
@@ -147,7 +147,7 @@ func TestBlueprint_AddValidator_GroupAndUnknown(t *testing.T) {
 	}
 	testutils.Equal(t, "k validator", spec.validators[0].desc)
 	_ = spec.validators[0].fn(Setting{})
-	testutils.True(t, called)
+	testutils.Assert(t, called)
 
 	b.AddValidator("top", "custom", func(Setting) error { return nil })
 	spec, _ = b.GetSpec("top")
@@ -235,7 +235,7 @@ func TestPreferences_Gob_RoundTrip(t *testing.T) {
 	testutils.Equal(t, "1", q.data["a"])
 	testutils.Equal(t, "two words", q.data["g.b"])
 	_, hasVersion := q.data["version"]
-	testutils.True(t, !hasVersion, "version must not leak into data")
+	testutils.Assert(t, !hasVersion, "version must not leak into data")
 
 	// through a real gob encoder
 	var buf bytes.Buffer
@@ -300,9 +300,9 @@ func TestSetting_IsSecret(t *testing.T) {
 	if !testutils.NoError(t, err) {
 		return
 	}
-	testutils.True(t, prof.Get("s").IsSecret())
-	testutils.True(t, !prof.Get("n").IsSecret())
-	testutils.True(t, !Setting{}.IsSecret())
+	testutils.Assert(t, prof.Get("s").IsSecret())
+	testutils.Assert(t, !prof.Get("n").IsSecret())
+	testutils.Assert(t, !Setting{}.IsSecret())
 }
 
 func TestExecutionMode_RoundTrip(t *testing.T) {
@@ -336,7 +336,7 @@ func TestGetExecutionMode(t *testing.T) {
 }
 
 func TestIsFieldSet_InvalidValue(t *testing.T) {
-	testutils.True(t, !isFieldSet(reflect.Value{}))
-	testutils.True(t, isFieldSet(reflect.ValueOf(String("x"))))
-	testutils.True(t, !isFieldSet(reflect.ValueOf(String(""))))
+	testutils.Assert(t, !isFieldSet(reflect.Value{}))
+	testutils.Assert(t, isFieldSet(reflect.ValueOf(String("x"))))
+	testutils.Assert(t, !isFieldSet(reflect.ValueOf(String(""))))
 }

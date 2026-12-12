@@ -49,7 +49,7 @@ func TestConsoleAdapterHttpMethod(t *testing.T) {
 		http.MethodDelete, http.MethodConnect, http.MethodOptions, http.MethodTrace,
 	} {
 		got := theme.HttpMethod(m, 200)
-		testutils.True(t, strings.Contains(got, "\x1b["), "%s should be styled: %q", m, got)
+		testutils.Assert(t, strings.Contains(got, "\x1b["), "%s should be styled: %q", m, got)
 		testutils.Equal(t, " "+m+strings.Repeat(" ", 7-len(m))+" 200 ", plain(got))
 	}
 	// unknown method is not styled but formatted the same way
@@ -91,10 +91,10 @@ func TestConsoleAdapterHTTPGroupAndAdapterAttrs(t *testing.T) {
 		return
 	}
 	line := plain(buf.String())
-	testutils.True(t, strings.HasPrefix(line, " POST    500  /x {"), line)
-	testutils.True(t, strings.Contains(line, `"svc":"api"`), line)
-	testutils.True(t, strings.Contains(line, `"req.id":7`), line)
-	testutils.True(t, strings.HasSuffix(line, "}\n"), line)
+	testutils.Assert(t, strings.HasPrefix(line, " POST    500  /x {"), line)
+	testutils.Assert(t, strings.Contains(line, `"svc":"api"`), line)
+	testutils.Assert(t, strings.Contains(line, `"req.id":7`), line)
+	testutils.Assert(t, strings.HasSuffix(line, "}\n"), line)
 }
 
 func TestConsoleAdapterHTTPAddSource(t *testing.T) {
@@ -108,8 +108,8 @@ func TestConsoleAdapterHTTPAddSource(t *testing.T) {
 		return
 	}
 	line := plain(buf.String())
-	testutils.True(t, strings.Contains(line, "console_adapter_http_test.go:"), line)
-	testutils.True(t, strings.HasSuffix(line, "\n"), line)
+	testutils.Assert(t, strings.Contains(line, "console_adapter_http_test.go:"), line)
+	testutils.Assert(t, strings.HasSuffix(line, "\n"), line)
 }
 
 func TestConsoleAdapterHTTPBatchHandleOrder(t *testing.T) {
@@ -151,7 +151,7 @@ func TestConsoleAdapterBatchHandleOrder(t *testing.T) {
 		return
 	}
 	for i, m := range []string{"first", "second", "third"} {
-		testutils.True(t, strings.HasSuffix(lines[i], " "+m), lines[i])
+		testutils.Assert(t, strings.HasSuffix(lines[i], " "+m), lines[i])
 	}
 }
 
@@ -185,10 +185,10 @@ func TestBufferedConsoleAdapter(t *testing.T) {
 	idx := -1
 	for _, want := range []string{"hello {\"a\":\"b\"}", "careful", " GET     200  /ping", " POST    503  /down", "last"} {
 		i := strings.Index(out[idx+1:], want)
-		if !testutils.True(t, i >= 0, "missing or out of order %q in:\n%s", want, out) {
+		if !testutils.Assert(t, i >= 0, "missing or out of order %q in:\n%s", want, out) {
 			return
 		}
 		idx += 1 + i
 	}
-	testutils.False(t, strings.Contains(out, "__logging_http"), out)
+	testutils.Assert(t, !strings.Contains(out, "__logging_http"), out)
 }

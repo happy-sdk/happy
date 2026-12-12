@@ -34,7 +34,7 @@ func TestNewHttpRecord(t *testing.T) {
 		}
 		return true
 	})
-	if !testutils.True(t, found, "http record attr missing") {
+	if !testutils.Assert(t, found, "http record attr missing") {
 		return
 	}
 	testutils.Equal(t, "POST", rec.Method)
@@ -47,15 +47,15 @@ func TestNewHttpRecord(t *testing.T) {
 func TestRingBufferCapIsFull(t *testing.T) {
 	b := NewRingBuffer[int](5) // rounded up to 8
 	testutils.Equal(t, 8, b.Cap())
-	testutils.False(t, b.IsFull())
+	testutils.Assert(t, !b.IsFull())
 	for i := range b.Cap() {
-		testutils.False(t, b.IsFull())
+		testutils.Assert(t, !b.IsFull())
 		b.Add(i)
 	}
-	testutils.True(t, b.IsFull())
+	testutils.Assert(t, b.IsFull())
 	testutils.Equal(t, 8, b.Len())
 	_, _ = b.Take()
-	testutils.False(t, b.IsFull())
+	testutils.Assert(t, !b.IsFull())
 }
 
 func TestRingBufferTakePreallocatedBatch(t *testing.T) {
@@ -86,7 +86,7 @@ func TestRingBufferTakePreallocatedBatch(t *testing.T) {
 		return
 	}
 	testutils.Equal(t, 13, got[0])
-	testutils.True(t, b.Empty())
+	testutils.Assert(t, b.Empty())
 }
 
 func TestRingBufferTakeBatchDrainWrap(t *testing.T) {
@@ -115,5 +115,5 @@ func TestRingBufferTakeBatchDrainWrap(t *testing.T) {
 	for i, want := range []int{12, 13, 14, 15} {
 		testutils.Equal(t, want, rest[i])
 	}
-	testutils.True(t, b.Empty())
+	testutils.Assert(t, b.Empty())
 }

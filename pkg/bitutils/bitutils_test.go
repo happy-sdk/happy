@@ -1193,7 +1193,7 @@ func TestAlignUpOverflow(t *testing.T) {
 	for _, tt := range tests {
 		_, err := AlignUp(tt.n, tt.align)
 		testutils.Error(t, err, "AlignUp(%d, %d)", tt.n, tt.align)
-		testutils.True(t, errors.Is(err, ErrAlignment), "AlignUp(%d, %d) error %v", tt.n, tt.align, err)
+		testutils.Assert(t, errors.Is(err, ErrAlignment), "AlignUp(%d, %d) error %v", tt.n, tt.align, err)
 	}
 
 	got, err := AlignUp(math.MaxUint64, 1)

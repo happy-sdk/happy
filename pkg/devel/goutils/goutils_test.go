@@ -27,13 +27,13 @@ func TestContainsGoModfile(t *testing.T) {
 		writeGoMod(t, dir, "module example.com/test\n\ngo 1.25\n")
 
 		got, ok := ContainsGoModfile(dir)
-		testutils.True(t, ok, "expected go.mod to be found")
+		testutils.Assert(t, ok, "expected go.mod to be found")
 		testutils.Equal(t, filepath.Join(dir, "go.mod"), got)
 	})
 
 	t.Run("absent", func(t *testing.T) {
 		_, ok := ContainsGoModfile(t.TempDir())
-		testutils.False(t, ok, "expected no go.mod to be found")
+		testutils.Assert(t, !ok, "expected no go.mod to be found")
 	})
 }
 
@@ -60,7 +60,7 @@ func TestDependsOnHappy(t *testing.T) {
 			if !testutils.NoError(t, err) {
 				return
 			}
-			testutils.True(t, yes, "expected yes=true")
+			testutils.Assert(t, yes, "expected yes=true")
 			testutils.Equal(t, tt.wantVer, ver.String())
 		})
 	}
@@ -68,7 +68,7 @@ func TestDependsOnHappy(t *testing.T) {
 	t.Run("no go.mod", func(t *testing.T) {
 		_, yes, err := DependsOnHappy(t.TempDir())
 		testutils.NoError(t, err)
-		testutils.False(t, yes)
+		testutils.Assert(t, !yes)
 	})
 
 	t.Run("is happy itself", func(t *testing.T) {
@@ -78,7 +78,7 @@ func TestDependsOnHappy(t *testing.T) {
 		if !testutils.NoError(t, err) {
 			return
 		}
-		testutils.True(t, yes)
+		testutils.Assert(t, yes)
 		// The devel fallback version embeds a millisecond timestamp, which
 		// differs between calls; compare everything before the build metadata.
 		want, _, _ := strings.Cut(version.OfDir(dir).String(), "+")
@@ -91,7 +91,7 @@ func TestDependsOnHappy(t *testing.T) {
 		writeGoMod(t, dir, "module example.com/test\n\ngo 1.25\n\nrequire example.com/other v1.0.0\n")
 		_, yes, err := DependsOnHappy(dir)
 		testutils.NoError(t, err)
-		testutils.False(t, yes)
+		testutils.Assert(t, !yes)
 	})
 
 	t.Run("module path prefix is not happy", func(t *testing.T) {
@@ -99,12 +99,12 @@ func TestDependsOnHappy(t *testing.T) {
 		writeGoMod(t, dir, "module example.com/test\n\ngo 1.25\n\nrequire "+happy+"/pkg/x v1.2.3\n")
 		_, yes, err := DependsOnHappy(dir)
 		testutils.NoError(t, err)
-		testutils.False(t, yes)
+		testutils.Assert(t, !yes)
 
 		writeGoMod(t, dir, "module "+happy+"/pkg/x\n\ngo 1.25\n")
 		_, yes, err = DependsOnHappy(dir)
 		testutils.NoError(t, err)
-		testutils.False(t, yes)
+		testutils.Assert(t, !yes)
 	})
 
 	t.Run("invalid require version", func(t *testing.T) {
@@ -112,7 +112,7 @@ func TestDependsOnHappy(t *testing.T) {
 		writeGoMod(t, dir, "module example.com/test\n\ngo 1.25\n\nrequire "+happy+" v1.2.x\n")
 		_, yes, err := DependsOnHappy(dir)
 		testutils.Error(t, err)
-		testutils.False(t, yes)
+		testutils.Assert(t, !yes)
 	})
 
 	t.Run("short require version is normalized", func(t *testing.T) {
@@ -123,7 +123,7 @@ func TestDependsOnHappy(t *testing.T) {
 		if !testutils.NoError(t, err) {
 			return
 		}
-		testutils.True(t, yes)
+		testutils.Assert(t, yes)
 		testutils.Equal(t, "v1.0.0", ver.String())
 	})
 
@@ -132,7 +132,7 @@ func TestDependsOnHappy(t *testing.T) {
 		writeGoMod(t, dir, "this is not a valid go.mod file {{{")
 		_, yes, err := DependsOnHappy(dir)
 		testutils.Error(t, err)
-		testutils.False(t, yes)
+		testutils.Assert(t, !yes)
 	})
 
 	t.Run("go.mod is a directory", func(t *testing.T) {
@@ -142,11 +142,11 @@ func TestDependsOnHappy(t *testing.T) {
 		}
 		got, ok := ContainsGoModfile(dir)
 		testutils.Equal(t, "", got)
-		testutils.False(t, ok)
+		testutils.Assert(t, !ok)
 
 		_, yes, err := DependsOnHappy(dir)
 		testutils.NoError(t, err)
-		testutils.False(t, yes)
+		testutils.Assert(t, !yes)
 	})
 
 	t.Run("unreadable go.mod", func(t *testing.T) {
@@ -160,14 +160,14 @@ func TestDependsOnHappy(t *testing.T) {
 		}
 		_, yes, err := DependsOnHappy(dir)
 		testutils.Error(t, err)
-		testutils.False(t, yes)
+		testutils.Assert(t, !yes)
 	})
 }
 
 // TestIsGoRun confirms IsGoRun returns true when invoked from a `go test`
 // binary, which (like `go run`) is compiled into a temp build directory.
 func TestIsGoRun(t *testing.T) {
-	testutils.True(t, IsGoRun(), "expected IsGoRun() to report true under `go test`")
+	testutils.Assert(t, IsGoRun(), "expected IsGoRun() to report true under `go test`")
 }
 
 func TestIsGoRunPath(t *testing.T) {

@@ -71,7 +71,7 @@ func TestLoadRepoConventionalPaths(t *testing.T) {
 
 	r := LoadRepo(dir)
 	testutils.Equal(t, 0, len(r.Issues), "unexpected issues")
-	testutils.True(t, r.Onboarded, "expected onboarded")
+	testutils.Assert(t, r.Onboarded, "expected onboarded")
 	testutils.Equal(t, "demo", r.Namespace)
 	testutils.NotEqual(t, "", r.Instructions, "expected AGENTS.md to be found")
 	testutils.Equal(t, 1, len(r.Tools))
@@ -120,16 +120,16 @@ func TestLoadRepoCanOptOut(t *testing.T) {
 	})
 
 	r := LoadRepo(dir)
-	testutils.False(t, r.Enabled, "expected the repository to opt out")
+	testutils.Assert(t, !r.Enabled, "expected the repository to opt out")
 	testutils.Equal(t, 0, len(r.Tools), "an opted-out repository must contribute nothing")
-	testutils.False(t, r.Usable(), "expected unusable")
+	testutils.Assert(t, !r.Usable(), "expected unusable")
 }
 
 func TestLoadRepoWithoutAgentContext(t *testing.T) {
 	_, dir := repoFixture(t, "bare", nil)
 
 	r := LoadRepo(dir)
-	testutils.False(t, r.Onboarded, "expected not onboarded")
+	testutils.Assert(t, !r.Onboarded, "expected not onboarded")
 	testutils.Equal(t, 0, len(r.Issues), "absence is not an error")
 }
 
@@ -152,7 +152,7 @@ func TestManifestIssues(t *testing.T) {
 			_, dir := repoFixture(t, "demo", map[string]string{".happy/mcp.yaml": tt.manifest})
 			r := LoadRepo(dir)
 
-			testutils.True(t, len(r.Issues) > 0, "expected an issue")
+			testutils.Assert(t, len(r.Issues) > 0, "expected an issue")
 			var joined string
 			for _, is := range r.Issues {
 				joined += is.Message + "\n"
@@ -180,7 +180,7 @@ func TestLoadIsolatesBrokenRepositories(t *testing.T) {
 	}
 	testutils.Equal(t, 1, len(byName["good"].Tools), "a neighbour's broken manifest affected this repository")
 	testutils.Equal(t, 0, len(byName["good"].Issues))
-	testutils.True(t, len(byName["bad"].Issues) > 0, "expected the broken repository to carry issues")
+	testutils.Assert(t, len(byName["bad"].Issues) > 0, "expected the broken repository to carry issues")
 }
 
 // The workspace reports every directory under its repos directory; only git
@@ -219,8 +219,8 @@ func TestToolDeclaredInputs(t *testing.T) {
 		"properties": map[string]any{"module": map[string]any{"type": "string"}},
 	}}
 	declared := tool.DeclaredInputs()
-	testutils.True(t, declared["module"], "declared input not reported")
-	testutils.False(t, declared["nope"], "undeclared input must not be reported")
+	testutils.Assert(t, declared["module"], "declared input not reported")
+	testutils.Assert(t, !declared["nope"], "undeclared input must not be reported")
 }
 
 func TestLoadRepoRejectsPathsOutsideCheckout(t *testing.T) {
@@ -259,7 +259,7 @@ func TestLoadRepoRejectsPathsOutsideCheckout(t *testing.T) {
 				!testutils.ContainsString(t, s, tc.key, "issue should name %s: %q", tc.key, s) {
 				return
 			}
-			testutils.False(t, r.Usable(), "repository with rejected path must not be usable")
+			testutils.Assert(t, !r.Usable(), "repository with rejected path must not be usable")
 		})
 	}
 }

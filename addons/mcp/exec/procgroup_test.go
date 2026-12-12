@@ -44,7 +44,7 @@ func TestRunKillsCommandIgnoringTerm(t *testing.T) {
 	if !testutils.ErrorIs(t, err, ErrTimeout) {
 		return
 	}
-	if !testutils.True(t, elapsed <= 2*time.Second, "Run took %s, want well under 2s", elapsed) {
+	if !testutils.Assert(t, elapsed <= 2*time.Second, "Run took %s, want well under 2s", elapsed) {
 		return
 	}
 	pid, perr := strconv.Atoi(strings.TrimSpace(res.Output))
@@ -59,5 +59,5 @@ func TestRunKillsCommandIgnoringTerm(t *testing.T) {
 	if stillAlive {
 		_ = syscall.Kill(pid, syscall.SIGKILL)
 	}
-	testutils.False(t, stillAlive, "grandchild %d still running after timeout", pid)
+	testutils.Assert(t, !stillAlive, "grandchild %d still running after timeout", pid)
 }

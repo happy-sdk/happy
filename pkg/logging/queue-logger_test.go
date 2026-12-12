@@ -50,8 +50,8 @@ func TestQueueLoggerWithAttrsConsumeOutput(t *testing.T) {
 	}
 	testutils.Equal(t, 1, n)
 	out := buf.String()
-	testutils.True(t, strings.Contains(out, "a=1"), out)
-	testutils.True(t, strings.Contains(out, "g.b=2"), out)
+	testutils.Assert(t, strings.Contains(out, "a=1"), out)
+	testutils.Assert(t, strings.Contains(out, "g.b=2"), out)
 }
 
 func TestQueueLoggerConsume(t *testing.T) {
@@ -72,7 +72,7 @@ func TestQueueLoggerConsume(t *testing.T) {
 	disposed := NewQueueLogger(8)
 	_ = disposed.Dispose()
 	_, err = disposed.Consume(src)
-	testutils.True(t, errors.Is(err, ErrAdapter))
+	testutils.Assert(t, errors.Is(err, ErrAdapter))
 }
 
 func TestQueueLoggerLogDepth(t *testing.T) {
@@ -86,10 +86,10 @@ func TestQueueLoggerLogDepth(t *testing.T) {
 	}
 	testutils.Equal(t, "msg", recs[0].Record.Message)
 	testutils.Equal(t, "[k=1]", "["+strings.Join(queueAttrs(recs[0]), " ")+"]")
-	testutils.True(t, recs[0].Record.PC != 0)
+	testutils.Assert(t, recs[0].Record.PC != 0)
 
 	_ = q.Dispose()
-	testutils.True(t, errors.Is(q.LogDepth(0, LevelInfo, "x"), ErrAdapter))
+	testutils.Assert(t, errors.Is(q.LogDepth(0, LevelInfo, "x"), ErrAdapter))
 }
 
 func TestLoggerConsumeErrors(t *testing.T) {
@@ -99,7 +99,7 @@ func TestLoggerConsumeErrors(t *testing.T) {
 	q := NewQueueLogger(8)
 	_ = q.Dispose()
 	_, err := logger.Consume(q)
-	testutils.True(t, errors.Is(err, ErrAdapter))
+	testutils.Assert(t, errors.Is(err, ErrAdapter))
 
 	q2 := NewQueueLogger(8)
 	defer func() { _ = q2.Dispose() }()
@@ -107,5 +107,5 @@ func TestLoggerConsumeErrors(t *testing.T) {
 	l2, _, _ := newDefaultTestLogger()
 	_ = l2.Dispose()
 	_, err = l2.Consume(q2)
-	testutils.True(t, errors.Is(err, ErrLoggerDisposed))
+	testutils.Assert(t, errors.Is(err, ErrLoggerDisposed))
 }

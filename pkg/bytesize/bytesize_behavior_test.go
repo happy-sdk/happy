@@ -164,7 +164,7 @@ func TestParseErrors(t *testing.T) {
 			continue
 		}
 		testutils.Equal(t, true, got == nil, "Parse(%q) returned non-nil Size", tc.in)
-		testutils.True(t, strings.Contains(err.Error(), tc.want),
+		testutils.Assert(t, strings.Contains(err.Error(), tc.want),
 			"Parse(%q) error %q does not contain %q", tc.in, err.Error(), tc.want)
 	}
 }

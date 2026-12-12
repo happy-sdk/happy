@@ -58,8 +58,7 @@ go run ./cmd/happyctl l10n report -t 95    # translation gate; CI runs exactly t
 `golangci-lint` must be on `PATH`. `happyctl` detects it with `exec.LookPath` and
 **silently disables linting** when absent - a passing lint run on a machine
 without it checked nothing. There is no `.golangci.yml`; policy is defaults plus
-`--disable=` from `.happy.yaml` (currently `staticcheck`, which panics on
-go1.27rc2 toolchains).
+`--disable=` from `.happy.yaml` (currently none: staticcheck is enabled).
 
 `tools/happyvet` enforces slog-style alternating key/value args on
 `pkg/logging.Logger` calls. It is a `tool` directive in the root `go.mod`:

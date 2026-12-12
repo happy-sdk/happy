@@ -663,8 +663,8 @@ func TestBlueprint_GetSpec_GroupMissingKey(t *testing.T) {
 			continue
 		}
 		msg := err.Error()
-		testutils.True(t, strings.Contains(msg, key) || strings.Contains(msg, strings.SplitN(key, ".", 2)[0]), msg)
-		testutils.False(t, strings.Contains(msg, "()"), msg)
-		testutils.False(t, strings.Contains(msg, " in  "), msg)
+		testutils.Assert(t, strings.Contains(msg, key) || strings.Contains(msg, strings.SplitN(key, ".", 2)[0]), msg)
+		testutils.Assert(t, !strings.Contains(msg, "()"), msg)
+		testutils.Assert(t, !strings.Contains(msg, " in  "), msg)
 	}
 }

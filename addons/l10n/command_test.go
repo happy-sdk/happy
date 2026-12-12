@@ -18,7 +18,7 @@ import (
 func TestDefaultCommandConfig(t *testing.T) {
 	cnf := DefaultCommandConfig()
 	testutils.Equal(t, "l10n", cnf.Name, "Name")
-	testutils.Assert(t, !(cnf.WithoutReport || cnf.WithoutList || cnf.WithoutTranslate || cnf.WithoutGenerate || cnf.WithoutTUI),
+	testutils.Assert(t, !cnf.WithoutReport && !cnf.WithoutList && !cnf.WithoutTranslate && !cnf.WithoutGenerate && !cnf.WithoutTUI,
 		"expected all subcommands to be enabled by default")
 }
 

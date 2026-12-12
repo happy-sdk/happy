@@ -69,7 +69,7 @@ func writeFile(t *testing.T, path, content string, mode os.FileMode) {
 func assertGone(t *testing.T, path string) {
 	t.Helper()
 	_, err := os.Lstat(path)
-	testutils.True(t, os.IsNotExist(err), "%s must not exist", path)
+	testutils.Assert(t, os.IsNotExist(err), "%s must not exist", path)
 }
 
 func TestBackupDirRoundTrip(t *testing.T) {
@@ -99,7 +99,7 @@ func TestBackupDirRoundTrip(t *testing.T) {
 	}
 	for name, want := range files {
 		e, ok := got[name]
-		if !testutils.True(t, ok, "archive must contain %s", name) {
+		if !testutils.Assert(t, ok, "archive must contain %s", name) {
 			continue
 		}
 		testutils.Equal(t, byte(tar.TypeReg), e.header.Typeflag)
@@ -108,13 +108,13 @@ func TestBackupDirRoundTrip(t *testing.T) {
 	}
 	for _, d := range []string{"d1", "d1/d2"} {
 		e, ok := got[d]
-		if !testutils.True(t, ok, "archive must contain dir %s", d) {
+		if !testutils.Assert(t, ok, "archive must contain dir %s", d) {
 			continue
 		}
 		testutils.Equal(t, byte(tar.TypeDir), e.header.Typeflag)
 	}
 	l, ok := got["link"]
-	if testutils.True(t, ok, "archive must contain link") {
+	if testutils.Assert(t, ok, "archive must contain link") {
 		testutils.Equal(t, byte(tar.TypeSymlink), l.header.Typeflag)
 		testutils.Equal(t, "a.txt", l.header.Linkname)
 	}
@@ -242,14 +242,14 @@ func TestRemoveSourceFilesCancelled(t *testing.T) {
 
 func TestErrnoClassifiers(t *testing.T) {
 	pe := func(e error) error { return &os.PathError{Op: "remove", Path: "x", Err: e} }
-	testutils.True(t, isDirectoryNotEmpty(pe(errnoNotEmpty)))
-	testutils.True(t, isDirectoryNotEmpty(pe(errnoExist)))
-	testutils.False(t, isDirectoryNotEmpty(pe(errnoBusy)))
-	testutils.False(t, isDirectoryNotEmpty(io.EOF))
-	testutils.True(t, isTransientError(pe(errnoBusy)))
-	testutils.True(t, isTransientError(pe(errnoAgain)))
-	testutils.False(t, isTransientError(pe(errnoNotEmpty)))
-	testutils.False(t, isTransientError(io.EOF))
+	testutils.Assert(t, isDirectoryNotEmpty(pe(errnoNotEmpty)))
+	testutils.Assert(t, isDirectoryNotEmpty(pe(errnoExist)))
+	testutils.Assert(t, !isDirectoryNotEmpty(pe(errnoBusy)))
+	testutils.Assert(t, !isDirectoryNotEmpty(io.EOF))
+	testutils.Assert(t, isTransientError(pe(errnoBusy)))
+	testutils.Assert(t, isTransientError(pe(errnoAgain)))
+	testutils.Assert(t, !isTransientError(pe(errnoNotEmpty)))
+	testutils.Assert(t, !isTransientError(io.EOF))
 }
 
 func TestUserDirsHonourXDG(t *testing.T) {

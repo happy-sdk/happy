@@ -204,8 +204,8 @@ func splitOptions(args []any) (renderOpts, []any) {
 
 // Unicode bidirectional isolation marks.
 const (
-	fsi = "⁨" // FIRST STRONG ISOLATE
-	pdi = "⁩" // POP DIRECTIONAL ISOLATE
+	fsi = "\u2068" // FIRST STRONG ISOLATE
+	pdi = "\u2069" // POP DIRECTIONAL ISOLATE
 )
 
 // rtlBases lists the base languages whose scripts are written right-to-left.

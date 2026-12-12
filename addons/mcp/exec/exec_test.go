@@ -214,7 +214,7 @@ func TestResolveCwdRejectsSymlinkEscape(t *testing.T) {
 	}
 	_, err = resolveCwd(root, "missing")
 	testutils.Error(t, err, "missing cwd: want a non-outside error")
-	testutils.False(t, errors.Is(err, ErrOutsideRepo), "missing cwd: got %v, want a non-outside error", err)
+	testutils.Assert(t, !errors.Is(err, ErrOutsideRepo), "missing cwd: got %v, want a non-outside error", err)
 }
 
 func TestCappedBuffer(t *testing.T) {
@@ -225,19 +225,19 @@ func TestCappedBuffer(t *testing.T) {
 			return
 		}
 	}
-	if !testutils.False(t, b.truncated, "exactly max: truncated") || !testutils.Equal(t, "0123456789", string(b.buf), "exactly max: buf") {
+	if !testutils.Assert(t, !b.truncated, "exactly max: truncated") || !testutils.Equal(t, "0123456789", string(b.buf), "exactly max: buf") {
 		return
 	}
 	n, err := b.Write([]byte("x"))
 	if !testutils.NoError(t, err, "Write") || !testutils.Equal(t, 1, n, "Write n") {
 		return
 	}
-	if !testutils.True(t, b.truncated, "over max: truncated") || !testutils.Equal(t, 10, len(b.buf), "over max: len") {
+	if !testutils.Assert(t, b.truncated, "over max: truncated") || !testutils.Equal(t, 10, len(b.buf), "over max: len") {
 		return
 	}
 	big := &cappedBuffer{max: 4}
 	n, _ = big.Write(make([]byte, 1<<20))
 	testutils.Equal(t, 1<<20, n, "large write n")
 	testutils.Equal(t, 4, len(big.buf), "large write retained len")
-	testutils.True(t, cap(big.buf) <= 1024, "large write retained cap=%d", cap(big.buf))
+	testutils.Assert(t, cap(big.buf) <= 1024, "large write retained cap=%d", cap(big.buf))
 }

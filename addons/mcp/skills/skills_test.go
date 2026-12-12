@@ -27,11 +27,11 @@ func TestAllHasGetOrientedWithParseableFrontmatter(t *testing.T) {
 		return
 	}
 	rest, ok := strings.CutPrefix(found.Body, "---\n")
-	if !testutils.True(t, ok, "no frontmatter") {
+	if !testutils.Assert(t, ok, "no frontmatter") {
 		return
 	}
 	fm, _, ok := strings.Cut(rest, "\n---\n")
-	if !testutils.True(t, ok, "frontmatter not terminated") {
+	if !testutils.Assert(t, ok, "frontmatter not terminated") {
 		return
 	}
 	var meta struct {

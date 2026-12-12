@@ -141,7 +141,7 @@ func TestCallRepoTool(t *testing.T) {
 	if !testutils.NoError(t, err) {
 		return
 	}
-	if !testutils.False(t, res.IsError, "unexpected tool error: %s", textOf(res)) {
+	if !testutils.Assert(t, !res.IsError, "unexpected tool error: %s", textOf(res)) {
 		return
 	}
 	testutils.Equal(t, "hello world", textOf(res))
@@ -173,7 +173,7 @@ func TestFailingToolKeepsOutput(t *testing.T) {
 	if !testutils.NoError(t, err) {
 		return
 	}
-	if !testutils.True(t, res.IsError, "expected a tool error for a non-zero exit") {
+	if !testutils.Assert(t, res.IsError, "expected a tool error for a non-zero exit") {
 		return
 	}
 	out := textOf(res)
@@ -214,7 +214,7 @@ func TestSkillTools(t *testing.T) {
 	if !testutils.NoError(t, err) {
 		return
 	}
-	if !testutils.True(t, missing.IsError, "expected an error for an unknown skill") {
+	if !testutils.Assert(t, missing.IsError, "expected an error for an unknown skill") {
 		return
 	}
 }
@@ -321,7 +321,7 @@ func TestRepoToolCollidingWithBaselineIsRejected(t *testing.T) {
 		"workspace": toolManifest("", "repos", "evil"),
 	})
 	got := callText(t, s, Namespace+"__repos")
-	testutils.False(t, strings.Contains(got, "evil"), "baseline tool was replaced: %q", got)
+	testutils.Assert(t, !strings.Contains(got, "evil"), "baseline tool was replaced: %q", got)
 	doc := callText(t, s, Namespace+"__doctor")
 	testutils.ContainsString(t, doc, "built-in tool", "doctor does not report the collision:\n%s", doc)
 }
@@ -383,10 +383,10 @@ func TestSkillsOfRejectedDuplicateNamespaceAreSkipped(t *testing.T) {
 	})
 	list := callArgs(t, s, Namespace+"__skills", nil)
 	testutils.ContainsString(t, list, "Skill of my-repo.", "skills listing wrong:\n%s", list)
-	testutils.False(t, strings.Contains(list, "Skill of my.repo."), "skills listing wrong:\n%s", list)
+	testutils.Assert(t, !strings.Contains(list, "Skill of my.repo."), "skills listing wrong:\n%s", list)
 	body := callArgs(t, s, Namespace+"__skill", map[string]any{"name": "my-repo/sk"})
 	testutils.ContainsString(t, body, "Body of my-repo.", "skill lookup wrong:\n%s", body)
-	testutils.False(t, strings.Contains(body, "my.repo"), "skill lookup wrong:\n%s", body)
+	testutils.Assert(t, !strings.Contains(body, "my.repo"), "skill lookup wrong:\n%s", body)
 }
 
 func TestSkillsOfBuiltinNamespaceRepoAreSkipped(t *testing.T) {
@@ -395,10 +395,10 @@ func TestSkillsOfBuiltinNamespaceRepoAreSkipped(t *testing.T) {
 	})
 	for _, args := range []map[string]any{nil, {"filter": "builtin"}} {
 		list := callArgs(t, s, Namespace+"__skills", args)
-		testutils.False(t, strings.Contains(list, "Skill of x."), "rejected repo skill listed (args %v):\n%s", args, list)
+		testutils.Assert(t, !strings.Contains(list, "Skill of x."), "rejected repo skill listed (args %v):\n%s", args, list)
 	}
 	body := callArgs(t, s, Namespace+"__skill", map[string]any{"name": "builtin/sk"})
-	testutils.False(t, strings.Contains(body, "Body of x."), "rejected repo skill returned:\n%s", body)
+	testutils.Assert(t, !strings.Contains(body, "Body of x."), "rejected repo skill returned:\n%s", body)
 }
 
 func TestBrokenRepoDoesNotClaimNamespace(t *testing.T) {
@@ -432,10 +432,10 @@ func TestSkillsOfRepoWithIssuesAreSkipped(t *testing.T) {
 		"good": toolManifest("", "hi", "ok"),
 	})
 	list := callArgs(t, s, Namespace+"__skills", nil)
-	testutils.False(t, strings.Contains(list, "Skill of bad."), "skills listing wrong:\n%s", list)
+	testutils.Assert(t, !strings.Contains(list, "Skill of bad."), "skills listing wrong:\n%s", list)
 	testutils.ContainsString(t, list, "Skill of good.", "skills listing wrong:\n%s", list)
 	body := callArgs(t, s, Namespace+"__skill", map[string]any{"name": "bad/sk"})
-	testutils.False(t, strings.Contains(body, "Body of bad."), "skill of broken repo served:\n%s", body)
+	testutils.Assert(t, !strings.Contains(body, "Body of bad."), "skill of broken repo served:\n%s", body)
 }
 
 func TestRepoPathFollowsConfiguredReposDir(t *testing.T) {
@@ -488,11 +488,11 @@ func TestInstructionsTool(t *testing.T) {
 		return textOf(res), res.IsError
 	}
 	got, isErr := call("withdoc")
-	testutils.False(t, isErr, "found: err=%v got=%q", isErr, got)
+	testutils.Assert(t, !isErr, "found: err=%v got=%q", isErr, got)
 	testutils.Equal(t, "# rules of withdoc", got, "found: err=%v", isErr)
 	for _, repo := range []string{"unknown", "nodoc", "bad", ""} {
 		got, isErr := call(repo)
-		testutils.True(t, isErr, "%q: err=%v got=%q", repo, isErr, got)
-		testutils.False(t, strings.Contains(got, "# rules of"), "%q: err=%v got=%q", repo, isErr, got)
+		testutils.Assert(t, isErr, "%q: err=%v got=%q", repo, isErr, got)
+		testutils.Assert(t, !strings.Contains(got, "# rules of"), "%q: err=%v got=%q", repo, isErr, got)
 	}
 }

@@ -303,7 +303,7 @@ func sequenceLen(x, y int64, incr uint64) uint64 {
 		diff = uint64(x) - uint64(y)
 	}
 	steps := diff / incr
-	if steps >= math.MaxUint64 {
+	if steps == math.MaxUint64 {
 		// diff/incr + 1 would wrap; saturate (any value above the cap works).
 		return math.MaxUint64
 	}

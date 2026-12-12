@@ -90,7 +90,7 @@ func TestPathsSandboxedServiceUsesManagedDirs(t *testing.T) {
 	t.Setenv("TMPDIR", readOnlyDir(t))
 
 	paths, _, ran := runApp(t)
-	if !testutils.True(t, ran, "app must start in the sandbox") {
+	if !testutils.Assert(t, ran, "app must start in the sandbox") {
 		return
 	}
 	testutils.Equal(t, run, paths["app.fs.path.run"])
@@ -100,7 +100,7 @@ func TestPathsSandboxedServiceUsesManagedDirs(t *testing.T) {
 	testutils.Equal(t, filepath.Join(state, "config"), paths["app.fs.path.config"])
 	testutils.Equal(t, filepath.Join(state, "pids"), paths["app.fs.path.pids"])
 	// temp falls back to the runtime directory, /tmp is read-only
-	testutils.True(t, strings.HasPrefix(paths["app.fs.path.tmp"], run), paths["app.fs.path.tmp"])
+	testutils.Assert(t, strings.HasPrefix(paths["app.fs.path.tmp"], run), paths["app.fs.path.tmp"])
 	// the profile was saved where the service can find it again
 	_, err := os.Stat(filepath.Join(state, "config", "profiles"))
 	testutils.NoError(t, err)
@@ -115,12 +115,12 @@ func TestPathsNothingWritable(t *testing.T) {
 	t.Setenv("TMPDIR", ro)
 
 	paths, _, ran := runApp(t)
-	testutils.True(t, ran, "app must start without writable directories")
+	testutils.Assert(t, ran, "app must start without writable directories")
 	for k, v := range paths {
 		if k == "app.fs.path.home" {
 			continue
 		}
-		testutils.True(t, filepath.IsAbs(v), "%s must be absolute, got %q", k, v)
+		testutils.Assert(t, filepath.IsAbs(v), "%s must be absolute, got %q", k, v)
 	}
 }
 
@@ -131,14 +131,14 @@ func TestPathsWithoutHome(t *testing.T) {
 	t.Setenv("TMPDIR", tmp)
 
 	paths, _, ran := runApp(t)
-	if !testutils.True(t, ran, "app must start without HOME") {
+	if !testutils.Assert(t, ran, "app must start without HOME") {
 		return
 	}
 	for k, v := range paths {
 		if k == "app.fs.path.home" {
 			continue
 		}
-		testutils.True(t, filepath.IsAbs(v), "%s must be absolute, got %q", k, v)
+		testutils.Assert(t, filepath.IsAbs(v), "%s must be absolute, got %q", k, v)
 	}
 }
 
@@ -154,7 +154,7 @@ func TestPathsPerUserTempFallback(t *testing.T) {
 	t.Setenv("HOME", home)
 
 	paths, _, ran := runApp(t)
-	if !testutils.True(t, ran) {
+	if !testutils.Assert(t, ran) {
 		return
 	}
 	uid := os.Geteuid()
@@ -164,16 +164,16 @@ func TestPathsPerUserTempFallback(t *testing.T) {
 	if runtime.GOOS == "darwin" {
 		// The temp dir is already per user there, no uid suffix; the runtime
 		// dir lives in the home directory.
-		testutils.True(t, strings.HasPrefix(paths["app.fs.path.tmp"], tmp), paths["app.fs.path.tmp"])
+		testutils.Assert(t, strings.HasPrefix(paths["app.fs.path.tmp"], tmp), paths["app.fs.path.tmp"])
 		testutils.Equal(t, filepath.Join(home, "Library", "Application Support",
 			filepath.Base(paths["app.fs.path.config"]), "Runtime"), paths["app.fs.path.run"])
 		return
 	}
 	suffix := "-" + strconv.Itoa(uid)
-	testutils.True(t, strings.Contains(paths["app.fs.path.tmp"], suffix), paths["app.fs.path.tmp"])
+	testutils.Assert(t, strings.Contains(paths["app.fs.path.tmp"], suffix), paths["app.fs.path.tmp"])
 	if _, err := os.Stat("/run/user/" + strconv.Itoa(uid)); err != nil {
-		testutils.True(t, strings.HasPrefix(paths["app.fs.path.run"], tmp), paths["app.fs.path.run"])
-		testutils.True(t, strings.HasSuffix(paths["app.fs.path.run"], suffix), paths["app.fs.path.run"])
+		testutils.Assert(t, strings.HasPrefix(paths["app.fs.path.run"], tmp), paths["app.fs.path.run"])
+		testutils.Assert(t, strings.HasSuffix(paths["app.fs.path.run"], suffix), paths["app.fs.path.run"])
 	}
 }
 
@@ -187,7 +187,7 @@ func TestPathsDesktopLayoutUnchanged(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
 
 	paths, _, ran := runApp(t)
-	if !testutils.True(t, ran) {
+	if !testutils.Assert(t, ran) {
 		return
 	}
 	slug := filepath.Base(paths["app.fs.path.config"])
@@ -238,7 +238,7 @@ func TestPathsRefusePlantedSymlink(t *testing.T) {
 		return
 	}
 	_, logs, ran := runApp(t)
-	testutils.False(t, ran, "must not run with a symlinked runtime dir")
+	testutils.Assert(t, !ran, "must not run with a symlinked runtime dir")
 	testutils.ContainsString(t, logs, "unsafe directory")
 	entries, _ := os.ReadDir(target)
 	testutils.Equal(t, 0, len(entries), "nothing may be written through the symlink")

@@ -97,8 +97,8 @@ func TestBackupDirKeepsSourceAndWritesArchive(t *testing.T) {
 	_, err := os.Stat(out)
 	testutils.NoError(t, err, "archive must exist")
 	_, err = os.Stat(out + ".tmp")
-	testutils.True(t, os.IsNotExist(err), "temp archive must not be left behind")
+	testutils.Assert(t, os.IsNotExist(err), "temp archive must not be left behind")
 	_, err = os.Stat(filepath.Join(src, "a"))
 	testutils.NoError(t, err, "source must be left intact")
-	testutils.True(t, archiveEntries(t, out)["a"], "archive must contain a")
+	testutils.Assert(t, archiveEntries(t, out)["a"], "archive must contain a")
 }

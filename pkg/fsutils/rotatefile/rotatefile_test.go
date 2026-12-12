@@ -317,5 +317,5 @@ func TestRotateSeparateFilesWithPrefix(t *testing.T) {
 		}
 	}
 	_, err := os.Stat(filepath.Join(dir, day+".log"))
-	testutils.True(t, errors.Is(err, os.ErrNotExist), "unprefixed rotated file must not exist")
+	testutils.Assert(t, errors.Is(err, os.ErrNotExist), "unprefixed rotated file must not exist")
 }

@@ -423,11 +423,11 @@ func TestAddFailureLeavesNoHooks(t *testing.T) {
 	err = s.Add(NewOption("k", "d").Validator(func(o Option) error { return fmt.Errorf("no") }))
 	testutils.Error(t, err)
 	_, hasV := s.opts.validators["k"]
-	testutils.False(t, hasV)
+	testutils.Assert(t, !hasV)
 	err = s.Add(NewOption("p", "d").Parser(func(o Option, v Value) (Value, error) { return v, fmt.Errorf("no") }))
 	testutils.Error(t, err)
 	_, hasP := s.opts.parsers["p"]
-	testutils.False(t, hasP)
+	testutils.Assert(t, !hasP)
 }
 
 func TestRangeCallbackSetNoDeadlock(t *testing.T) {

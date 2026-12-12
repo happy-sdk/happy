@@ -47,10 +47,10 @@ func TestEntryValid(t *testing.T) {
 	if !testutils.NoError(t, err) {
 		return
 	}
-	testutils.True(t, c.Entry(id).Valid())
+	testutils.Assert(t, c.Entry(id).Valid())
 	c.Remove(id)
-	testutils.False(t, c.Entry(id).Valid())
-	testutils.False(t, Entry{}.Valid())
+	testutils.Assert(t, !c.Entry(id).Valid())
+	testutils.Assert(t, !Entry{}.Valid())
 }
 
 func TestPredefinedParsers(t *testing.T) {
@@ -136,8 +136,8 @@ func TestExpression(t *testing.T) {
 
 func TestConstantDelayInterval(t *testing.T) {
 	testutils.Equal(t, 90*time.Minute, Every(90*time.Minute).Interval())
-	testutils.False(t, Every(0).IsDisabled())
-	testutils.True(t, ConstantDelaySchedule{Disabled: true}.IsDisabled())
+	testutils.Assert(t, !Every(0).IsDisabled())
+	testutils.Assert(t, ConstantDelaySchedule{Disabled: true}.IsDisabled())
 }
 
 func TestDescriptorSchedules(t *testing.T) {
@@ -182,7 +182,7 @@ func TestNextFiveYearLimit(t *testing.T) {
 		if !testutils.NoError(t, err, spec) {
 			continue
 		}
-		testutils.True(t, s.Next(from).IsZero(), spec)
+		testutils.Assert(t, s.Next(from).IsZero(), spec)
 	}
 	// Feb 29 is found within the limit only when a leap year is in reach.
 	s, err := ParseStandard("0 0 29 2 *")
@@ -197,7 +197,7 @@ func TestNextFiveYearLimit(t *testing.T) {
 
 func TestNextDisabled(t *testing.T) {
 	s := &ScheduleSpec{Disabled: true}
-	testutils.True(t, s.Next(time.Now()).IsZero())
+	testutils.Assert(t, s.Next(time.Now()).IsZero())
 }
 
 func TestNextCronTZ(t *testing.T) {
@@ -267,7 +267,7 @@ func TestNextDST(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		prev := n
 		n = g.Next(n)
-		testutils.True(t, n.After(prev))
+		testutils.Assert(t, n.After(prev))
 		testutils.Equal(t, time.Hour, n.Sub(prev), "hourly step across fall back")
 	}
 }
