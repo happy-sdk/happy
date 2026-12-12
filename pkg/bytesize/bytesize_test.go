@@ -5,6 +5,7 @@
 package bytesize
 
 import (
+	"fmt"
 	"math"
 	"testing"
 
@@ -203,4 +204,46 @@ func TestParseWhitespace(t *testing.T) {
 		}
 		testutils.Equal(t, uint64(5000000), got.Bytes(), in)
 	}
+}
+
+func TestParseFractionExact(t *testing.T) {
+	for _, u := range []struct {
+		name string
+		mult uint64
+	}{{"KB", 1000}, {"KiB", 1024}} {
+		for i := uint64(1); i < 2000; i++ {
+			in := fmt.Sprintf("%d.%02d %s", i/100, i%100, u.name)
+			// exact value is i/100 * mult, truncated toward zero.
+			want := i * u.mult / 100
+			got, err := Parse(in)
+			if !testutils.NoError(t, err, in) {
+				return
+			}
+			testutils.Equal(t, want, got.Bytes(), in)
+		}
+	}
+}
+
+func TestParseFractionLimits(t *testing.T) {
+	got, err := Parse("18446744073709551615.0")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, uint64(math.MaxUint64), got.Bytes())
+
+	_, err = Parse("18446744073709551616.0")
+	testutils.Error(t, err)
+	_, err = Parse("15.999999999999999999999 EiB")
+	testutils.NoError(t, err)
+	_, err = Parse("16 EiB")
+	testutils.Error(t, err)
+	_, err = Parse("1.2.3")
+	testutils.Error(t, err)
+	_, err = Parse(".")
+	testutils.Error(t, err)
+	got, err = Parse(".5 KB")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, uint64(500), got.Bytes())
 }

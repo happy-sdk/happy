@@ -19,8 +19,10 @@
 package bytesize
 
 import (
+	"errors"
 	"fmt"
 	"math"
+	"math/big"
 	"math/bits"
 	"strconv"
 	"strings"
@@ -207,7 +209,9 @@ var (
 // exponents and other unit names return an error.
 //
 // Leading and trailing whitespace is ignored. Integers without a fraction are
-// parsed exactly (no float64 rounding); fractional values use float64 math.
+// parsed exactly. Fractional values are also computed exactly, in integer
+// arithmetic on the decimal digits, and the result is truncated toward zero to
+// a whole number of bytes: "2.01 KB" is 2010 and "1.5 B" is 1.
 //
 // Commas are accepted only as well-formed thousands separators in the integer
 // part: groups of exactly three digits after a leading group of one to three
@@ -257,21 +261,39 @@ func Parse(s string) (Size, error) {
 		}
 		bytesVal = lo
 	} else {
-		f, err := strconv.ParseFloat(num, 64)
+		v, err := parseFraction(num, m)
 		if err != nil {
-			return nil, fmt.Errorf("invalid number: %w", err)
+			return nil, fmt.Errorf("%w: %v", err, s)
 		}
-		f *= float64(m)
-		if f >= math.MaxUint64 {
-			return nil, fmt.Errorf("too large: %v", s)
-		}
-		bytesVal = uint64(f)
+		bytesVal = v
 	}
 
 	if isSI {
 		return SISize(bytesVal), nil
 	}
 	return IECSize(bytesVal), nil
+}
+
+// parseFraction returns floor(num * m) for a decimal num containing a ".",
+// computed exactly. It returns an error if num is not digits with a single
+// dot, or if the result does not fit in uint64.
+func parseFraction(num string, m uint64) (uint64, error) {
+	intPart, frac, _ := strings.Cut(num, ".")
+	if intPart == "" && frac == "" {
+		return 0, errors.New("invalid number")
+	}
+	for _, r := range intPart + frac {
+		if r < '0' || r > '9' {
+			return 0, errors.New("invalid number")
+		}
+	}
+	digits, _ := new(big.Int).SetString(intPart+frac, 10)
+	digits.Mul(digits, new(big.Int).SetUint64(m))
+	digits.Quo(digits, new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(len(frac))), nil))
+	if !digits.IsUint64() {
+		return 0, errors.New("too large")
+	}
+	return digits.Uint64(), nil
 }
 
 // validGrouping reports whether s is digits with commas only as well-formed
