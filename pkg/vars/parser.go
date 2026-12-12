@@ -131,6 +131,15 @@ func parseUints(val string, t Kind) (raw interface{}, v string, err error) {
 
 func parseUint(str string, base, bitSize int) (r uint64, s string, err error) {
 	r, e := strconvParseUint(str, base, bitSize)
+	if e != nil && base == 10 && e.(*NumError).Err != ErrRange {
+		// fallback to float, truncating toward zero
+		if f, _, fe := parseFloat(str, 64); fe == nil {
+			if n, ok := floatToUint64(f, bitSize); ok {
+				return n, formatUintFast(n, base), nil
+			}
+			return 0, "", errors.Join(ErrValueConv, rangeError("ParseUint", str))
+		}
+	}
 	if e != nil {
 		err = errors.Join(ErrValueConv, e)
 	} else {

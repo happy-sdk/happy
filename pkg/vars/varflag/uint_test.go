@@ -27,7 +27,7 @@ func TestUintFlag(t *testing.T) {
 		{"basic", []string{"--basic", strconv.FormatUint(math.MaxUint64, 10)}, math.MaxUint64, 12, true, nil, nil},
 		{"basic", []string{"--basic", strconv.FormatUint(math.MaxUint64, 10)}, math.MaxUint64, 13, true, nil, nil},
 		{"basic", []string{"--basic", "1000"}, 1000, 14, true, nil, nil},
-		{"basic", []string{"--basic", "1.0"}, 15, 15, true, ErrInvalidValue, nil},
+		{"basic", []string{"--basic", "1.0"}, 1, 15, true, nil, nil},
 	}
 
 	for _, tt := range tests {

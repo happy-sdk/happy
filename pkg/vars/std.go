@@ -262,8 +262,11 @@ func parseIntFast(s string, base int, bitSize int) (i int64, err error) {
 	un, err = strconvParseUint(s, base, bitSize)
 	if err != nil && err.(*NumError).Err != ErrRange {
 		// fallback to float
-		if ufn, _, e := parseFloat(s, 64); e == nil {
-			return int64(ufn), nil
+		if ufn, _, e := parseFloat(s0, 64); e == nil {
+			if n, ok := floatToInt64(ufn, bitSize); ok {
+				return n, nil
+			}
+			return 0, rangeError(fnParseInt, s0)
 		}
 		err.(*NumError).Func = fnParseInt
 		err.(*NumError).Num = s0

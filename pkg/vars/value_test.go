@@ -854,7 +854,7 @@ func getUintTests() []uintTest {
 	return []uintTest{
 		{"UINT_1", "", 0, 0, 0, 0, 0, errUint | errUint8 | errUint16 | errUint32 | errUint64},
 		{"UINT_2", "0", 0, 0, 0, 0, 0, errNone},
-		{"UINT_3", "-0", 0, 0, 0, 0, 0, errUint | errUint8 | errUint16 | errUint32 | errUint64},
+		{"UINT_3", "-0", 0, 0, 0, 0, 0, errNone},
 		{"UINT_4", "1", 1, 1, 1, 1, 1, errNone},
 		{"UINT_5", "-1", 0, 0, 0, 0, 0, errUint | errUint8 | errUint16 | errUint32 | errUint64},
 		{"UINT_6", "12345", 12345, 255, 12345, 12345, 12345, errUint8},
@@ -1813,4 +1813,116 @@ func TestInf(t *testing.T) {
 			testutils.Equal(t, 0, i)
 		}
 	}
+}
+
+// TestValueFloatToInteger checks floats (and strings holding floats) converted
+// to every integer width. Values are truncated toward zero; NaN, Inf and
+// values that do not fit the width fail with ErrValueConv.
+func TestValueFloatToInteger(t *testing.T) {
+	widths := []struct {
+		name   string
+		signed bool
+		bits   int
+		conv   func(vars.Value) (any, error)
+	}{
+		{"Int", true, 64, func(v vars.Value) (any, error) { return v.Int() }},
+		{"Int8", true, 8, func(v vars.Value) (any, error) { return v.Int8() }},
+		{"Int16", true, 16, func(v vars.Value) (any, error) { return v.Int16() }},
+		{"Int32", true, 32, func(v vars.Value) (any, error) { return v.Int32() }},
+		{"Int64", true, 64, func(v vars.Value) (any, error) { return v.Int64() }},
+		{"Uint", false, 64, func(v vars.Value) (any, error) { return v.Uint() }},
+		{"Uint8", false, 8, func(v vars.Value) (any, error) { return v.Uint8() }},
+		{"Uint16", false, 16, func(v vars.Value) (any, error) { return v.Uint16() }},
+		{"Uint32", false, 32, func(v vars.Value) (any, error) { return v.Uint32() }},
+		{"Uint64", false, 64, func(v vars.Value) (any, error) { return v.Uint64() }},
+	}
+	// Each row lists the expected value as the integer it truncates to,
+	// or fits=false when the conversion must fail for every width.
+	// Rows with a magnitude above 127 or 255 fail for the narrower widths only.
+	rows := []struct {
+		name  string
+		in    any
+		trunc int64
+		fits  bool
+	}{
+		{"float64 -1.9", -1.9, -1, true},
+		{"float32 -2.5", float32(-2.5), -2, true},
+		{"float64 -0.5", -0.5, 0, true},
+		{"float64 1.9", 1.9, 1, true},
+		{"string 1.9", "1.9", 1, true},
+		{"string -1.9", "-1.9", -1, true},
+		{"string 1e3", "1e3", 1000, true},
+		{"float64 300.5", 300.5, 300, true},
+		{"float64 1e30", 1e30, 0, false},
+		{"float64 -1e30", -1e30, 0, false},
+		{"string 1e30", "1e30", 0, false},
+		{"string -1e30", "-1e30", 0, false},
+		{"float64 NaN", math.NaN(), 0, false},
+		{"string NaN", "NaN", 0, false},
+		{"float64 +Inf", math.Inf(1), 0, false},
+		{"float64 -Inf", math.Inf(-1), 0, false},
+		{"string Inf", "Inf", 0, false},
+		{"string -Inf", "-Inf", 0, false},
+	}
+	for _, row := range rows {
+		for _, w := range widths {
+			t.Run(row.name+"/"+w.name, func(t *testing.T) {
+				v, err := vars.NewValue(row.in)
+				if !testutils.NoError(t, err) {
+					return
+				}
+				got, err := w.conv(v)
+
+				fits := row.fits
+				switch {
+				case fits && !w.signed && row.trunc < 0:
+					fits = false
+				case fits && w.bits < 64 && w.signed:
+					fits = row.trunc >= -(1<<(w.bits-1)) && row.trunc < 1<<(w.bits-1)
+				case fits && w.bits < 64:
+					fits = row.trunc < 1<<w.bits
+				}
+				if !fits {
+					testutils.ErrorIs(t, err, vars.ErrValueConv)
+					return
+				}
+				if !testutils.NoError(t, err) {
+					return
+				}
+				if w.signed {
+					testutils.Equal(t, row.trunc, toInt64(got))
+				} else {
+					testutils.Equal(t, uint64(row.trunc), toUint64(got))
+				}
+			})
+		}
+	}
+}
+
+func toInt64(v any) int64 {
+	switch x := v.(type) {
+	case int:
+		return int64(x)
+	case int8:
+		return int64(x)
+	case int16:
+		return int64(x)
+	case int32:
+		return int64(x)
+	}
+	return v.(int64)
+}
+
+func toUint64(v any) uint64 {
+	switch x := v.(type) {
+	case uint:
+		return uint64(x)
+	case uint8:
+		return uint64(x)
+	case uint16:
+		return uint64(x)
+	case uint32:
+		return uint64(x)
+	}
+	return v.(uint64)
 }
