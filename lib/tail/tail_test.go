@@ -1677,3 +1677,26 @@ func TestTailFileHoldsBackUnterminatedInitialLine(t *testing.T) {
 	}
 	testutils.Equal(t, "one,two-partial", strings.Join(got, ","))
 }
+
+func TestReadLastLinesSingleHugeLine(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "big")
+	size := 64 << 20
+	if err := os.WriteFile(p, []byte(strings.Repeat("x", size)), 0o644); !testutils.NoError(t, err) {
+		return
+	}
+	f, err := os.Open(p)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	defer func() { _ = f.Close() }()
+	start := time.Now()
+	var got []string
+	for line, err := range ReadLastLines(f, 1) {
+		if !testutils.NoError(t, err) {
+			return
+		}
+		got = append(got, line)
+	}
+	testutils.Assert(t, len(got) == 1 && len(got[0]) == size, "expected one line of %d bytes, got %d lines", size, len(got))
+	testutils.Assert(t, time.Since(start) < 5*time.Second, "took %v", time.Since(start))
+}

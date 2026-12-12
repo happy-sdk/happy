@@ -736,7 +736,24 @@ func readLastLinesBefore(rs io.ReadSeeker, n int, endPos int64) ([]string, error
 	var lines []string
 	buf := make([]byte, 4096) // 4KB buffer for reading backward
 	pos := endPos
-	remainder := "" // partial line at the start of the text read so far
+	// pending holds the pieces of the partial line at the start of the text
+	// read so far, in the order read (latest in the file first). Each byte is
+	// copied once, so a file without newlines is read in linear time.
+	var pending [][]byte
+	join := func(head []byte) string {
+		var sb strings.Builder
+		size := len(head)
+		for _, p := range pending {
+			size += len(p)
+		}
+		sb.Grow(size)
+		sb.Write(head)
+		for i := len(pending) - 1; i >= 0; i-- {
+			sb.Write(pending[i])
+		}
+		pending = nil
+		return strings.TrimSuffix(sb.String(), "\r")
+	}
 	first := true
 
 	for pos > 0 && len(lines) < n {
@@ -751,23 +768,28 @@ func readLastLinesBefore(rs io.ReadSeeker, n int, endPos int64) ([]string, error
 			return nil, err
 		}
 
-		// The chunk precedes the previously read text, so remainder goes after it.
-		text := string(buf[:nRead]) + remainder
+		data := buf[:nRead]
 		if first {
 			// A final "\n" terminates the last line; it is not an extra empty line.
-			text = strings.TrimSuffix(text, "\n")
+			data = bytes.TrimSuffix(data, []byte("\n"))
 			first = false
 		}
-		parts := strings.Split(text, "\n")
-		remainder = parts[0]
-		for i := len(parts) - 1; i >= 1 && len(lines) < n; i-- {
-			lines = append(lines, strings.TrimSuffix(parts[i], "\r"))
+		for len(lines) < n {
+			i := bytes.LastIndexByte(data, '\n')
+			if i < 0 {
+				break
+			}
+			lines = append(lines, join(data[i+1:]))
+			data = data[:i]
+		}
+		if len(lines) < n {
+			pending = append(pending, bytes.Clone(data))
 		}
 	}
 
 	// Start of file reached: what is left is the first line.
 	if pos == 0 && len(lines) < n {
-		lines = append(lines, strings.TrimSuffix(remainder, "\r"))
+		lines = append(lines, join(nil))
 	}
 	// lines were collected newest-first.
 	slices.Reverse(lines)
