@@ -350,7 +350,7 @@ func (m *Map) ToGoMap() map[string]string {
 	return mm
 }
 
-// Collection is collection of Variables safe for concurrent use.
+// ReadOnlyMap is a read-only, concurrency-safe collection of Variables, created with ReadOnlyMapFrom.
 type ReadOnlyMap struct {
 	mu  sync.RWMutex
 	len int64
