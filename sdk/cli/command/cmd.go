@@ -20,7 +20,7 @@ import (
 	"github.com/happy-sdk/happy/sdk/session"
 )
 
-// Command is building command chain from provided root command.
+// Compile builds the command chain from the provided root command.
 func Compile(root *Command) (*Cmd, *logging.QueueLogger, error) {
 
 	if err := root.verify(); err != nil {

@@ -15,18 +15,37 @@ import (
 	"github.com/happy-sdk/happy/sdk/session"
 )
 
+// Action is a function run with the session context. It returns an error to
+// signal failure.
 type Action func(sess *session.Context) error
 
+// Register is an Action run while an addon is being registered. It receives
+// the session in its registration phase.
 type Register func(sess session.Register) error
 
-// type ActionWithFlags func(sess *Session, flags Flags) error
+// WithArgs is an Action that also receives the parsed command arguments and
+// flags as Args.
 type WithArgs func(sess *session.Context, args Args) error
+
+// Tick is an Action run by the engine on every tick. It receives the tick
+// time ts and the delta since the previous tick.
 type Tick func(sess *session.Context, ts time.Time, delta time.Duration) error
+
+// Tock is an Action run by the engine right after each Tick. It receives the
+// time elapsed since that tick started and the current ticks per second, tps.
 type Tock func(sess *session.Context, delta time.Duration, tps int) error
+
+// WithPrevErr is an Action that receives the error returned by the previous
+// action in the chain, which may be nil.
 type WithPrevErr func(sess *session.Context, err error) error
+
+// WithOptions is an Action that also receives a set of options, opts.
 type WithOptions func(sess *session.Context, opts *options.Options) error
+
+// OnExit is an Action run on application exit. It receives the exit code.
 type OnExit func(sess *session.Context, code int) error
 
+// ActionNoop is an Action that does nothing and returns nil.
 var ActionNoop func(*session.Context) error = func(*session.Context) error { return nil }
 
 type Args interface {
