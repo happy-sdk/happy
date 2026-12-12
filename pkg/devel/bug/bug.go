@@ -14,6 +14,8 @@ import (
 	"context"
 	"log/slog"
 	"math"
+	"runtime"
+	"time"
 )
 
 var logLevel = slog.Level(math.MaxInt - 1)
@@ -25,5 +27,15 @@ var logLevel = slog.Level(math.MaxInt - 1)
 // args are slog key/value attributes, as in [slog.Logger.Log]: alternating
 // keys and values, or [slog.Attr] values.
 func Log(msg string, args ...any) {
-	slog.Log(context.Background(), logLevel, msg, args...)
+	ctx := context.Background()
+	h := slog.Default().Handler()
+	if !h.Enabled(ctx, logLevel) {
+		return
+	}
+	// Skip runtime.Callers and Log itself so the record names the caller.
+	var pcs [1]uintptr
+	runtime.Callers(2, pcs[:])
+	r := slog.NewRecord(time.Now(), logLevel, msg, pcs[0])
+	r.Add(args...)
+	_ = h.Handle(ctx, r)
 }

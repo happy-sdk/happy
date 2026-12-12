@@ -7,6 +7,7 @@ package bug_test
 import (
 	"bytes"
 	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/bug"
@@ -65,4 +66,17 @@ func TestLogLogger(t *testing.T) {
 	testutils.ContainsString(t, out, "test_bug")
 	testutils.ContainsString(t, out, "level=bug")
 	testutils.ContainsString(t, out, "k=1")
+}
+
+func TestLogSourceIsCaller(t *testing.T) {
+	var buf bytes.Buffer
+	setDefault(t, slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{AddSource: true})))
+
+	bug.Log("x")
+
+	out := buf.String()
+	testutils.ContainsString(t, out, "bug_test.go")
+	if strings.Contains(out, "bug/bug.go") {
+		t.Errorf("source names bug.go instead of the caller: %s", out)
+	}
 }
