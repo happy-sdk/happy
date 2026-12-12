@@ -493,6 +493,7 @@ func (p *Package) ApplyTagTask(sess *session.Context, r *tr.Executor, dep tr.Tas
 			}
 
 			if err := os.WriteFile(p.ModFilePath, updatedModFile, 0644); err != nil {
+				failed = true
 				return tr.Failure("write go.mod after drop replace").WithDesc(err.Error())
 			}
 			if err := p.GoModTidy(sess); err != nil {
