@@ -8,23 +8,66 @@ import (
 	"strings"
 )
 
-// WordWrap returns string wrapped string to a specified line width.
+// WordWrap wraps text to lineWidth display columns. See
+// [WordWrapWithPrefixes] for the exact rules.
 func WordWrap(text string, lineWidth int) string {
 	return WordWrapWithPrefixes(text, lineWidth, "", "")
 }
 
-// WordWrapWithPrefix with prefix for each line.
+// WordWrapWithPrefix wraps text like [WordWrap] and puts prefix in front of
+// every non-blank line; the prefix counts towards lineWidth.
 func WordWrapWithPrefix(text string, lineWidth int, prefix string) string {
 	return WordWrapWithPrefixes(text, lineWidth, prefix, prefix)
 }
 
-// WordWrapWithPrefixes returns string with different
-// prefix for first line vs continuation lines.
+// WordWrapWithPrefixes wraps text to lineWidth display columns.
+//
+// Every line of text (separated by "\n") is a paragraph and is wrapped on its
+// own; line breaks are never merged. Blank (empty or whitespace-only) lines
+// are kept as empty lines without a prefix, so paragraph breaks and a
+// trailing newline survive.
+//
+// Within a paragraph, runs of spaces and tabs between words collapse into a
+// single space; a tab is a word separator, not preserved. The leading spaces
+// and tabs of a paragraph are kept verbatim and repeated on each of its
+// wrapped lines, after the prefix, and count towards lineWidth (a tab counts
+// as 2 columns).
+//
+// firstPrefix is written before the first non-blank line of the output,
+// contPrefix before every other non-blank line, including the first line of
+// later paragraphs. Words wider than the available width are broken at
+// character boundaries. If lineWidth <= 0, or a prefix plus indentation leaves
+// no room for text, text is returned unchanged.
 func WordWrapWithPrefixes(text string, lineWidth int, firstPrefix, contPrefix string) string {
 	if lineWidth <= 0 || text == "" {
 		return text
 	}
+	lines := strings.Split(text, "\n")
+	out := make([]string, 0, len(lines))
+	first := true
+	for _, line := range lines {
+		if strings.TrimSpace(line) == "" {
+			out = append(out, "")
+			continue
+		}
+		indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+		fp, cp := contPrefix, contPrefix
+		if first {
+			fp = firstPrefix
+		}
+		wrapped, ok := wrapParagraph(line, lineWidth, fp+indent, cp+indent)
+		if !ok {
+			return text
+		}
+		first = false
+		out = append(out, wrapped)
+	}
+	return strings.Join(out, "\n")
+}
 
+// wrapParagraph wraps a single line of text; ok is false when the prefixes
+// leave no room for text.
+func wrapParagraph(text string, lineWidth int, firstPrefix, contPrefix string) (string, bool) {
 	firstPrefixWidth := displayWidth(firstPrefix)
 	contPrefixWidth := displayWidth(contPrefix)
 
@@ -66,8 +109,7 @@ func WordWrapWithPrefixes(text string, lineWidth int, firstPrefix, contPrefix st
 		effectiveWidth := getCurrentEffectiveWidth()
 
 		if effectiveWidth <= 0 {
-			// Prefix too long, just return original
-			return text
+			return "", false
 		}
 
 		// If word is too long to fit on a line, break it at character boundaries
@@ -140,7 +182,7 @@ func WordWrapWithPrefixes(text string, lineWidth int, firstPrefix, contPrefix st
 		writeCurrentLine()
 	}
 
-	return result.String()
+	return result.String(), true
 }
 
 // displayWidth calculates the visual/print width of a string

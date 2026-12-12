@@ -266,3 +266,31 @@ func TestWordWrap_PrefixTooLong(t *testing.T) {
 	// Should return original text when prefix is too long
 	testutils.Equal(t, text, result, "should return original when prefix too long")
 }
+
+func TestWordWrap_PreservesBlankLines(t *testing.T) {
+	got := WordWrap("para one is here\n\npara two is here", 10)
+	testutils.Equal(t, "para one\nis here\n\npara two\nis here", got)
+	got = WordWrap("a\n\n\nb", 10)
+	testutils.Equal(t, "a\n\n\nb", got)
+	got = WordWrap("a\n  \nb", 10)
+	testutils.Equal(t, "a\n\nb", got, "whitespace-only line becomes empty")
+}
+
+func TestWordWrap_TrailingNewline(t *testing.T) {
+	testutils.Equal(t, "hello\n", WordWrap("hello\n", 10))
+	testutils.Equal(t, "hello\nworld\n", WordWrap("hello\nworld\n", 10))
+	testutils.Equal(t, "ab cd\nef\n", WordWrap("ab cd ef\n", 5))
+}
+
+func TestWordWrap_Tabs(t *testing.T) {
+	testutils.Equal(t, "a b", WordWrap("a\tb", 10), "inner tab collapses to one space")
+	testutils.Equal(t, "\tab\n\tcd", WordWrap("\tab cd", 6), "leading tab kept on every wrapped line")
+	testutils.Equal(t, "  a b", WordWrap("  a   b", 10), "leading spaces kept, inner runs collapse")
+}
+
+func TestWordWrapWithPrefixes_Paragraphs(t *testing.T) {
+	got := WordWrapWithPrefixes("one two\n\nthree four", 8, "> ", "  ")
+	testutils.Equal(t, "> one\n  two\n\n  three\n  four", got)
+	got = WordWrapWithPrefix("a\n\nb\n", 10, "- ")
+	testutils.Equal(t, "- a\n\n- b\n", got)
+}
