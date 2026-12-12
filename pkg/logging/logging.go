@@ -148,14 +148,14 @@ type Config struct {
 // DefaultConfig returns a Config with default settings for logging.
 func DefaultConfig() Config {
 	c := Config{
-		lvl:       new(slog.LevelVar),
-		AddSource: false,
-		Adapter:   DefaultAdapterConfig(),
-		Level:                 LevelInfo,
-		NoTimestamp:           false,
-		SetSlogOutput:         true,
-		TimeFormat:            "15:04:05.000",
-		TimeLocation:          time.Local,
+		lvl:           new(slog.LevelVar),
+		AddSource:     false,
+		Adapter:       DefaultAdapterConfig(),
+		Level:         LevelInfo,
+		NoTimestamp:   false,
+		SetSlogOutput: true,
+		TimeFormat:    "15:04:05.000",
+		TimeLocation:  time.Local,
 	}
 	return c
 }
@@ -227,13 +227,26 @@ type AdapterConfig struct {
 	RetryTimeout  time.Duration // Max timeout for retries in AdapterPolicyBlock.
 }
 
+// maxAdapterBufferSize caps BufferSize (records) so that a bogus setting
+// cannot trigger a huge allocation.
+const maxAdapterBufferSize = 1 << 20
+
+// normalizeBufferSize returns a usable ring buffer size: values <= 0 become
+// DefaultAdapterBufferSize, others are rounded up to a power of two and capped
+// at maxAdapterBufferSize.
+func normalizeBufferSize(n int) int {
+	if n <= 0 {
+		return DefaultAdapterBufferSize
+	}
+	if n >= maxAdapterBufferSize {
+		return maxAdapterBufferSize
+	}
+	return int(bitutils.NextPowerOfTwo(uint64(n)))
+}
+
 // seal finalizes the AdapterConfig, ensuring BufferSize is a power of 2.
 func (bc *AdapterConfig) seal() AdapterConfig {
-	if bc.BufferSize == 0 {
-		bc.BufferSize = DefaultAdapterBufferSize
-	} else {
-		bc.BufferSize = int(bitutils.NextPowerOfTwo(uint64(bc.BufferSize)))
-	}
+	bc.BufferSize = normalizeBufferSize(bc.BufferSize)
 	return *bc
 }
 

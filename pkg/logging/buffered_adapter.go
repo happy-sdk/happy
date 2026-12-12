@@ -15,7 +15,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/happy-sdk/happy/pkg/bitutils"
 	"github.com/happy-sdk/happy/pkg/logging/internal"
 )
 
@@ -42,12 +41,7 @@ type BufferedAdapter[A Adapter] struct {
 
 // NewBufferedAdapter creates a BufferedAdapter wrapping the given adapter.
 func NewBufferedAdapter[A Adapter](adapter A, adapterConfig AdapterConfig, droppedCounter *expvar.Int) *BufferedAdapter[A] {
-	// Ensure buffer size is power of 2
-	if adapterConfig.BufferSize == 0 {
-		adapterConfig.BufferSize = DefaultAdapterBufferSize
-	} else if (adapterConfig.BufferSize & (adapterConfig.BufferSize - 1)) != 0 {
-		adapterConfig.BufferSize = int(bitutils.NextPowerOfTwo(uint64(adapterConfig.BufferSize)))
-	}
+	adapterConfig.BufferSize = normalizeBufferSize(adapterConfig.BufferSize)
 	if adapterConfig.BatchSize <= 0 {
 		adapterConfig.BatchSize = DefaultAdapterBatchSize
 	}

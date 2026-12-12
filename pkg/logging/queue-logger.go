@@ -11,8 +11,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/happy-sdk/happy/pkg/bitutils"
 )
 
 // QueueLogger is a lightweight, slog-compatible logger that queues log records in a
@@ -38,7 +36,7 @@ type QueueLogger struct {
 // The Block policy ensures no records are lost. Size must be a power of two.
 func NewQueueLogger(size int) *QueueLogger {
 	config := AdapterConfig{
-		BufferSize:    int(bitutils.NextPowerOfTwo(uint64(size))),
+		BufferSize:    normalizeBufferSize(size),
 		Policy:        AdapterPolicyBlock,
 		BatchSize:     512,
 		FlushInterval: 0,
