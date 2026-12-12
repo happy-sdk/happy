@@ -82,12 +82,58 @@ func Equal[V comparable](tt TestingIface, want, got V, msgAndArgs ...any) bool {
 }
 func equal[V comparable](tt TestingIface, want, got V, msgAndArgs ...any) bool {
 	tt.Helper()
+	if name, bad := uncomparable(want, got); bad {
+		return failUncomparable(tt, name, msgAndArgs...)
+	}
 	if got != want {
 		return fail(tt, fmt.Sprintf("Not equal: \n"+
 			"want: %s\n"+
 			"got  : %s", truncateV(want), truncateV(got)), msgAndArgs...)
 	}
 	return true
+}
+
+// uncomparable reports the first of vals whose dynamic type cannot be compared
+// with ==, which would panic at run time. V may be an interface type holding
+// such a value.
+func uncomparable(vals ...any) (string, bool) {
+	for _, v := range vals {
+		if v == nil {
+			continue
+		}
+		if rt := reflect.TypeOf(v); !rt.Comparable() || !comparableValue(reflect.ValueOf(v)) {
+			return rt.String(), true
+		}
+	}
+	return "", false
+}
+
+// comparableValue reports whether == on v is free of run-time panics: a
+// comparable struct or array type may still hold an uncomparable dynamic value
+// in an interface field.
+func comparableValue(v reflect.Value) bool {
+	switch v.Kind() {
+	case reflect.Interface:
+		return v.IsNil() || (v.Elem().Type().Comparable() && comparableValue(v.Elem()))
+	case reflect.Struct:
+		for i := 0; i < v.NumField(); i++ {
+			if !comparableValue(v.Field(i)) {
+				return false
+			}
+		}
+	case reflect.Array:
+		for i := 0; i < v.Len(); i++ {
+			if !comparableValue(v.Index(i)) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func failUncomparable(tt TestingIface, name string, msgAndArgs ...any) bool {
+	tt.Helper()
+	return fail(tt, fmt.Sprintf("uncomparable type %s, use EqualAny", name), msgAndArgs...)
 }
 
 func HasPrefix(tt TestingIface, s, prefix string, msgAndArgs ...any) bool {
@@ -112,6 +158,9 @@ func HasSuffix(tt TestingIface, s, suffix string, msgAndArgs ...any) bool {
 
 func NotEqual[V comparable](tt TestingIface, want, got V, msgAndArgs ...any) bool {
 	tt.Helper()
+	if name, bad := uncomparable(want, got); bad {
+		return failUncomparable(tt, name, msgAndArgs...)
+	}
 	if got == want {
 		return fail(tt, fmt.Sprintf("Equal: \n"+
 			"expected: %s != %s", truncateV(want), truncateV(got)), msgAndArgs...)
@@ -618,6 +667,9 @@ func containsExact[Container SliceOrMap[Item], Item comparable](
 	rv := reflect.ValueOf(container)
 	switch rv.Kind() {
 	case reflect.Slice:
+		if name, bad := uncomparable(item); bad {
+			return failUncomparable(tt, name, msgAndArgs...)
+		}
 		if sliceHasItem(rv, item) {
 			return true
 		}
@@ -626,6 +678,9 @@ func containsExact[Container SliceOrMap[Item], Item comparable](
 			"item: %v", container, item), msgAndArgs...)
 
 	case reflect.Map:
+		if name, bad := uncomparable(item); bad {
+			return failUncomparable(tt, name, msgAndArgs...)
+		}
 		if mapHasKey(rv, item) {
 			return true
 		}
@@ -706,6 +761,9 @@ func contains[Container Containable[Item], Item comparable](
 				"slice: %v\n"+
 				"item: %v", container, item), msgAndArgs...)
 		}
+		if name, bad := uncomparable(item); bad {
+			return failUncomparable(tt, name, msgAndArgs...)
+		}
 		if sliceHasItem(rv, item) {
 			return true
 		}
@@ -719,6 +777,9 @@ func contains[Container Containable[Item], Item comparable](
 		return fail(tt, "use ContainsString instead", msgAndArgs...)
 
 	case reflect.Map:
+		if name, bad := uncomparable(item); bad {
+			return failUncomparable(tt, name, msgAndArgs...)
+		}
 		if mapHasKey(rv, item) {
 			return true
 		}
@@ -744,6 +805,9 @@ func ContainsFunc[T any](tt TestingIface, container []T, predicate func(T) bool,
 // ContainsValue for checking map values (separate since it's a different operation)
 func ContainsValue[K comparable, V comparable](tt TestingIface, m map[K]V, value V, msgAndArgs ...any) bool {
 	tt.Helper()
+	if name, bad := uncomparable(value); bad {
+		return failUncomparable(tt, name, msgAndArgs...)
+	}
 	for _, v := range m {
 		if v == value {
 			return true
