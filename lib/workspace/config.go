@@ -299,6 +299,12 @@ func (c Config) Validate() error {
 			return fmt.Errorf("%w: repository %q has no remote and org.remote is unset", ErrConfig, r.Name)
 		}
 	}
+
+	for i, r := range c.HQ.Repos {
+		if !seenName[r] {
+			return fmt.Errorf("%w: hq.repos[%d] %q is not declared in repos", ErrConfig, i, r)
+		}
+	}
 	return nil
 }
 

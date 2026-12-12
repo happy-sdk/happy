@@ -1020,6 +1020,23 @@ hq:
 	})
 }
 
+func TestHQReposMustBeDeclared(t *testing.T) {
+	const org = "version: \"1\"\norg:\n  remote: git@example.test:{repo}.git\n"
+	t.Run("an undeclared name is refused", func(t *testing.T) {
+		_, err := Load(marked(t, org+"repos:\n- name: api\nhq:\n  repos: [api, nope]\n"))
+		testutils.Assert(t, errors.Is(err, ErrConfig), "undeclared name accepted: %v", err)
+		testutils.Assert(t, err != nil && strings.Contains(err.Error(), "hq.repos[1]"), "error does not name the entry: %v", err)
+	})
+	t.Run("no repos at all", func(t *testing.T) {
+		_, err := Load(marked(t, "version: \"1\"\nhq:\n  repos: [nope]\n"))
+		testutils.Assert(t, errors.Is(err, ErrConfig), "undeclared name accepted: %v", err)
+	})
+	t.Run("a declared name is accepted", func(t *testing.T) {
+		_, err := Load(marked(t, org+"repos:\n- name: api\nhq:\n  repos: [api]\n"))
+		testutils.NoError(t, err)
+	})
+}
+
 func TestValidRepoNameAndRemoteFor(t *testing.T) {
 	for _, name := range []string{"", "/etc/x", "../../etc/x", "..", "a/b", `a\b`, "-x", "--upload-pack=x", "."} {
 		testutils.Error(t, ValidRepoName("name", name), name)
