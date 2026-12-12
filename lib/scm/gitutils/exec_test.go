@@ -404,7 +404,7 @@ func TestTag(t *testing.T) {
 		if !testutils.NoError(t, Tag(nil, "/repo", "v1.2.0", "release message"), "unexpected error") {
 			t.FailNow()
 		}
-		testutils.Assert(t, strings.Contains(ran, "tag -s v1.2.0 -m release message"),
+		testutils.Assert(t, strings.HasSuffix(ran, "tag -s -m release message -- v1.2.0"),
 			"unexpected command: %q", ran)
 	})
 
@@ -419,4 +419,75 @@ func TestTag(t *testing.T) {
 
 func containsArg(cmd *exec.Cmd, arg string) bool {
 	return slices.Contains(cmd.Args, arg)
+}
+
+func TestArgsEndOptions(t *testing.T) {
+	t.Run("add", func(t *testing.T) {
+		withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) { return []byte(" M x\n"), nil })
+		var added string
+		withFakeExecRun(t, func(cmd *exec.Cmd) error {
+			if cmd.Args[1] == "add" {
+				added = strings.Join(cmd.Args[1:], " ")
+			}
+			return nil
+		})
+		if !testutils.NoError(t, Commit(nil, "/repo", []string{"-weird", "dir"}, "m")) {
+			return
+		}
+		testutils.Equal(t, "add -- -weird dir", added)
+	})
+
+	t.Run("tag", func(t *testing.T) {
+		var ran string
+		withFakeExecRun(t, func(cmd *exec.Cmd) error {
+			ran = strings.Join(cmd.Args[1:], " ")
+			return nil
+		})
+		if !testutils.NoError(t, Tag(nil, "/repo", "-bogus", "msg")) {
+			return
+		}
+		testutils.Equal(t, "tag -s -m msg -- -bogus", ran)
+	})
+
+	t.Run("ls-remote", func(t *testing.T) {
+		var ran string
+		withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) {
+			ran = strings.Join(cmd.Args[1:], " ")
+			return nil, nil
+		})
+		_, err := CheckRemoteTagExists(nil, "/repo", "-origin", "-bogus")
+		if !testutils.NoError(t, err) {
+			return
+		}
+		testutils.Equal(t, "ls-remote --tags -- -origin -bogus", ran)
+	})
+}
+
+func TestTagAndLsRemoteRealGit(t *testing.T) {
+	useRealGit(t)
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=n", "-c", "user.email=a@b", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	run("init", "-q")
+	run("commit", "-q", "--allow-empty", "-m", "x")
+	run("tag", "-a", "-m", "m", "v1")
+
+	ok, err := CheckRemoteTagExists(nil, dir, dir, "v1")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Assert(t, ok, "expected v1 to be found via ls-remote")
+
+	// An option-looking tag is a plain (invalid) tag name, not a git option.
+	err = Tag(nil, dir, "--bogus", "m")
+	if !testutils.Error(t, err) {
+		return
+	}
+	testutils.Assert(t, !strings.Contains(err.Error(), "unknown option"), "tag treated as option: %v", err)
 }

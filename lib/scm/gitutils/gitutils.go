@@ -194,7 +194,7 @@ func RemoteTagExists(sess *session.Context, wd string, origin, tag string) bool 
 // failure (wrapping Error), so an unreachable remote is not mistaken for a
 // missing tag.
 func CheckRemoteTagExists(sess *session.Context, wd string, origin, tag string) (bool, error) {
-	tagCmd := exec.Command("git", "ls-remote", "--tags", origin, tag)
+	tagCmd := exec.Command("git", "ls-remote", "--tags", "--", origin, tag)
 	tagCmd.Dir = wd
 	tagOutput, err := execRaw(sess, tagCmd)
 	if err != nil {
@@ -295,7 +295,7 @@ func Clone(sess *session.Context, remote, dir string) error {
 }
 
 func Tag(sess *session.Context, wd, tag, message string) error {
-	gitTag := exec.Command("git", "tag", "-s", tag, "-m", message)
+	gitTag := exec.Command("git", "tag", "-s", "-m", message, "--", tag)
 	gitTag.Dir = wd
 	if err := execRun(sess, gitTag); err != nil {
 		return fmt.Errorf("%w: tag: %w", Error, err)
