@@ -626,6 +626,7 @@ func TestResolvePrecedence(t *testing.T) {
 	t.Run("cwd ascent used when nothing else is set", func(t *testing.T) {
 		t.Chdir(sub)
 		t.Setenv(EnvRoot, "")
+		t.Setenv(EnvRootLegacy, "")
 		ws, err := Resolve("")
 		if !testutils.NoError(t, err) {
 			return
@@ -638,6 +639,7 @@ func TestResolvePrecedence(t *testing.T) {
 	t.Run("whitespace-only environment is ignored", func(t *testing.T) {
 		t.Chdir(sub)
 		t.Setenv(EnvRoot, "   ")
+		t.Setenv(EnvRootLegacy, "")
 		_, err := Resolve("")
 		testutils.NoError(t, err)
 	})
@@ -654,6 +656,46 @@ func TestResolvePrecedence(t *testing.T) {
 		t.Setenv(EnvRoot, fromEnv)
 		_, err := Resolve(t.TempDir())
 		testutils.Assert(t, errors.Is(err, ErrNotFound), "expected ErrNotFound, got %v", err)
+	})
+}
+
+func TestResolveLegacyEnvironment(t *testing.T) {
+	current := marked(t, "version: \"1\"\n")
+	legacy := marked(t, "version: \"1\"\n")
+
+	t.Run("the older name is used when the new one is not set", func(t *testing.T) {
+		t.Setenv(EnvRoot, "")
+		t.Setenv(EnvRootLegacy, legacy)
+		ws, err := Resolve("")
+		if !testutils.NoError(t, err) {
+			return
+		}
+		testutils.Equal(t, legacy, ws.Root)
+	})
+
+	t.Run("a blank new name falls back to the older one", func(t *testing.T) {
+		t.Setenv(EnvRoot, "  ")
+		t.Setenv(EnvRootLegacy, legacy)
+		ws, err := Resolve("")
+		if !testutils.NoError(t, err) {
+			return
+		}
+		testutils.Equal(t, legacy, ws.Root)
+	})
+
+	t.Run("the new name wins when both are set", func(t *testing.T) {
+		t.Setenv(EnvRoot, current)
+		t.Setenv(EnvRootLegacy, legacy)
+		ws, err := Resolve("")
+		if !testutils.NoError(t, err) {
+			return
+		}
+		testutils.Equal(t, current, ws.Root)
+	})
+
+	t.Run("the names are what the documentation says", func(t *testing.T) {
+		testutils.Equal(t, "HAPPY_SDK_WORKSPACE", EnvRoot)
+		testutils.Equal(t, "HAPPY_WORKSPACE", EnvRootLegacy)
 	})
 }
 

@@ -42,7 +42,7 @@ func Command() *command.Command {
 
 func workspaceFlag() cli.Flag {
 	return cli.NewStringFlag("workspace", "",
-		"Workspace root; defaults to $HAPPY_WORKSPACE, then an upward search")
+		"Workspace root; defaults to $HAPPY_SDK_WORKSPACE (or the older $HAPPY_WORKSPACE), then an upward search")
 }
 
 func cmdServe() *command.Command {

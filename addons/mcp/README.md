@@ -37,11 +37,11 @@ Point a client at the server:
 {
   "command": "happyctl",
   "args": ["mcp", "serve"],
-  "env": { "HAPPY_WORKSPACE": "/path/to/workspace" }
+  "env": { "HAPPY_SDK_WORKSPACE": "/path/to/workspace" }
 }
 ```
 
-Set `HAPPY_WORKSPACE` explicitly. Clients launch servers with an unpredictable
+Set `HAPPY_SDK_WORKSPACE` explicitly (`HAPPY_WORKSPACE`, its older name, still works). Clients launch servers with an unpredictable
 working directory, and the fallback search only works if the process happens to
 start inside the workspace.
 

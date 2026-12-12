@@ -155,7 +155,7 @@ func cmdWorkspaceInfo() *command.Command {
 			Description: "Show the workspace layout and what is checked out",
 		}).
 		WithFlags(
-			cli.NewStringFlag("workspace", "", "Workspace root; defaults to $HAPPY_WORKSPACE, then an upward search"),
+			cli.NewStringFlag("workspace", "", "Workspace root; defaults to $HAPPY_SDK_WORKSPACE (or the older $HAPPY_WORKSPACE), then an upward search"),
 		).
 		Do(func(sess *session.Context, args action.Args) error {
 			ws, err := resolveWorkspace(sess, args)
@@ -228,7 +228,7 @@ func cmdWorkspaceClone() *command.Command {
 			MaxArgs:     1,
 		}).
 		WithFlags(
-			cli.NewStringFlag("workspace", "", "Workspace root; defaults to $HAPPY_WORKSPACE, then an upward search"),
+			cli.NewStringFlag("workspace", "", "Workspace root; defaults to $HAPPY_SDK_WORKSPACE (or the older $HAPPY_WORKSPACE), then an upward search"),
 		).
 		AddInfo("The name is resolved against the workspace's remote template, unless the " +
 			"marker gives the repository a remote of its own. Cloning also records the " +
@@ -253,7 +253,7 @@ func cmdWorkspaceSync() *command.Command {
 			Description: "Clone declared repositories that are not checked out",
 		}).
 		WithFlags(
-			cli.NewStringFlag("workspace", "", "Workspace root; defaults to $HAPPY_WORKSPACE, then an upward search"),
+			cli.NewStringFlag("workspace", "", "Workspace root; defaults to $HAPPY_SDK_WORKSPACE (or the older $HAPPY_WORKSPACE), then an upward search"),
 		).
 		Do(func(sess *session.Context, args action.Args) error {
 			ws, err := resolveWorkspace(sess, args)

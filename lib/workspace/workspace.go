@@ -44,7 +44,12 @@ var (
 // EnvRoot names the workspace root when set. Tools launched by another process
 // - an editor, or an MCP client - start in an unpredictable working directory,
 // so an explicit root matters more than the upward search does.
-const EnvRoot = "HAPPY_WORKSPACE"
+const EnvRoot = "HAPPY_SDK_WORKSPACE"
+
+// EnvRootLegacy is the name EnvRoot had before the HAPPY_SDK_ prefix, which keeps
+// the variables of this SDK apart from other software called happy. It is read
+// only when EnvRoot is not set.
+const EnvRootLegacy = "HAPPY_WORKSPACE"
 
 // Workspace is a resolved workspace root and its configuration.
 type Workspace struct {
@@ -89,14 +94,16 @@ func Find(start string) (*Workspace, error) {
 	}
 }
 
-// Resolve picks a workspace from an explicit root, then the environment, then
-// by ascending from the working directory.
+// Resolve picks a workspace from an explicit root, then the environment
+// (EnvRoot, else EnvRootLegacy), then by ascending from the working directory.
 func Resolve(explicit string) (*Workspace, error) {
 	if explicit != "" {
 		return Load(explicit)
 	}
-	if env := strings.TrimSpace(os.Getenv(EnvRoot)); env != "" {
-		return Load(env)
+	for _, name := range []string{EnvRoot, EnvRootLegacy} {
+		if env := strings.TrimSpace(os.Getenv(name)); env != "" {
+			return Load(env)
+		}
 	}
 	wd, err := os.Getwd()
 	if err != nil {
