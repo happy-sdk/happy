@@ -191,8 +191,8 @@ func TestNext(t *testing.T) {
 		// computing a date a year in the past instead of advancing into the
 		// next year.
 		{"Tue Dec 31 12:00 2024", "@lastday", "Fri Jan 31 00:00 2025"},
-		{"Tue Dec 31 12:00 2024", "@lastweekday", "Mon Jan 27 00:00 2025"},
-		{"Tue Dec 31 12:00 2024", "@firstweekday", "Mon Jan 6 00:00 2025"},
+		{"Tue Dec 31 12:00 2024", "@lastweekday", "Fri Jan 31 00:00 2025"},
+		{"Tue Dec 31 12:00 2024", "@firstweekday", "Wed Jan 1 00:00 2025"},
 	}
 
 	for _, c := range runs {

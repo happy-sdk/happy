@@ -42,8 +42,7 @@ func TestNextLastWithMonthRestriction(t *testing.T) {
 }
 
 // TestNextLastDowWithMonthRestriction builds specs directly because the
-// parser does not support the nL syntax. @lastweekday is, in its current
-// definition, the last Monday of the month.
+// parser does not support the nL syntax.
 func TestNextLastDowWithMonthRestriction(t *testing.T) {
 	base := time.Date(2024, 1, 15, 10, 30, 0, 0, time.UTC)
 	month := func(m ...time.Month) uint64 {
@@ -65,7 +64,7 @@ func TestNextLastDowWithMonthRestriction(t *testing.T) {
 		{"last Friday any month", getBits(1, 12, 1), 1<<5 | lastDowBit, [3]string{"2024-01-26", "2024-02-23", "2024-03-29"}},
 		{"last workday Mar,Aug", month(time.March, time.August), getBits(1, 5, 1) | lastDowBit, [3]string{"2024-03-29", "2024-08-30", "2025-03-31"}},
 		{"last workday Nov", month(time.November), getBits(1, 5, 1) | lastDowBit, [3]string{"2024-11-29", "2025-11-28", "2026-11-30"}},
-		{"@lastweekday Feb,Apr", month(time.February, time.April), 1<<1 | lastDowBit, [3]string{"2024-02-26", "2024-04-29", "2025-02-24"}},
+		{"last Monday Feb,Apr", month(time.February, time.April), 1<<1 | lastDowBit, [3]string{"2024-02-26", "2024-04-29", "2025-02-24"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -98,5 +97,39 @@ func TestParseRejectsLInCombination(t *testing.T) {
 		if _, err := ParseStandard(spec); !testutils.NoError(t, err) {
 			return
 		}
+	}
+}
+
+// TestWeekdayDescriptors checks that @lastweekday and @firstweekday select the
+// last and first Monday-Friday day of the month, including months that start
+// or end on a weekend.
+func TestWeekdayDescriptors(t *testing.T) {
+	p := NewParser(Minute | Hour | Dom | Month | Dow | Descriptor)
+	tests := []struct {
+		spec string
+		base time.Time
+		want []string
+	}{
+		// 2023-09-30 Sat, 2023-12-31 Sun, 2024-03-31 Sun, 2024-05-31 Fri.
+		{"@lastweekday", time.Date(2023, 9, 1, 0, 0, 0, 0, time.UTC), []string{"2023-09-29", "2023-10-31", "2023-11-30", "2023-12-29"}},
+		{"@lastweekday", time.Date(2024, 3, 29, 0, 0, 1, 0, time.UTC), []string{"2024-04-30", "2024-05-31", "2024-06-28"}},
+		// 2023-04-01 Sat, 2023-10-01 Sun, 2024-02-01 Thu.
+		{"@firstweekday", time.Date(2023, 3, 15, 0, 0, 0, 0, time.UTC), []string{"2023-04-03", "2023-05-01", "2023-06-01"}},
+		{"@firstweekday", time.Date(2023, 9, 10, 0, 0, 0, 0, time.UTC), []string{"2023-10-02", "2023-11-01", "2023-12-01", "2024-01-01"}},
+		{"@firstweekday", time.Date(2023, 12, 31, 12, 0, 0, 0, time.UTC), []string{"2024-01-01", "2024-02-01"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.spec+" "+tt.base.Format("2006-01-02"), func(t *testing.T) {
+			s, err := p.Parse(tt.spec)
+			if !testutils.NoError(t, err) {
+				return
+			}
+			prev := tt.base
+			for i, want := range tt.want {
+				next := s.Next(prev)
+				testutils.Equal(t, want+" 00:00", next.Format("2006-01-02 15:04"), "activation %d", i+1)
+				prev = next
+			}
+		})
 	}
 }

@@ -124,8 +124,8 @@ All of them run at midnight (00:00:00) unless stated otherwise.
 	@quarterly                                 | Once a quarter, 1st of Jan, Apr, Jul, Oct    | 0 0 1 1,4,7,10 *
 	@monthly                                   | Once a month, first of month                 | 0 0 1 * *
 	@lastday                                   | Last day of every month                      | 0 0 L * *
-	@lastweekday                               | The last Monday of every month (see below)   | (no equivalent)
-	@firstweekday                              | The first Monday of every month (see below)  | 0 0 1-7 * 1
+	@lastweekday                               | The last Mon-Fri day of every month          | (no equivalent)
+	@firstweekday                              | The first Mon-Fri day of every month         | (no equivalent)
 	@weekly                                    | Once a week, Sunday 00:00 (the Sat/Sun turn) | 0 0 * * 0
 	@weekdays                                  | Every Monday to Friday                       | 0 0 * * 1-5
 	@weekends                                  | Every Saturday and Sunday                    | 0 0 * * 0,6
@@ -133,10 +133,9 @@ All of them run at midnight (00:00:00) unless stated otherwise.
 	@noon                                      | Once a day at 12:00                          | 0 12 * * *
 	@hourly                                    | Once an hour, beginning of hour              | 0 * * * *
 
-Despite their names, @lastweekday and @firstweekday do not mean "the last/first
-day from Monday to Friday": they are implemented as the last and the first
-Monday of the month respectively. Use an explicit expression if you need
-something else.
+@lastweekday and @firstweekday select the last and the first workday (Monday
+to Friday) of the month: the last day of the month that is not a Saturday or
+Sunday, and the first day of the month that is not a Saturday or Sunday.
 
 The special spec "-" parses to a disabled schedule. Cron.AddFunc and
 Cron.AddJob accept it without error but register nothing and return the entry

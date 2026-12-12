@@ -57,9 +57,10 @@ var (
 )
 
 const (
-	lastDomBit = 1 << 61
-	lastDowBit = 1 << 62
-	starBit    = 1 << 63
+	firstDowBit = 1 << 60
+	lastDomBit  = 1 << 61
+	lastDowBit  = 1 << 62
+	starBit     = 1 << 63
 )
 
 // Next returns the next time this schedule is activated, greater than the given
@@ -131,21 +132,22 @@ WRAP:
 	}
 
 	// Handle first-weekday case (e.g., @firstweekday).
-	isFirstWeekday := s.Dom == getBits(1, 7, 1) && s.Dow == (1<<1) // Monday in days 1–7
+	isFirstWeekday := s.Dow&firstDowBit != 0
 	if isFirstWeekday {
 		year, month, day := t.Date()
-		// Find the first Monday in the current month.
-		firstDowDay := findFirstMonday(year, month, loc)
-		// If current day is past the first Monday or after midnight on that day, move to next month.
+		// Find the first workday in the current month.
+		dowBits := s.Dow &^ firstDowBit
+		firstDowDay := firstDowOfMonth(year, month, dowBits, loc)
+		// If current day is past the first workday or after midnight on that day, move to next month.
 		if day > firstDowDay || (day == firstDowDay && (t.Hour() > 0 || t.Minute() > 0 || t.Second() > 0)) {
 			t = time.Date(year, month+1, 1, 0, 0, 0, 0, loc)
 			// See the analogous fix above: year must be refreshed too on a
 			// December->January rollover, not just month.
 			year, month, _ = t.Date()
-			firstDowDay = findFirstMonday(year, month, loc)
+			firstDowDay = firstDowOfMonth(year, month, dowBits, loc)
 			added = true
 		}
-		// Set to midnight on the first Monday.
+		// Set to midnight on the first workday.
 		t = time.Date(year, month, firstDowDay, 0, 0, 0, 0, loc)
 	}
 
@@ -161,7 +163,7 @@ WRAP:
 		}
 	}
 	if monthAdvanced && (isFirstWeekday || s.Dom&lastDomBit != 0 || s.Dow&lastDowBit != 0) {
-		// Snap to the special day (last day, last Dow, first Monday) of the
+		// Snap to the special day (last day, last Dow, first workday) of the
 		// selected month instead of leaving t on the 1st.
 		goto WRAP
 	}
@@ -285,7 +287,7 @@ func (s *ScheduleSpec) Interval() time.Duration {
 		}
 	}
 	if !dowFull {
-		if s.Dow&lastDowBit != 0 {
+		if s.Dow&(lastDowBit|firstDowBit) != 0 {
 			use(month)
 		} else if g, ok := multiGap(s.Dow, dow); ok {
 			use(time.Duration(g) * day)
@@ -343,19 +345,17 @@ func (s *ScheduleSpec) IsDisabled() bool {
 	return s.Disabled
 }
 
-func findFirstMonday(year int, month time.Month, loc *time.Location) int {
-	firstDowDay := 1
-	for {
-		d := time.Date(year, month, firstDowDay, 0, 0, 0, 0, loc)
-		if d.Weekday() == time.Monday {
-			return firstDowDay
-		}
-		firstDowDay++
-		if firstDowDay > 7 {
-			break // Should not happen with valid Dom
+// firstDowOfMonth returns the first day of the month that falls on one of the
+// weekdays in dowBits (firstDowBit must already be cleared). When dowBits is
+// Monday-Friday it returns the first workday of the month.
+func firstDowOfMonth(year int, month time.Month, dowBits uint64, loc *time.Location) int {
+	for day := 1; day < 7; day++ {
+		wd := uint(time.Date(year, month, day, 0, 0, 0, 0, loc).Weekday())
+		if dowBits&(1<<wd) != 0 {
+			return day
 		}
 	}
-	return firstDowDay
+	return 7
 }
 
 // dayMatches returns true if the schedule's day-of-week and day-of-month
@@ -450,7 +450,7 @@ func lastweekday(loc *time.Location) *ScheduleSpec {
 		Hour:     1 << hours.min,
 		Dom:      all(dom),
 		Month:    all(months),
-		Dow:      (1 << 1) | lastDowBit, // Last Monday
+		Dow:      getBits(1, 5, 1) | lastDowBit, // Last workday (Mon-Fri)
 		Location: loc,
 	}
 }
@@ -460,9 +460,9 @@ func firstweekday(loc *time.Location) *ScheduleSpec {
 		Second:   1 << seconds.min,
 		Minute:   1 << minutes.min,
 		Hour:     1 << hours.min,
-		Dom:      getBits(1, 7, 1), // First 7 days of the month
+		Dom:      all(dom),
 		Month:    all(months),
-		Dow:      1 << 1, // Monday
+		Dow:      getBits(1, 5, 1) | firstDowBit, // First workday (Mon-Fri)
 		Location: loc,
 	}
 }
@@ -562,8 +562,8 @@ func (s *ScheduleSpec) snapSpecialDay(t time.Time, loc *time.Location) time.Time
 		return time.Date(year, month+1, 0, 0, 0, 0, 0, loc)
 	case s.Dow&lastDowBit != 0:
 		return time.Date(year, month, lastDowOfMonth(year, month, s.Dow&^lastDowBit, loc), 0, 0, 0, 0, loc)
-	case s.Dom == getBits(1, 7, 1) && s.Dow == (1<<1):
-		return time.Date(year, month, findFirstMonday(year, month, loc), 0, 0, 0, 0, loc)
+	case s.Dow&firstDowBit != 0:
+		return time.Date(year, month, firstDowOfMonth(year, month, s.Dow&^firstDowBit, loc), 0, 0, 0, 0, loc)
 	}
 	return t
 }
