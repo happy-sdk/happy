@@ -15,8 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"golang.org/x/mod/semver"
 )
 
 // PRE is the default pre-release identifier for development versions.
@@ -35,11 +33,11 @@ func (v Version) String() string {
 
 // Build returns the build metadata of the version, if any.
 func (v Version) Build() string {
-	return strings.Trim(semver.Build(v.String()), "+")
+	return strings.Trim(semverBuild(v.String()), "+")
 }
 
 func (v Version) IsValid() bool {
-	return semver.IsValid(string(v))
+	return semverIsValid(string(v))
 }
 
 func (v *Version) UnmarshalJSON(b []byte) error {
@@ -83,12 +81,12 @@ func Parse(v string) (Version, error) {
 }
 
 func IsValid(v string) bool {
-	return semver.IsValid(v)
+	return semverIsValid(v)
 }
 
 // Prerelease extracts the pre-release part of a semantic version.
 func Prerelease(v string) string {
-	return strings.Trim(semver.Prerelease(v), "-")
+	return strings.Trim(semverPrerelease(v), "-")
 }
 
 // IsDev checks if the version is a development version.
@@ -105,7 +103,7 @@ func Current() Version {
 	}
 
 	// If we're on a full tag, return it directly
-	if semver.IsValid(bi.Main.Version) && !strings.HasSuffix(bi.Main.Version, "-devel") {
+	if semverIsValid(bi.Main.Version) && !strings.HasSuffix(bi.Main.Version, "-devel") {
 		return Version(bi.Main.Version)
 	}
 
@@ -236,7 +234,7 @@ func OfDir(dir string) Version {
 // semantic version precedence.
 // The result will be 0 if v == w, -1 if v < w, or +1 if v > w.
 func Compare(v Version, w Version) int {
-	return semver.Compare(v.String(), w.String())
+	return semverCompare(v.String(), w.String())
 }
 
 // getGitInfo attempts to get Git information using command line
@@ -328,7 +326,7 @@ func getLatestTag(wd string) (base string, atTag bool) {
 		cmd.Dir = wd
 		if output, err := cmd.Output(); err == nil {
 			tag := strings.TrimSpace(string(output))
-			if semver.IsValid(tag) {
+			if semverIsValid(tag) {
 				// Check if we have commits after this tag
 				if hasCommitsAfterTag(wd, tag) {
 					// Increment patch version (Go's pseudo-version behavior)
