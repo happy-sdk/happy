@@ -358,3 +358,37 @@ func TestLoadRepoAllowsInRepoSymlinks(t *testing.T) {
 	testutils.Equal(t, 2, len(r.Skills))
 	testutils.Equal(t, 1, len(r.Tools))
 }
+
+func TestSplitFrontmatterFences(t *testing.T) {
+	tests := []struct {
+		name, in, front, body string
+		wantErr               bool
+	}{
+		{name: "lf", in: "---\nname: a\n---\nbody", front: "name: a\n", body: "body"},
+		{name: "crlf", in: "---\r\nname: a\r\n---\r\nbody", front: "name: a\r\n", body: "body"},
+		{name: "trailing spaces", in: "---  \nname: a\n---\t\nbody", front: "name: a\n", body: "body"},
+		{name: "empty", in: "---\n---\nbody", front: "", body: "body"},
+		{name: "closing at eof", in: "---\nname: a\n---", front: "name: a\n", body: ""},
+		{name: "four dashes is not a fence", in: "---\nname: a\n----\nbody", wantErr: true},
+		{name: "dash x is not a fence", in: "---\nname: a\n---x\nbody", wantErr: true},
+		{name: "opening dash x", in: "---x\nname: a\n---\nbody", wantErr: true},
+		{name: "opening four dashes", in: "----\nname: a\n---\nbody", wantErr: true},
+		{name: "dashes inside block scalar", in: "---\nname: a\ndescription: |\n  x\n---- y\n---\nbody", front: "name: a\ndescription: |\n  x\n---- y\n", body: "body"},
+		{name: "unterminated", in: "---\nname: a\n", wantErr: true},
+		{name: "no fence", in: "name: a\n", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			front, body, err := splitFrontmatter([]byte(tt.in))
+			if tt.wantErr {
+				testutils.Error(t, err)
+				return
+			}
+			if !testutils.NoError(t, err) {
+				return
+			}
+			testutils.Equal(t, tt.front, string(front))
+			testutils.Equal(t, tt.body, string(body))
+		})
+	}
+}

@@ -130,24 +130,37 @@ func parseSkill(path string) (Skill, error) {
 
 func splitFrontmatter(data []byte) (front, body []byte, err error) {
 	trimmed := bytes.TrimLeft(data, "\ufeff \t\r\n")
-	if !bytes.HasPrefix(trimmed, frontmatterFence) {
+
+	// next returns the next line without its terminator and the rest of the input.
+	next := func(b []byte) (line, rest []byte, ok bool) {
+		i := bytes.IndexByte(b, '\n')
+		if i < 0 {
+			return b, nil, false
+		}
+		return b[:i], b[i+1:], true
+	}
+	isFence := func(line []byte) bool {
+		return bytes.Equal(bytes.TrimRight(line, " \t\r"), frontmatterFence)
+	}
+
+	line, rest, ok := next(trimmed)
+	if !isFence(line) {
 		return nil, nil, fmt.Errorf("missing YAML frontmatter: file must open with a --- fence")
 	}
-	rest := trimmed[len(frontmatterFence):]
-	// Skip to the end of the opening fence line.
-	if i := bytes.IndexByte(rest, '\n'); i >= 0 {
-		rest = rest[i+1:]
-	} else {
+	if !ok {
 		return nil, nil, fmt.Errorf("missing YAML frontmatter: unterminated opening fence")
 	}
 
-	end := bytes.Index(rest, append([]byte("\n"), frontmatterFence...))
-	if end < 0 {
-		return nil, nil, fmt.Errorf("missing YAML frontmatter: unterminated --- fence")
+	frontLen := 0
+	for rem := rest; len(rem) > 0; {
+		line, after, _ := next(rem)
+		if isFence(line) {
+			return rest[:frontLen], after, nil
+		}
+		frontLen += len(rem) - len(after)
+		rem = after
 	}
-	front = rest[:end]
-	body = rest[end+1+len(frontmatterFence):]
-	return front, body, nil
+	return nil, nil, fmt.Errorf("missing YAML frontmatter: unterminated --- fence")
 }
 
 func relTo(base, path string) string {
