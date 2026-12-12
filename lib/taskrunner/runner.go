@@ -284,6 +284,7 @@ func (tr *Runner) executeTasks(originalStdout *os.File) {
 		res.name = task.name
 		if res.state == FAILURE || res.state == SKIPPED {
 			tr.failedTasks = append(tr.failedTasks, task.id)
+			tr.failedTasks = append(tr.failedTasks, e.skipSubtasks()...)
 			tr.program.Send(res)
 			continue
 		}

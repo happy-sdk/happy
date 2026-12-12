@@ -498,3 +498,33 @@ func TestRunnerRunInterrupted(t *testing.T) {
 	time.Sleep(500 * time.Millisecond)
 	testutils.Assert(t, !laterRan.Load(), "task started after the run was interrupted")
 }
+
+func TestRunnerSkipsSubtasksOfFailedOrSkippedParent(t *testing.T) {
+	for name, tc := range map[string]struct {
+		parent  func() Result
+		skipped int
+	}{
+		"failure": {func() Result { return Failure("x") }, 2},
+		"skip":    {func() Result { return Skip("x") }, 3},
+	} {
+		parent := tc.parent
+		t.Run(name, func(t *testing.T) {
+			var ran bool
+			tr := New("root")
+			tr.Add("p", func(ex *Executor) Result {
+				ex.Subtask("s1", func(*Executor) Result { ran = true; return Success("ok") })
+				ex.Subtask("s2", func(*Executor) Result { ran = true; return Success("ok") })
+				return parent()
+			})
+			final := runHeadless(t, *tr.model, func(p *tea.Program) {
+				tr.program = p
+				tr.model.progressTotalSteps = float64(tr.model.totalTasks) * progressTaskSteps
+				tr.executeTasks(os.Stdout)
+			})
+			testutils.Assert(t, !ran, "subtasks of a failed parent must not run")
+			testutils.Equal(t, 4, final.totalTasks, "expected root, parent and two subtasks in total")
+			testutils.Equal(t, final.totalTasks, final.executedTasks, "expected every counted task to be reported")
+			testutils.Equal(t, tc.skipped, final.skipped, "expected both subtasks reported as skipped")
+		})
+	}
+}

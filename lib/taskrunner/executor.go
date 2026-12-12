@@ -92,6 +92,34 @@ func (e *Executor) SubtaskD(dep TaskID, name string, action Action) TaskID {
 	return task.id
 }
 
+// skipSubtasks reports every queued subtask as skipped because its parent
+// failed or was skipped. The subtasks were already counted in the total by
+// Subtask, so they must be reported to keep executed and total in step. The
+// ids of the skipped subtasks are returned so dependants are skipped too.
+func (e *Executor) skipSubtasks() (failedTasks []TaskID) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	e.sealed = true
+	if len(e.subtasks) == 0 {
+		return nil
+	}
+
+	steps := progressTaskSteps / float64(len(e.subtasks))
+	for _, task := range e.subtasks {
+		e.program.Send(subTaskProgressStepsMsg{steps: steps})
+		res := Skip("skip").WithDesc("parent failed")
+		res.id = task.id
+		res.name = task.name
+		res.isSubtask = true
+		res.subtaskProgressTaskSteps = steps
+		e.program.Send(res)
+		failedTasks = append(failedTasks, task.id)
+	}
+	e.subtasks = nil
+	return failedTasks
+}
+
 func (e *Executor) runSubtasks(trFailedTasks []TaskID) (state State, failedTasks []TaskID) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
