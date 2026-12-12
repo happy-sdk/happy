@@ -172,7 +172,7 @@ func (rf *File) Close() error {
 	return nil
 }
 
-// File calls os.OpenFile with given flags.
+// OpenFile calls os.OpenFile on the log file path with the given flags.
 // It returns a new file descriptor that shares the same underlying file,
 // but does not replace internal file descriptor.
 // Caller is responsible for closing the returned file descriptor.
@@ -182,6 +182,7 @@ func (rf *File) OpenFile(flag int) (*os.File, error) {
 	return os.OpenFile(rf.abspath, flag, rf.filePerm)
 }
 
+// Name returns the base name of the log file, without its directory.
 func (rf *File) Name() string {
 	rf.mu.RLock()
 	defer rf.mu.RUnlock()

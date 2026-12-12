@@ -763,11 +763,14 @@ func ContainsValue[K comparable, V comparable](tt TestingIface, m map[K]V, value
 		"value: %v", m, value), msgAndArgs...)
 }
 
-// More specific versions are still available if needed for clarity
+// ContainsSlice asserts that slice contains item. It is the slice-only form of
+// Contains, for call sites where naming the container type adds clarity.
 func ContainsSlice[T comparable](tt TestingIface, slice []T, item T, msgAndArgs ...any) bool {
 	return contains(tt, slice, item, msgAndArgs...)
 }
 
+// ContainsString asserts that str contains substr. An empty str always fails,
+// even when substr is empty.
 func ContainsString(tt TestingIface, str, substr string, msgAndArgs ...any) bool {
 	tt.Helper()
 	if str == "" {
@@ -783,6 +786,7 @@ func ContainsString(tt TestingIface, str, substr string, msgAndArgs ...any) bool
 		"substring: %s", truncateStr(str), truncateV(substr)), msgAndArgs...)
 }
 
+// ContainsKey asserts that map m has an entry for key, whatever its value.
 func ContainsKey[K comparable, V any](tt TestingIface, m map[K]V, key K, msgAndArgs ...any) bool {
 	tt.Helper()
 	// Convert to map[K]any for the generic Contains
