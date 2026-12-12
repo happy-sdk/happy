@@ -194,3 +194,16 @@ func TestFromCommitsParenthesesInSubject(t *testing.T) {
 		})
 	}
 }
+
+func TestFromCommitsBreakingHyphenSynonym(t *testing.T) {
+	msg := "feat: x\n\nBREAKING-CHANGE: gone\nmore detail\nRefs: #1"
+	r, err := FromCommits([]Commit{{shortHash: "a", longHash: "afull", author: "J", message: msg}})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	if !testutils.Equal(t, 1, len(r.Breaking()), "unexpected breaking count") {
+		return
+	}
+	testutils.Equal(t, "gone more detail", r.Breaking()[0].Subject, "continuation expected")
+	testutils.Equal(t, 1, len(r.Entries()), "feat entry must remain")
+}

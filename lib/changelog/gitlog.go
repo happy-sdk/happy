@@ -94,7 +94,15 @@ var footerRegex = regexp.MustCompile(`^[A-Za-z][A-Za-z-]*(: | #)`)
 func FromCommits(commits []Commit) (*Release, error) {
 	release := &Release{}
 
-	breakingChangePrefix := "BREAKING CHANGE:"
+	// The Conventional Commits spec treats BREAKING-CHANGE as a synonym.
+	cutBreakingPrefix := func(line string) (string, bool) {
+		for _, p := range []string{"BREAKING CHANGE:", "BREAKING-CHANGE:"} {
+			if rest, ok := strings.CutPrefix(line, p); ok {
+				return rest, true
+			}
+		}
+		return "", false
+	}
 
 	for _, commit := range commits {
 		lines := strings.Split(commit.message, "\n")
@@ -140,7 +148,7 @@ func FromCommits(commits []Commit) (*Release, error) {
 				continue
 			}
 
-			if subject, ok := strings.CutPrefix(line, breakingChangePrefix); ok {
+			if subject, ok := cutBreakingPrefix(line); ok {
 				flush()
 				endBreaking()
 				hasFooter = true
