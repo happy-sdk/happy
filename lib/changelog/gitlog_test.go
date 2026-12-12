@@ -168,3 +168,29 @@ func TestParseGitLogLongLine(t *testing.T) {
 	testutils.NoError(t, err)
 	testutils.Equal(t, 1, len(r.Entries()), "unexpected entry count")
 }
+
+func TestFromCommitsParenthesesInSubject(t *testing.T) {
+	tests := []struct {
+		message string
+		typ     string
+		subject string
+	}{
+		{"fix: handle foo(bar): x", "fix", "handle foo(bar): x"},
+		{"fix(a): call f(x): y", "fix", "call f(x): y"},
+		{"feat!: drop f(x): y", "feat", "drop f(x): y"},
+		{"fix(a)!: call f(x): y", "fix", "call f(x): y"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.message, func(t *testing.T) {
+			r, err := FromCommits([]Commit{{shortHash: "a", longHash: "afull", author: "Jane", message: tt.message}})
+			if !testutils.NoError(t, err) {
+				return
+			}
+			if !testutils.Equal(t, 1, len(r.Entries()), "unexpected entry count") {
+				return
+			}
+			testutils.Equal(t, tt.typ, r.Entries()[0].Typ.Typ, "unexpected type")
+			testutils.Equal(t, tt.subject, r.Entries()[0].Subject, "unexpected subject")
+		})
+	}
+}

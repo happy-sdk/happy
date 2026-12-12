@@ -86,7 +86,7 @@ func ParseGitLog(log string) (*Release, error) {
 	return FromCommits(commits)
 }
 
-var commitRegex = regexp.MustCompile(`^(?P<Type>[^\(!]+)(?:\((?P<Scope>[^\)]*)\))?(?P<Bang>!)?: (?P<Subject>.+)$`)
+var commitRegex = regexp.MustCompile(`^(?P<Type>[A-Za-z]+)(?:\((?P<Scope>[^\)]*)\))?(?P<Bang>!)?: (?P<Subject>.+)$`)
 
 var footerRegex = regexp.MustCompile(`^[A-Za-z][A-Za-z-]*(: | #)`)
 
