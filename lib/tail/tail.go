@@ -164,11 +164,34 @@ func init() {
 	SetBufferSizes(DefaultBufferSize, DefaultMaxBufferSize)
 }
 
+// SetBufferSizes sets the initial scan buffer size and the maximum line
+// length (the largest buffer a scan may grow to) used by later scans.
+//
+// Valid values are bufferSize > 0 and maxBufferSize >= bufferSize. Invalid
+// values are clamped rather than rejected: a zero bufferSize becomes
+// DefaultBufferSize, and a maxBufferSize below bufferSize is raised to
+// bufferSize. Lines longer than maxBufferSize fail the scan with
+// bufio.ErrTooLong.
+//
+// The change applies to scans started after the call; scans already running
+// keep the sizes they began with. Buffers already held in the internal pool
+// that no longer match the new bufferSize are discarded and reallocated when
+// next used, so the new size takes full effect.
 func SetBufferSizes(bufferSize, maxBufferSize bytesize.IECSize) {
+	if bufferSize == 0 {
+		bufferSize = DefaultBufferSize
+	}
+	if maxBufferSize < bufferSize {
+		maxBufferSize = bufferSize
+	}
 	currentBufferSize.Store(bufferSize.Bytes())
 	currentMaxBufferSize.Store(maxBufferSize.Bytes())
 }
 
+// BufferSizes returns the sizes set by SetBufferSizes (after clamping): the
+// initial scan buffer size and the maximum line length. Scans started after
+// a SetBufferSizes call use the returned values; pooled buffers of another
+// size are not reused.
 func BufferSizes() (bufferSize, maxBufferSize bytesize.IECSize) {
 	bufferSize = bytesize.IECSize(currentBufferSize.Load())
 	maxBufferSize = bytesize.IECSize(currentMaxBufferSize.Load())
@@ -186,10 +209,15 @@ var bufferPool = sync.Pool{
 
 // newScannerWithPooledBuffer creates a scanner with a pooled buffer for efficiency
 func newScannerWithPooledBuffer(r io.Reader) (*bufio.Scanner, func()) {
-	bufPtr := bufferPool.Get().(*[]byte)
-	scanner := bufio.NewScanner(r)
-
 	bufferSize, maxBufferSize := BufferSizes()
+
+	bufPtr := bufferPool.Get().(*[]byte)
+	if uint64(cap(*bufPtr)) != bufferSize.Bytes() {
+		// Pooled before the sizes changed: replace it.
+		buf := make([]byte, bufferSize.Bytes())
+		bufPtr = &buf
+	}
+	scanner := bufio.NewScanner(r)
 
 	// Allow growth up to maxBufferSize for very large log entries
 	// e.g. (stack traces, etc.)

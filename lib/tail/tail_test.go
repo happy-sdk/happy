@@ -5,6 +5,7 @@
 package tail
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -997,6 +998,48 @@ func TestBufferSizes(t *testing.T) {
 	bufSize, maxBufSize := BufferSizes()
 	testutils.Equal(t, uint64((4 * bytesize.KiB).Bytes()), uint64(bufSize.Bytes()), "unexpected buffer size")
 	testutils.Equal(t, uint64((2 * bytesize.MiB).Bytes()), uint64(maxBufSize.Bytes()), "unexpected max buffer size")
+}
+
+func TestSetBufferSizesClampsInvalid(t *testing.T) {
+	defer SetBufferSizes(DefaultBufferSize, DefaultMaxBufferSize)
+
+	SetBufferSizes(0, 0)
+	b, m := BufferSizes()
+	testutils.Assert(t, b > 0 && m >= b, "sizes not normalised")
+
+	var got []string
+	for line, err := range TailReader(context.Background(), strings.NewReader("a\nb\n"), 0) {
+		if !testutils.NoError(t, err) {
+			return
+		}
+		got = append(got, line)
+	}
+	testutils.Equal(t, 2, len(got))
+
+	SetBufferSizes(4*bytesize.KiB, bytesize.KiB)
+	b, m = BufferSizes()
+	testutils.Equal(t, b, m, "max below buffer should be raised to buffer")
+}
+
+func TestSetBufferSizesHonouredByLaterScans(t *testing.T) {
+	defer SetBufferSizes(DefaultBufferSize, DefaultMaxBufferSize)
+
+	long := strings.Repeat("x", 3000) + "\n"
+	// Prime the pool with a default-sized buffer.
+	_, primeCleanup := newScannerWithPooledBuffer(strings.NewReader("a\n"))
+	primeCleanup()
+
+	SetBufferSizes(512, 1024)
+	small, smallCleanup := newScannerWithPooledBuffer(strings.NewReader(long))
+	defer smallCleanup()
+	testutils.Assert(t, !small.Scan(), "long line must not scan with small max")
+	testutils.Assert(t, errors.Is(small.Err(), bufio.ErrTooLong), "expected ErrTooLong with small max")
+
+	SetBufferSizes(512, 8*bytesize.KiB)
+	scanner, cleanup := newScannerWithPooledBuffer(strings.NewReader(long))
+	defer cleanup()
+	testutils.Assert(t, scanner.Scan(), "long line should scan with larger max")
+	testutils.Equal(t, 3000, len(scanner.Text()))
 }
 
 // Note: cleanup's "reset if grown past 128 KiB" branch in
