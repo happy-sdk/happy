@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -276,3 +277,74 @@ const (
 	errnoBusy     = syscall.EBUSY
 	errnoAgain    = syscall.EAGAIN
 )
+
+func TestBackupDirInsideSourceMixedPaths(t *testing.T) {
+	ctx := context.Background()
+
+	setup := func(t *testing.T) string {
+		root := t.TempDir()
+		writeFile(t, filepath.Join(root, "src", "a"), "a", 0o644)
+		t.Chdir(root)
+		return root
+	}
+
+	t.Run("relative src absolute out", func(t *testing.T) {
+		root := setup(t)
+		out := filepath.Join(root, "src", "out.tgz")
+		err := BackupDir(ctx, "src", out, false, nil)
+		testutils.ErrorIs(t, err, Error)
+		testutils.ContainsString(t, err.Error(), "cannot be inside source directory")
+		assertGone(t, out)
+		assertGone(t, out+".tmp")
+	})
+
+	t.Run("absolute src relative out", func(t *testing.T) {
+		root := setup(t)
+		err := BackupDir(ctx, filepath.Join(root, "src"), filepath.Join("src", "out.tgz"), true, nil)
+		testutils.ErrorIs(t, err, Error)
+		testutils.ContainsString(t, err.Error(), "cannot be inside source directory")
+		assertGone(t, filepath.Join(root, "src", "out.tgz.tmp"))
+		_, serr := os.Stat(filepath.Join(root, "src", "a"))
+		testutils.NoError(t, serr, "source must be untouched")
+	})
+
+	t.Run("sibling name is allowed", func(t *testing.T) {
+		root := setup(t)
+		err := BackupDir(ctx, "src", filepath.Join(root, "src2.tgz"), false, nil)
+		if !testutils.NoError(t, err) {
+			return
+		}
+		_, serr := os.Stat(filepath.Join(root, "src2.tgz"))
+		testutils.NoError(t, serr)
+	})
+}
+
+// TestBackupDirSkipReceivesAbsolutePaths pins that skip sees absolute paths even
+// when srcDir is relative, and that a skipped file is neither archived nor removed.
+func TestBackupDirSkipReceivesAbsolutePaths(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "src", "a"), "a", 0o644)
+	writeFile(t, filepath.Join(root, "src", "keep"), "k", 0o644)
+	t.Chdir(root)
+	wd, err := os.Getwd()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	var seen []string
+	skip := func(p string) bool {
+		seen = append(seen, p)
+		return filepath.Base(p) == "keep"
+	}
+	out := filepath.Join(root, "out.tgz")
+	if !testutils.NoError(t, BackupDir(context.Background(), "src", out, true, skip)) {
+		return
+	}
+	testutils.Assert(t, len(seen) > 0, "skip must be called")
+	for _, p := range seen {
+		testutils.Assert(t, filepath.IsAbs(p), "skip received non-absolute path %q", p)
+		testutils.Assert(t, strings.HasPrefix(p, filepath.Join(wd, "src")), "unexpected path %q", p)
+	}
+	_, err = os.Stat(filepath.Join(root, "src", "keep"))
+	testutils.NoError(t, err, "skipped file must remain")
+	assertGone(t, filepath.Join(root, "src", "a"))
+}

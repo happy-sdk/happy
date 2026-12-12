@@ -64,11 +64,18 @@ func IsDir(path string) bool {
 // Paths for which skip(path) returns true are not archived and not removed. When skip returns
 // true for a directory, the directory and everything below it is skipped and left untouched.
 // If removeSrc is true and srcDir is empty after removal, srcDir is also removed; it is kept
-// when skipped paths remain. All errors are wrapped with Error.
+// when skipped paths remain. srcDir and outArchive are made absolute, so skip receives absolute
+// paths. All errors are wrapped with Error.
 func BackupDir(ctx context.Context, srcDir, outArchive string, removeSrc bool, skip func(string) bool) (err error) {
-	// Normalize paths to avoid comparison issues
-	srcDir = filepath.Clean(srcDir)
-	outArchive = filepath.Clean(outArchive)
+	// Make both paths absolute so that comparisons do not depend on how each was spelled.
+	srcDir, err = filepath.Abs(srcDir)
+	if err != nil {
+		return fmt.Errorf("%w: resolve source directory: %w", Error, err)
+	}
+	outArchive, err = filepath.Abs(outArchive)
+	if err != nil {
+		return fmt.Errorf("%w: resolve destination archive: %w", Error, err)
+	}
 
 	// Check if output archive exists
 	if _, err := os.Stat(outArchive); err == nil {
@@ -87,7 +94,8 @@ func BackupDir(ctx context.Context, srcDir, outArchive string, removeSrc bool, s
 	}
 
 	// Check if output archive would be inside source directory
-	if strings.HasPrefix(outArchive, srcDir+string(filepath.Separator)) {
+	if rel, rerr := filepath.Rel(srcDir, outArchive); rerr == nil && rel != "." && rel != ".." &&
+		!strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("%w: output archive %s cannot be inside source directory %s", Error, outArchive, srcDir)
 	}
 
