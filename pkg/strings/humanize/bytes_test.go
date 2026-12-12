@@ -213,3 +213,32 @@ func TestParseBytesRoundTrip(t *testing.T) {
 		testutils.Equal(t, v, got)
 	}
 }
+
+func TestParseBytesCommas(t *testing.T) {
+	valid := []struct {
+		in  string
+		exp uint64
+	}{
+		{"1,024 B", 1024},
+		{"1,234.5 KB", 1234500},
+		{"999 B", 999},
+		{"12,345,678", 12345678},
+		{"123,456 B", 123456},
+	}
+	for _, p := range valid {
+		got, err := ParseBytes(p.in)
+		if !testutils.NoError(t, err, p.in) {
+			continue
+		}
+		testutils.Equal(t, p.exp, got, p.in)
+	}
+	for _, in := range []string{
+		"1,5 KB", "1,,2", ",1", "1,23 B", "1,2345 B", "1234,567 B",
+		"1,234,56 B", "1.5,000 KB", "1,000.0,0 B", "1, 000 B", "1,", "1,234, B",
+	} {
+		got, err := ParseBytes(in)
+		if err == nil {
+			t.Errorf("expected error for %q, got %v", in, got)
+		}
+	}
+}

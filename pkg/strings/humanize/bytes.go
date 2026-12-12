@@ -111,7 +111,11 @@ func IBytes(s uint64) string {
 }
 
 // ParseBytes parses a string representation of bytes (like "1.5 GB" or "1024 B") and returns the number of bytes it represents.
-// It supports both decimal (SI) and binary (IEC) units and handles values with commas as well.
+// It supports both decimal (SI) and binary (IEC) units.
+//
+// Commas are accepted only as thousands separators in the integer part: a first
+// group of 1-3 digits followed by groups of exactly 3 digits ("1,024", "1,234.5 KB").
+// Any other use of a comma, such as a decimal comma ("1,5 KB"), returns an error.
 //
 // Deprecated: Use github.com/happy-sdk/happy/pkg/bytesize.Parse(s) instead.
 func ParseBytes(s string) (uint64, error) {
@@ -124,6 +128,9 @@ func ParseBytes(s string) (uint64, error) {
 	}
 
 	num := s[:lastDigit]
+	if !validCommas(num) {
+		return 0, fmt.Errorf("invalid thousands separator: %q", s)
+	}
 	num = strings.ReplaceAll(num, ",", "")
 
 	extra := strings.ToLower(strings.TrimSpace(s[lastDigit:]))
@@ -160,6 +167,24 @@ func ParseBytes(s string) (uint64, error) {
 		return 0, fmt.Errorf("too large: %v", s)
 	}
 	return uint64(f), nil
+}
+
+// validCommas reports whether every comma in num is a well-formed thousands
+// separator: integer part only, first group 1-3 digits, later groups exactly 3.
+func validCommas(num string) bool {
+	if !strings.Contains(num, ",") {
+		return true
+	}
+	intPart, _, _ := strings.Cut(num, ".")
+	if strings.Contains(num[len(intPart):], ",") {
+		return false
+	}
+	for i, g := range strings.Split(intPart, ",") {
+		if i == 0 && (len(g) < 1 || len(g) > 3) || i > 0 && len(g) != 3 {
+			return false
+		}
+	}
+	return true
 }
 
 // tostr converts a byte count into a human-readable string with a specific base (1024 or 1000).
