@@ -138,13 +138,28 @@ func (a *Address) Parse(ref string) (*Address, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Address{
-		url:        refurl,
-		instance:   a.instance,
-		module:     a.module,
-		host:       refurl.Host,
-		reversedns: a.reversedns,
-	}, nil
+	if given, perr := url.Parse(ref); perr == nil && a.url != nil && given.Scheme == "" && given.Host == "" {
+		// Relative ref: keep instance, module and reverse DNS of the base.
+		return &Address{
+			url:        refurl,
+			instance:   a.instance,
+			module:     a.module,
+			host:       refurl.Host,
+			reversedns: a.reversedns,
+		}, nil
+	}
+	if refurl.Scheme != "happy" {
+		return nil, fmt.Errorf("%w: unsupported scheme in address %s", ErrAddr, refurl)
+	}
+	// Absolute ref: run the resolved URL through the package level Parse so
+	// host and instance are validated and normalised as for any address.
+	parsed, err := Parse(refurl.String())
+	if err != nil {
+		return nil, err
+	}
+	parsed.module = a.module
+	parsed.reversedns = a.reversedns
+	return parsed, nil
 }
 
 // ResolveService returns the resolved service Adddress

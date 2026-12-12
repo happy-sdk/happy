@@ -281,3 +281,45 @@ func TestModuleFromFuncName(t *testing.T) {
 	testutils.Equal(t, "github.com/a/b", moduleFromFuncName("github.com/a/b.Func"))
 	testutils.Equal(t, "github.com/a/b", moduleFromFuncName("github.com/a/b.(*T).Method"))
 }
+
+func TestAddressParseRef(t *testing.T) {
+	base, err := FromModule("Host", "github.com/a/b")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	for _, tc := range []struct {
+		ref, host, instance string
+		module, reversedns  string
+		wantErr             bool
+	}{
+		{ref: "happy://OTHER/Inst2/x", host: "other", instance: "inst2"},
+		{ref: "happy://host/inst/x", host: "host", instance: "inst"},
+		{ref: "happy:///x", wantErr: true},
+		{ref: "mailto:x@y", wantErr: true},
+		{ref: "http://other/inst/x", wantErr: true},
+		{ref: "happy://other", wantErr: true},
+		{ref: "happy://other/", wantErr: true},
+		{ref: "svc", host: base.Host(), instance: base.Instance(), module: base.Module(), reversedns: base.ReverseDNS()},
+		{ref: "./svc", host: base.Host(), instance: base.Instance(), module: base.Module(), reversedns: base.ReverseDNS()},
+		{ref: "/svc", host: base.Host(), instance: base.Instance(), module: base.Module(), reversedns: base.ReverseDNS()},
+		{ref: "../svc", host: base.Host(), instance: base.Instance(), module: base.Module(), reversedns: base.ReverseDNS()},
+		{ref: "?q=1", host: base.Host(), instance: base.Instance(), module: base.Module(), reversedns: base.ReverseDNS()},
+		{ref: "#frag", host: base.Host(), instance: base.Instance(), module: base.Module(), reversedns: base.ReverseDNS()},
+		{ref: "/" + base.Instance() + "/svc", host: base.Host(), instance: base.Instance(), module: base.Module(), reversedns: base.ReverseDNS()},
+	} {
+		got, err := base.Parse(tc.ref)
+		if tc.wantErr {
+			testutils.Assert(t, errors.Is(err, ErrAddr), tc.ref)
+			continue
+		}
+		if !testutils.NoError(t, err, tc.ref) {
+			continue
+		}
+		testutils.Equal(t, tc.host, got.Host(), tc.ref)
+		testutils.Equal(t, tc.instance, got.Instance(), tc.ref)
+		if tc.module != "" {
+			testutils.Equal(t, tc.module, got.Module(), tc.ref)
+			testutils.Equal(t, tc.reversedns, got.ReverseDNS(), tc.ref)
+		}
+	}
+}
