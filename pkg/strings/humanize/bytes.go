@@ -95,6 +95,10 @@ var sizeSymbs = map[string]uint64{
 // Bytes converts a byte count into a human-readable string using decimal (SI) units (kB, MB, GB, etc.).
 // It uses a base of 1000 (1 kB = 1000 bytes).
 //
+// The value is rounded to one decimal place (half away from zero) and a
+// trailing ".0" is dropped, e.g. 1500 is "1.5 kB" and 2000 is "2 kB".
+// Counts below 1000 are printed exactly as "N B".
+//
 // Deprecated: Use github.com/happy-sdk/happy/pkg/bytesize.ByteSI(s).String() instead.
 func Bytes(s uint64) string {
 	sizes := []string{"B", "kB", "MB", "GB", "TB", "PB", "EB"}
@@ -104,6 +108,10 @@ func Bytes(s uint64) string {
 // IBytes converts a byte count into a human-readable string using binary (IEC) units (KiB, MiB, GiB, etc.).
 // It uses a base of 1024 (1 KiB = 1024 bytes).
 //
+// The value is rounded to one decimal place (half away from zero) and a
+// trailing ".0" is dropped, e.g. 1536 is "1.5 KiB" and 2048 is "2 KiB".
+// Counts below 1024 are printed exactly as "N B".
+//
 // Deprecated: Use github.com/happy-sdk/happy/pkg/bytesize.IECSize(s).String() instead.
 func IBytes(s uint64) string {
 	sizes := []string{"B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"}
@@ -112,6 +120,20 @@ func IBytes(s uint64) string {
 
 // ParseBytes parses a string representation of bytes (like "1.5 GB" or "1024 B") and returns the number of bytes it represents.
 // It supports both decimal (SI) and binary (IEC) units.
+//
+// Syntax: a number, optionally followed by whitespace and a unit. The unit is
+// case-insensitive, so "Kb", "kb", "KB" and "kB" all mean the same (1000 bytes);
+// it is never read as kilobits. Accepted units:
+//   - no unit, "B": bytes;
+//   - decimal (powers of 1000): "k"/"kb", "m"/"mb", "g"/"gb", "t"/"tb",
+//     "p"/"pb", "e"/"eb";
+//   - binary (powers of 1024): "ki"/"kib", "mi"/"mib", "gi"/"gib",
+//     "ti"/"tib", "pi"/"pib", "ei"/"eib".
+//
+// The number is a non-negative decimal, with an optional fractional part
+// ("1.5 GB"); a sign, exponent or leading whitespace is an error. A fractional
+// result is truncated to whole bytes. Values that do not fit in a uint64
+// return an error.
 //
 // Commas are accepted only as thousands separators in the integer part: a first
 // group of 1-3 digits followed by groups of exactly 3 digits ("1,024", "1,234.5 KB").

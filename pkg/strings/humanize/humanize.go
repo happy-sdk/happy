@@ -20,6 +20,17 @@ const (
 // It supports both full and short formats. Negative durations are
 // formatted using their absolute value, prefixed with "-" (e.g.
 // Duration(-90*time.Minute, false) is "-1 hour 30 minutes").
+//
+// The output is deliberately lossy; lower units are omitted, never rounded:
+//   - durations under one millisecond are "less than a millisecond"
+//     (or "now" in short format);
+//   - seconds are shown only when the duration is under one day;
+//   - milliseconds are shown only when the duration is under one minute;
+//   - any remainder smaller than the smallest shown unit is truncated
+//     (toward zero), not rounded.
+//
+// For example 25h30s is "1 day 1 hour", and 1h plus 1.999ms is "1 hour".
+// Zero-valued units inside the output are skipped.
 func Duration(d time.Duration, short bool) string {
 	if d < 0 {
 		if d == math.MinInt64 {
