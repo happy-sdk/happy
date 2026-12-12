@@ -6,7 +6,7 @@ overrides the org file where they disagree.
 
 ## Shape of the repository
 
-A Go multi-module monorepo: ~28 modules, one `go.work`, each module versioned and
+A Go multi-module monorepo: 32 modules (31 in `go.work`, plus `pkg/logging/internal/bench`, which is outside it and listed in `.happy.yaml` `ignore:`), each module versioned and
 released independently.
 
 ```
@@ -92,7 +92,7 @@ testutils.Equal(t, "want", v.Name) // Equal(tt, want, got): want comes first
   Inside helpers called from a test, use `t.FailNow()` since `return` would only
   leave the helper.
 - Argument order is `want, got`, not `got, want`.
-- Available: `NoError`, `Error`, `ErrorIs`, `Equal`, `NotEqual`, `EqualAny`, `Assert`,
+- Available: `NoError`, `Error`, `ErrorIs`, `Equal`, `NotEqual`, `EqualAny`, `EqualAnyf`, `Assert`,
   `True`, `False`, `Nil`, `NotNil`, `Len`, `HasPrefix`, `HasSuffix`, `Contains*`,
   `IsType`, plus table helpers `NewResults`/`Results.Add`/`Results.Test`.
 - `Equal`/`NotEqual` require `comparable` types; use `EqualAny` otherwise.

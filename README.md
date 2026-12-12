@@ -11,7 +11,7 @@ Happy SDK is an open-source Go framework designed to make building applications 
 >
 > **Compatibility promise:** minor versions are grouped into blocks of 100 (`v1.0.x`-`v1.99.x`, `v1.100.x`-`v1.199.x`, and so on). Within a block, the minimum required Go version and public APIs stay fixed, so upgrading anywhere inside a block (e.g. `v1.{n}00.0` to `v1.{n+1}00.0`, exclusive) is always safe. Crossing into the next block may raise the minimum Go version or include breaking changes - treat that boundary like a major version bump.
 >
-> Example: every package below `v1.100.0` supports Go 1.26; starting at `v1.100.0`, Go 1.27rc2 or higher is required.
+> Example: `v1.300.0` starts a new block and requires Go 1.27 or higher; earlier releases (up to `v1.99.x`) supported Go 1.26.
 
 ---
 
