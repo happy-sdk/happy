@@ -47,17 +47,16 @@ func (p *Profile) All() iter.Seq[Setting] {
 	return p.all()
 }
 
+// all snapshots and sorts the settings; the caller must hold p.mu.
 func (p *Profile) all() iter.Seq[Setting] {
+	settings := make([]Setting, 0, len(p.settings))
+	for _, setting := range p.settings {
+		settings = append(settings, setting)
+	}
+	sort.Slice(settings, func(i, j int) bool {
+		return settings[i].key < settings[j].key
+	})
 	return func(yield func(Setting) bool) {
-		var settings []Setting
-		for _, setting := range p.settings {
-			settings = append(settings, setting)
-		}
-
-		sort.Slice(settings, func(i, j int) bool {
-			return settings[i].key < settings[j].key
-		})
-
 		for _, setting := range settings {
 			if !yield(setting) {
 				return

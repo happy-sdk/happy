@@ -6,6 +6,7 @@ package settings
 
 import (
 	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -623,4 +624,35 @@ func TestProfile_ValidatePreference_ValidationError(t *testing.T) {
 
 	err = profile.ValidatePreference("test.key", "invalid")
 	testutils.Error(t, err)
+}
+
+func TestProfile_All_ConcurrentSet(t *testing.T) {
+	schema := Schema{
+		version: version.Version("v1.0.0"),
+		settings: map[string]SettingSpec{
+			"key1": {Key: "key1", Kind: KindString, Mutability: SettingMutable},
+			"key2": {Key: "key2", Kind: KindString, Mutability: SettingMutable},
+		},
+	}
+	profile, err := schema.Profile("test", nil)
+	if !testutils.NoError(t, err) {
+		return
+	}
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for range 2000 {
+			_ = profile.Set("key1", "v")
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for range 2000 {
+			for range profile.All() {
+			}
+		}
+	}()
+	wg.Wait()
 }
