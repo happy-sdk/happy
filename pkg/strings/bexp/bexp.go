@@ -37,14 +37,20 @@ var (
 	// ErrUnchangedBraceExpansion for any incorrectly formed brace expansion
 	// where input string is left unchanged.
 	ErrUnchangedBraceExpansion = errors.New("brace expansion left unchanged")
-	// ErrSequenceTooLarge is returned when a sequence expression would expand
-	// to more than maxSequenceExpansion elements. The matching brace
-	// expansion is left unchanged, consistent with other malformed input.
+	// ErrSequenceTooLarge describes an expansion exceeding maxSequenceExpansion
+	// elements, either a single sequence or the cross product of several
+	// brace groups. The matching brace expansion is left unchanged,
+	// consistent with other malformed input. Parse does not return it; the
+	// over-limit pattern comes back unchanged, so ParseValid reports
+	// ErrUnchangedBraceExpansion and MkdirAll creates one directory named
+	// after the pattern.
 	ErrSequenceTooLarge = errors.New("sequence expansion exceeds maximum allowed size")
 )
 
 // maxSequenceExpansion caps the number of elements a single numeric or
-// alphabetic sequence expression (e.g. {0..999999999}) may expand to.
+// alphabetic sequence expression (e.g. {0..999999999}) may expand to, and
+// the number of results of any one brace group combined with what follows it
+// (e.g. {1..100}{1..100}{1..100}{1..100}).
 // Without this limit a wide range combined with a small/zero step can
 // allocate unbounded memory. The chosen value comfortably covers realistic
 // use (e.g. directory/file listing patterns) while keeping worst case
@@ -74,7 +80,12 @@ func Parse(expr string) []string {
 		expr = "\\{\\}" + expr[2:]
 	}
 
-	res := mapArray(expand(escapeBraces(expr), true), unescapeBraces)
+	expanded, ok := expand(escapeBraces(expr), true)
+	if !ok {
+		// over the result limit: leave the whole pattern unchanged
+		return []string{expr}
+	}
+	res := mapArray(expanded, unescapeBraces)
 
 	if len(res) == 0 && len(expr) > 0 {
 		return []string{""}
@@ -163,16 +174,22 @@ var (
 	commaInBracesRegex   = regexp.MustCompile(`,.*\}`)
 )
 
-func expand(str string, isTop bool) []string {
+// expand expands str. ok is false when any level, however deeply nested,
+// would exceed maxSequenceExpansion results; the caller must then leave the
+// whole pattern unchanged rather than use a partially expanded result.
+func expand(str string, isTop bool) (res []string, ok bool) {
 	m := Balanced("{", "}", str)
 
 	if !m.Valid {
-		return []string{str}
+		return []string{str}, true
 	}
 
 	var post []string
 	if len(m.Post) > 0 {
-		post = expand(m.Post, false)
+		post, ok = expand(m.Post, false)
+		if !ok {
+			return nil, false
+		}
 	} else {
 		post = []string{""}
 	}
@@ -182,7 +199,7 @@ func expand(str string, isTop bool) []string {
 		for _, p := range post {
 			expansions = append(expansions, m.Pre+"{"+m.Body+"}"+p)
 		}
-		return expansions
+		return expansions, true
 	}
 
 	isNumericSequence := numericSequenceRegex.MatchString(m.Body)
@@ -194,7 +211,7 @@ func expand(str string, isTop bool) []string {
 		if commaInBracesRegex.MatchString(m.Post) {
 			return expand(m.Pre+"{"+m.Body+escClose+m.Post, false)
 		}
-		return []string{str}
+		return []string{str}, true
 	}
 
 	var n, n2 []string
@@ -207,21 +224,27 @@ func expand(str string, isTop bool) []string {
 				// meaning (it would never reach the end of the range), so
 				// treat it like any other malformed sequence and leave the
 				// brace expansion unchanged instead of panicking.
-				return []string{str}
+				return []string{str}, true
 			}
 			n[2] = trimmed
 		}
-		var ok bool
 		n2, ok = expandSequence(n, isAlphaSequence)
 		if !ok {
-			return []string{str}
+			return []string{str}, true
 		}
 	} else {
 		n = parseCommaParts(m.Body)
 		if len(n) == 1 {
-			n = mapArray(expand(n[0], false), embrace)
+			inner, ok := expand(n[0], false)
+			if !ok {
+				return nil, false
+			}
+			n = mapArray(inner, embrace)
 		}
-		n2 = concatMap(n, func(el string) []string { return expand(el, false) })
+		n2, ok = concatMap(n, func(el string) ([]string, bool) { return expand(el, false) })
+		if !ok {
+			return nil, false
+		}
 	}
 
 	return expandToExpansionSlice(n2, post, m.Pre, isTop, isSequence)
@@ -326,7 +349,14 @@ func expandNonAlphaSequence(i int64, width int, pad bool) string {
 	return c
 }
 
-func expandToExpansionSlice(n2, post []string, pre string, isTop, isSequence bool) []string {
+// expandToExpansionSlice builds the cross product of n2 and post. ok is false
+// when the product would exceed maxSequenceExpansion results; the caller then
+// leaves the brace expansion unchanged. The size is checked before anything
+// is allocated.
+func expandToExpansionSlice(n2, post []string, pre string, isTop, isSequence bool) (res []string, ok bool) {
+	if len(n2) > 0 && len(post) > maxSequenceExpansion/len(n2) {
+		return nil, false
+	}
 	expansions := []string{}
 	for j := 0; j < len(n2); j++ {
 		for k := 0; k < len(post); k++ {
@@ -336,16 +366,24 @@ func expandToExpansionSlice(n2, post []string, pre string, isTop, isSequence boo
 			}
 		}
 	}
-	return expansions
+	return expansions, true
 }
 
-func concatMap(xs []string, fn func(el string) []string) []string {
-	res := []string{}
+// concatMap concatenates fn results. ok is false when the total would exceed
+// maxSequenceExpansion elements.
+func concatMap(xs []string, fn func(el string) ([]string, bool)) (res []string, ok bool) {
+	res = []string{}
 	for i := 0; i < len(xs); i++ {
-		var x = fn(xs[i])
+		x, fok := fn(xs[i])
+		if !fok {
+			return nil, false
+		}
+		if len(res)+len(x) > maxSequenceExpansion {
+			return nil, false
+		}
 		res = append(res, x...)
 	}
-	return res
+	return res, true
 }
 
 func some(arr []string, fn func(el string) bool) bool {

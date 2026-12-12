@@ -73,3 +73,43 @@ func TestParseAlphaSequenceUnaffected(t *testing.T) {
 	testutils.EqualAny(t, []string{"a", "b", "c"}, Parse("{a..c}"))
 	testutils.EqualAny(t, []string{"a", "c", "e"}, Parse("{a..e..2}"))
 }
+
+func TestParseCrossProductBounded(t *testing.T) {
+	big := "{1..100}{1..100}{1..100}{1..100}"
+	start := time.Now()
+	got := Parse(big)
+	testutils.Equal(t, 1, len(got))
+	testutils.Equal(t, big, got[0])
+	if time.Since(start) > 5*time.Second {
+		t.Fatalf("Parse(%q) too slow", big)
+	}
+	_, err := ParseValid(big)
+	testutils.Equal(t, ErrUnchangedBraceExpansion, err)
+
+	// comma lists multiply too
+	list := "{a,b,c,d,e,f,g,h,i,j}{a,b,c,d,e,f,g,h,i,j}{a,b,c,d,e,f,g,h,i,j}{a,b,c,d,e,f,g,h,i,j}{a,b,c,d,e,f,g,h,i,j}{a,b,c,d,e,f,g,h,i,j}{a,b,c,d,e,f,g,h,i,j}"
+	got = Parse(list)
+	testutils.Equal(t, 1, len(got))
+	testutils.Equal(t, list, got[0])
+}
+
+func TestParseCrossProductAtLimit(t *testing.T) {
+	got := Parse("{1..1000}{1..1000}")
+	testutils.Equal(t, 1_000_000, len(got))
+}
+
+func TestParseCrossProductOverflowNested(t *testing.T) {
+	for _, in := range []string{
+		"{1..2}{1..1000}{1..1000}{1..2}",
+		"x{a,b}{1..1000}{1..1000}{1..2}",
+		"{a,{1..1000}{1..1000}{1..2}}",
+	} {
+		t.Run(in, func(t *testing.T) {
+			got := Parse(in)
+			testutils.Equal(t, 1, len(got))
+			testutils.Equal(t, in, got[0])
+			_, err := ParseValid(in)
+			testutils.Equal(t, ErrUnchangedBraceExpansion, err)
+		})
+	}
+}
