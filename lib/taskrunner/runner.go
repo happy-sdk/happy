@@ -75,6 +75,8 @@ func programOptions(inputTTY, outputTTY bool) []tea.ProgramOption {
 	return opts
 }
 
+// Runner runs tasks one after another, in the order they were added, and
+// shows their progress. Create one with New.
 type Runner struct {
 	tasks         []Task
 	mu            sync.Mutex
@@ -86,6 +88,9 @@ type Runner struct {
 	dur           time.Duration
 }
 
+// New returns a Runner. An empty name defaults to "taskrunner". New always
+// adds a root task named name, which runs first and reports the number of
+// root tasks.
 func New(name string) *Runner {
 	if name == "" {
 		name = "taskrunner"
@@ -146,6 +151,16 @@ func (tr *Runner) AddD(dep TaskID, name string, action Action) TaskID {
 	return task.id
 }
 
+// Run executes all tasks and blocks until they complete or the user quits.
+//
+// While Run is active os.Stdout is redirected: lines written to it are shown
+// above the progress display. Use Executor.Stdout or Executor.Println inside
+// actions. Run works without a TTY: without an input terminal keyboard input
+// is disabled, and without an output terminal the progress renderer is off.
+//
+// A task whose action is nil or panics gets a Failure result. Run returns an
+// error wrapping ErrCompletedWithFailures if any task failed, ErrInterrupted
+// if the user quit early, and nil otherwise.
 func (tr *Runner) Run() error {
 	ctx, done := context.WithCancel(context.Background())
 	tr.ctx = ctx

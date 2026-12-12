@@ -10,10 +10,17 @@ import (
 	"github.com/google/uuid"
 )
 
+// Action is the work of a task. It receives the Executor of its task, which
+// it can use to print output, tick progress and queue subtasks, and returns
+// the Result of the task. A nil Action, or one that panics, yields a Failure
+// result instead of crashing the process.
 type Action func(ex *Executor) (res Result)
 
+// TaskID identifies a task within a Runner. The zero value means "no task".
 type TaskID = uuid.UUID
 
+// Task is a named Action with an optional dependency on another task. Create
+// one with NewTask; the zero Task is invalid and is reported as a failure.
 type Task struct {
 	name      string
 	id        uuid.UUID
@@ -21,6 +28,7 @@ type Task struct {
 	dependsOn TaskID
 }
 
+// NewTask returns a Task with a fresh ID that runs action under name.
 func NewTask(name string, action Action) Task {
 	return Task{
 		name:      name,
@@ -30,11 +38,14 @@ func NewTask(name string, action Action) Task {
 	}
 }
 
+// DependsOn returns a copy of t that runs only if dep did not fail and was not
+// skipped; otherwise t is skipped.
 func (t Task) DependsOn(dep TaskID) Task {
 	t.dependsOn = dep
 	return t
 }
 
+// ID returns the unique ID of the task.
 func (t Task) ID() TaskID {
 	return t.id
 }

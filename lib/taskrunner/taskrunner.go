@@ -70,6 +70,8 @@ var (
 			Foreground(lipgloss.Color("#FFFFFF"))
 )
 
+// State is the outcome class of a task, ordered from mildest to worst:
+// SUCCESS, SKIPPED, INFO, NOTICE, WARNING, FAILURE.
 type State uint
 
 // The ordering here matters: executor.go/runner.go pick the "worst" outcome
@@ -85,6 +87,13 @@ const (
 	FAILURE
 )
 
+// Result is the outcome of a task: a state, a one-line message and an
+// optional description. Create one with Success, Info, Notice, Warn, Failure
+// or Skip. Newlines in messages and descriptions are removed.
+//
+// When a task queues subtasks, the task's state becomes the worst state among
+// its subtasks if any of them is not SUCCESS. SKIPPED ranks above SUCCESS so
+// a skipped subtask elevates its parent: it is not a clean success.
 type Result struct {
 	id                       uuid.UUID
 	name                     string
@@ -96,6 +105,7 @@ type Result struct {
 	subtaskProgressTaskSteps float64
 }
 
+// WithDesc returns a copy of r with its description set to desc.
 func (r Result) WithDesc(desc string) Result {
 	r.decription = normalize(desc)
 	return r

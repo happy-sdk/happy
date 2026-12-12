@@ -1,5 +1,59 @@
 # taskrunner
 
+Runs tasks in order with a progress bar and a result per task. Works in a
+terminal, and without one (CI, pipes, cron).
+
+```go
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/happy-sdk/happy/lib/taskrunner"
+)
+
+func main() {
+	tr := taskrunner.New("build")
+
+	prepare := tr.Add("prepare", func(ex *taskrunner.Executor) taskrunner.Result {
+		ex.Println("preparing") // not fmt.Println, see below
+		return taskrunner.Success("ready")
+	})
+
+	// runs only if prepare did not fail or get skipped
+	tr.AddD(prepare, "compile", func(ex *taskrunner.Executor) taskrunner.Result {
+		ex.Subtask("link", func(ex *taskrunner.Executor) taskrunner.Result {
+			return taskrunner.Success("linked")
+		})
+		return taskrunner.Success("compiled")
+	})
+
+	if err := tr.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+```
+
+## Behaviour
+
+- `New(name)` always adds a root task named `name` (default `taskrunner`),
+  which runs first.
+- While `Run` is active `os.Stdout` is redirected into the runner's output.
+  Inside actions use `ex.Println` or write to `ex.Stdout()`, the original
+  stdout.
+- `Run` works without a TTY: input is disabled without an input terminal, and
+  the renderer is disabled without an output terminal.
+- A nil action, or one that panics, becomes a `Failure` result.
+- `Run` returns an error wrapping `ErrCompletedWithFailures` if any task
+  failed, and `ErrInterrupted` if the user quit early.
+- A task depending (`AddD`, `SubtaskD`) on a failed or skipped task is skipped.
+- States are ordered `SUCCESS < SKIPPED < INFO < NOTICE < WARNING < FAILURE`.
+  `SKIPPED` ranks above `SUCCESS`, so a skipped subtask elevates its parent's
+  state: a parent takes the worst state of its subtasks when any is not
+  `SUCCESS`.
+
 ---
 
 > **License:** Apache-2.0  

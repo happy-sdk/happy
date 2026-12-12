@@ -17,6 +17,12 @@ import (
 	"github.com/google/uuid"
 )
 
+// Executor is passed to an Action. It gives the action access to the running
+// program and lets it print output, tick progress and queue subtasks.
+//
+// While Runner.Run is active os.Stdout is redirected into the runner's
+// output; to write to the real terminal use Stdout, or Println to print a
+// line above the progress display.
 type Executor struct {
 	mu       sync.RWMutex
 	program  *tea.Program
@@ -35,12 +41,15 @@ func newExecutor(taskName string, program *tea.Program, stdout *os.File) *Execut
 	}
 }
 
+// Program returns the bubbletea program that renders the run.
 func (e *Executor) Program() *tea.Program {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 	return e.program
 }
 
+// Stdout returns the process's original standard output, which Run replaced
+// with a pipe for the duration of the run.
 func (e *Executor) Stdout() *os.File {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
@@ -200,6 +209,8 @@ func (e *Executor) runSubtasks(trFailedTasks []TaskID) (state State, failedTasks
 	return state, failedTasks
 }
 
+// Println prints a line through the runner's display, formatting its
+// arguments like fmt.Println. Use it instead of writing to os.Stdout.
 func (e *Executor) Println(a ...any) {
 	builder := bytes.Buffer{}
 	_, _ = fmt.Fprintln(&builder, a...)
