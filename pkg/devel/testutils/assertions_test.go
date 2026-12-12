@@ -416,3 +416,45 @@ func TestErrorIsChainNotDoubleQuoted(t *testing.T) {
 		t.Errorf("chain is quoted twice: %s", r.msg())
 	}
 }
+
+func TestFailureTraceIsCallerOnly(t *testing.T) {
+	trace := func(r *recorder) string {
+		t.Helper()
+		if len(r.msgs) != 1 {
+			t.Fatalf("expected 1 failure, got %d", len(r.msgs))
+		}
+		return r.msgs[0]
+	}
+	cases := map[string]func(r *recorder){
+		"Equal":         func(r *recorder) { Equal(r, 1, 2) },
+		"ContainsSlice": func(r *recorder) { ContainsSlice(r, []int{1}, 2) },
+	}
+	for name, fn := range cases {
+		t.Run(name, func(t *testing.T) {
+			r := &recorder{}
+			fn(r)
+			msg := trace(r)
+			if !strings.Contains(msg, "assertions_test.go:") {
+				t.Errorf("trace lacks calling test file:\n%s", msg)
+			}
+			if strings.Contains(msg, "testutils.go:") {
+				t.Errorf("trace contains testutils.go frame:\n%s", msg)
+			}
+		})
+	}
+}
+
+type helperCounter struct {
+	recorder
+	helpers int
+}
+
+func (h *helperCounter) Helper() { h.helpers++ }
+
+func TestContainsSliceMarksHelper(t *testing.T) {
+	h := &helperCounter{}
+	ContainsSlice(h, []int{1}, 2)
+	if h.helpers == 0 {
+		t.Error("ContainsSlice did not call Helper")
+	}
+}

@@ -243,6 +243,16 @@ func KeyValErrorMsg(key string, val any) string {
 	return fmt.Sprintf("key(%v) = val(%v)", key, val)
 }
 
+// ownFile is the path of this source file, used to recognise frames that
+// belong to this package's own implementation.
+var _, ownFile, _, _ = runtime.Caller(0)
+
+// isOwnSource reports whether file is a non-test source file of this package.
+func isOwnSource(file string) bool {
+	return !strings.HasSuffix(file, "_test.go") &&
+		filepath.Dir(file) == filepath.Dir(ownFile)
+}
+
 // callerInfo returns an array of strings containing the file and line number
 // of each stack frame leading from the current test to the assert call that
 // failed.
@@ -287,14 +297,8 @@ func callerInfo() []string {
 			break
 		}
 
-		parts := strings.Split(file, "/")
-		file = parts[len(parts)-1]
-		if len(parts) > 1 {
-			dir := parts[len(parts)-2]
-			if (dir != "assert" && dir != "mock" && dir != "require") || file == "mock_test.go" {
-				path, _ := filepath.Abs(file)
-				callers = append(callers, fmt.Sprintf("%s:%d", path, line))
-			}
+		if !isOwnSource(file) {
+			callers = append(callers, fmt.Sprintf("%s:%d", file, line))
 		}
 
 		// Drop the package
@@ -753,6 +757,7 @@ func ContainsValue[K comparable, V comparable](tt TestingIface, m map[K]V, value
 // ContainsSlice asserts that slice contains item. It is the slice-only form of
 // Contains, for call sites where naming the container type adds clarity.
 func ContainsSlice[T comparable](tt TestingIface, slice []T, item T, msgAndArgs ...any) bool {
+	tt.Helper()
 	return contains(tt, slice, item, msgAndArgs...)
 }
 
