@@ -75,7 +75,8 @@ type Value interface {
 	Unmarshaller
 }
 
-// SettingKind() Kind
+// Settings is implemented by types that describe a set of settings. Implementers
+// expose their Blueprint, which defines the settings and their defaults.
 type Settings interface {
 	Blueprint() (*Blueprint, error)
 }
