@@ -19,7 +19,7 @@
 //	<root>/
 //	├── .happy-workspace.yaml
 //	├── src/          repository checkouts   (layout.repos)
-//	└── workspace/    personal scratch space (layout.scratch, optional)
+//	└── workspace/    personal scratch space (layout.scratch, optional, no default on load)
 package workspace
 
 import (

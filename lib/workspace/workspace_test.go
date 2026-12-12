@@ -32,8 +32,9 @@ func marked(t *testing.T, marker string) string {
 	return root
 }
 
-// A marker carrying only a version must yield the recommended layout, so the
-// simplest possible workspace needs no configuration at all.
+// A marker carrying only a version defaults layout.repos but not layout.scratch:
+// the simplest possible workspace needs no configuration, and has no scratch
+// directory. Default() and initialization supply DefaultScratch.
 func TestLoadAppliesDefaults(t *testing.T) {
 	root := marked(t, "version: \"1\"\n")
 
@@ -41,11 +42,13 @@ func TestLoadAppliesDefaults(t *testing.T) {
 	testutils.NoError(t, err)
 	testutils.Equal(t, DefaultRepos, ws.Config.Layout.Repos)
 	testutils.Equal(t, filepath.Join(root, "src"), ws.ReposDir())
+	testutils.Equal(t, "", ws.Config.Layout.Scratch, "scratch is not defaulted on load")
+	testutils.Equal(t, "", ws.ScratchDir())
+	testutils.Equal(t, DefaultScratch, Default().Layout.Scratch)
 }
 
-// An omitted scratch directory defaults, but an explicitly empty one means the
-// workspace has none - the two cannot be distinguished in YAML, so empty is
-// treated as the deliberate choice.
+// An omitted scratch directory and an explicitly empty one are the same thing
+// in YAML, and both mean the workspace has none.
 func TestScratchCanBeDisabled(t *testing.T) {
 	ws, err := Load(marked(t, "version: \"1\"\nlayout:\n  scratch: \"\"\n"))
 	testutils.NoError(t, err)

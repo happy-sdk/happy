@@ -23,7 +23,12 @@ const Version = "1"
 // RepoPlaceholder is substituted with a repository name in Org.Remote.
 const RepoPlaceholder = "{repo}"
 
-// Default layout, used when the marker omits them.
+// Default layout values.
+//
+// DefaultRepos is applied on load when the marker omits layout.repos.
+// DefaultScratch is NOT applied on load: an empty layout.scratch means "no
+// scratch directory". It is only supplied by Default() and by workspace
+// initialization (the happyctl init flag).
 const (
 	DefaultRepos   = "src"
 	DefaultScratch = "workspace"
@@ -32,7 +37,9 @@ const (
 // Config is the contents of the workspace marker.
 //
 // Everything except Version is optional: a marker containing only a version
-// yields the recommended layout. It is parsed as plain YAML rather than through
+// gets the default layout.repos ("src") and no scratch directory. Only
+// layout.repos is defaulted on load; Default() and initialization supply the
+// scratch directory (DefaultScratch). It is parsed as plain YAML rather than through
 // pkg/settings because Repos is a list of objects, which the settings schema
 // cannot express - preferences are flattened to map[string]string before
 // validation, so only scalars and string slices survive.
@@ -190,8 +197,9 @@ func (a Agents) entrypoints() []string {
 type Layout struct {
 	// Repos holds checkouts. Defaults to "src".
 	Repos string `yaml:"repos,omitempty"`
-	// Scratch holds the developer's own notes and files. Defaults to
-	// "workspace"; empty means the workspace has none and none is created.
+	// Scratch holds the developer's own notes and files. Not
+	// defaulted on load: empty means the workspace has none and none is
+	// created. Default() and initialization set it to DefaultScratch.
 	Scratch string `yaml:"scratch,omitempty"`
 }
 
