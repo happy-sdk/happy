@@ -11,6 +11,7 @@
 **/.DS_Store
 **/*.sw[mnop]
 **/coverage.*
+**/coverage*.out
 .env
 **/VERSION
 tools/tools.go
