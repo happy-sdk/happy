@@ -848,3 +848,43 @@ func TestLoadOrDefaultVariableDefault(t *testing.T) {
 		})
 	}
 }
+
+func TestMapConcurrentDelete(t *testing.T) {
+	for range 200 {
+		m := vars.NewMap()
+		testutils.NoError(t, m.Store("x", 1))
+		testutils.NoError(t, m.Store("y", 1))
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				m.Delete("x")
+			}()
+		}
+		wg.Wait()
+		if !testutils.Equal(t, 1, m.Len()) {
+			return
+		}
+		testutils.Assert(t, !m.Has("x"))
+		testutils.Assert(t, m.Has("y"))
+	}
+}
+
+func TestMapStoreNormalisesKey(t *testing.T) {
+	m := vars.NewMap()
+	if !testutils.NoError(t, m.Store(" a ", 1)) {
+		return
+	}
+	testutils.Assert(t, m.Has("a"))
+	testutils.Assert(t, m.Has(" a "))
+	testutils.Equal(t, "a", m.Get(" a ").Name())
+	testutils.Equal(t, 1, m.Len())
+
+	v, loaded := m.LoadAndDelete(" a ")
+	testutils.Assert(t, loaded)
+	testutils.Equal(t, "a", v.Name())
+	testutils.Assert(t, !m.Has("a"))
+	testutils.Assert(t, !m.Has(" a "))
+	testutils.Equal(t, 0, m.Len())
+}

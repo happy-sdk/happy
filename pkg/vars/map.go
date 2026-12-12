@@ -15,9 +15,8 @@ import (
 
 // Map is collection of Variables safe for concurrent use.
 type Map struct {
-	mu  sync.RWMutex
-	len int64
-	db  map[string]Variable
+	mu sync.RWMutex
+	db map[string]Variable
 }
 
 // NewMap creates a new Map instance.
@@ -27,10 +26,25 @@ func NewMap() *Map {
 	}
 }
 
+// lookupKey normalises key the same way Store does, falling back to the raw
+// key when it is not a valid key (such a key can never have been stored).
+func lookupKey(key string) string {
+	if k, err := parseKey(key); err == nil {
+		return k
+	}
+	return key
+}
+
 // Store sets the value for a key.
+// The key is normalised with the same rules as New.
 // Error is returned when key or value parsing fails
 // or variable is already set and is readonly.
 func (m *Map) Store(key string, value any) error {
+	key, err := parseKey(key)
+	if err != nil {
+		return err
+	}
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -45,9 +59,6 @@ func (m *Map) Store(key string, value any) error {
 
 	if v, ok := value.(Variable); ok && v.Name() == key {
 		m.db[key] = v
-		if !has {
-			atomic.AddInt64(&m.len, 1)
-		}
 		return nil
 	}
 
@@ -56,10 +67,7 @@ func (m *Map) Store(key string, value any) error {
 		return err
 	}
 	m.db[key] = v
-	if !has {
-		atomic.AddInt64(&m.len, 1)
-	}
-	return err
+	return nil
 }
 
 func (m *Map) StoreReadOnly(key string, value any, ro bool) error {
@@ -76,7 +84,7 @@ func (m *Map) StoreReadOnly(key string, value any, ro bool) error {
 func (m *Map) Get(key string) (v Variable) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	v, ok := m.db[key]
+	v, ok := m.db[lookupKey(key)]
 	if !ok {
 		return EmptyVariable
 	}
@@ -87,7 +95,7 @@ func (m *Map) Get(key string) (v Variable) {
 func (m *Map) Has(key string) bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	_, ok := m.db[key]
+	_, ok := m.db[lookupKey(key)]
 	return ok
 }
 
@@ -155,17 +163,15 @@ func (m *Map) Load(key string) (v Variable, ok bool) {
 // LoadAndDelete deletes the value for a key, returning the previous value if any.
 // The loaded result reports whether the key was present.
 func (m *Map) LoadAndDelete(key string) (v Variable, loaded bool) {
-	if !m.Has(key) {
+	key = lookupKey(key)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	v, loaded = m.db[key]
+	if !loaded {
 		return EmptyVariable, false
 	}
-
-	v = m.Get(key)
-	loaded = true
-	m.mu.Lock()
-	delete(m.db, v.Name())
-	atomic.AddInt64(&m.len, -1)
-	m.mu.Unlock()
-	return
+	delete(m.db, key)
+	return v, true
 }
 
 // LoadOrDefault returns the existing value for the key if present.
@@ -278,7 +284,7 @@ func (m *Map) ToKeyValSlice() []string {
 func (m *Map) Len() int {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return int(atomic.LoadInt64(&m.len))
+	return len(m.db)
 }
 
 // ExtractWithPrefix returns all variables with prefix if any as new Map
