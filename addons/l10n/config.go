@@ -53,8 +53,8 @@ type l10nFileConfig struct {
 	// Layout is the raw string form of l10nLayout as written in
 	// .happy.yaml ("per-lang" or "unified"); empty means "unset, use the
 	// default". Kept as a string rather than l10nLayout itself so an
-	// unrecognized value decodes without error - isUnified simply treats
-	// anything other than the literal string "unified" as per-lang.
+	// unrecognized value decodes without error; loadL10nFileConfig then
+	// rejects it with an error naming the accepted values.
 	Layout string `yaml:"layout"`
 	// Filename is an optional filename pattern overriding the layout's own
 	// default (see filenamePattern). For layoutPerLang it must contain a
@@ -83,7 +83,7 @@ func defaultL10nFileConfig() l10nFileConfig {
 
 // loadL10nFileConfig reads the "l10n:" key out of moduleRoot's .happy.yaml,
 // if any. A missing file or a missing "l10n:" key yields
-// defaultL10nFileConfig. A malformed YAML document is an error: silently
+// defaultL10nFileConfig. A malformed YAML document or an unrecognized layout is an error: silently
 // falling back to the defaults would make a typo write translations to the
 // default files instead of the configured ones.
 //
@@ -107,8 +107,13 @@ func loadL10nFileConfig(moduleRoot string) (l10nFileConfig, error) {
 		return cnf, fmt.Errorf("l10n: failed to parse .happy.yaml: %w", err)
 	}
 
-	if doc.L10n.Layout != "" {
+	switch l10nLayout(doc.L10n.Layout) {
+	case "":
+	case layoutPerLang, layoutUnified:
 		cnf.Layout = doc.L10n.Layout
+	default:
+		return cnf, fmt.Errorf("l10n: invalid layout %q in .happy.yaml: must be %q or %q",
+			doc.L10n.Layout, layoutPerLang, layoutUnified)
 	}
 	cnf.Filename = doc.L10n.Filename
 

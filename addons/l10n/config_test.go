@@ -214,3 +214,41 @@ func TestWriteJSONMapDeterministic(t *testing.T) {
 		pos = i
 	}
 }
+
+func TestLoadL10nFileConfigLayouts(t *testing.T) {
+	for _, tc := range []struct {
+		name, yaml string
+		unified    bool
+	}{
+		{"per-lang", "l10n:\n  layout: per-lang\n", false},
+		{"unified", "l10n:\n  layout: unified\n", true},
+		{"empty", "l10n:\n  layout: \"\"\n", false},
+		{"unset", "l10n:\n  filename: \"{lang}.json\"\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeHappyYAML(t, dir, tc.yaml)
+			cnf, err := loadL10nFileConfig(dir)
+			if !testutils.NoError(t, err) {
+				return
+			}
+			testutils.Equal(t, tc.unified, cnf.isUnified())
+		})
+	}
+}
+
+func TestLoadL10nFileConfigInvalidLayout(t *testing.T) {
+	for _, v := range []string{"Unified", "unifed", "perlang", "per_lang"} {
+		t.Run(v, func(t *testing.T) {
+			dir := t.TempDir()
+			writeHappyYAML(t, dir, "l10n:\n  layout: "+v+"\n")
+			_, err := loadL10nFileConfig(dir)
+			if !testutils.Error(t, err) {
+				return
+			}
+			for _, want := range []string{`"` + v + `"`, "per-lang", "unified"} {
+				testutils.Assert(t, strings.Contains(err.Error(), want), "error %q must mention %s", err, want)
+			}
+		})
+	}
+}
