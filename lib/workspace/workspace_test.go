@@ -102,6 +102,26 @@ func TestLoadRejectsBadConfig(t *testing.T) {
 			"version: \"1\"\norg:\n  remote: git@x/{repo}.git\nrepos:\n  - name: a\n    dir: nested/deep\n",
 			"single path element",
 		},
+		{
+			"traversing repo name",
+			"version: \"1\"\norg:\n  remote: git@x/{repo}.git\nrepos:\n  - name: ../../etc/x\n    dir: x\n",
+			"single path element",
+		},
+		{
+			"option-like repo name",
+			"version: \"1\"\norg:\n  remote: git@x/{repo}.git\nrepos:\n  - name: --upload-pack=x\n    dir: x\n",
+			"must not start with",
+		},
+		{
+			"option-like repo dir",
+			"version: \"1\"\norg:\n  remote: git@x/{repo}.git\nrepos:\n  - name: a\n    dir: -x\n",
+			"must not start with",
+		},
+		{
+			"dotdot repo dir",
+			"version: \"1\"\norg:\n  remote: git@x/{repo}.git\nrepos:\n  - name: a\n    dir: \"..\"\n",
+			"must not contain",
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := Load(marked(t, tt.marker))
@@ -998,4 +1018,15 @@ hq:
 			testutils.Assert(t, errors.Is(err, ErrConfig), "%s: %v", name, err)
 		}
 	})
+}
+
+func TestValidRepoNameAndRemoteFor(t *testing.T) {
+	for _, name := range []string{"", "/etc/x", "../../etc/x", "..", "a/b", `a\b`, "-x", "--upload-pack=x", "."} {
+		testutils.Error(t, ValidRepoName("name", name), name)
+		_, err := Config{Org: Org{Remote: "git@x/{repo}.git"}}.RemoteFor(name)
+		testutils.Error(t, err, name)
+	}
+	for _, name := range []string{"happy", ".github", "a-b", "a.b"} {
+		testutils.NoError(t, ValidRepoName("name", name))
+	}
 }

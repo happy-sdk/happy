@@ -313,6 +313,14 @@ func cloneMissing(sess *session.Context, ws *workspace.Workspace) error {
 
 // cloneRepo clones one repository, optionally recording it in the marker.
 func cloneRepo(sess *session.Context, ws *workspace.Workspace, repo workspace.Repo, declare bool) error {
+	if err := workspace.ValidRepoName("repository name", repo.Name); err != nil {
+		return err
+	}
+	if repo.Dir != "" {
+		if err := workspace.ValidRepoName("repository dir", repo.Dir); err != nil {
+			return err
+		}
+	}
 	remote, err := ws.Config.RemoteFor(repo.Name)
 	if err != nil {
 		return err

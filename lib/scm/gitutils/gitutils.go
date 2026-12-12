@@ -290,7 +290,7 @@ func Clone(sess *session.Context, remote, dir string) error {
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 		return fmt.Errorf("%w: clone: %w", Error, err)
 	}
-	gitClone := exec.Command("git", "clone", remote, dir)
+	gitClone := exec.Command("git", "clone", "--", remote, dir)
 	if err := execRun(sess, gitClone); err != nil {
 		return fmt.Errorf("%w: clone %s: %w", Error, remote, err)
 	}

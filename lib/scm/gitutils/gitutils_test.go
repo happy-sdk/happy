@@ -128,7 +128,7 @@ func TestClone(t *testing.T) {
 		if err := Clone(nil, "git@example.com:acme/repo.git", dir); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		want := []string{"git", "clone", "git@example.com:acme/repo.git", dir}
+		want := []string{"git", "clone", "--", "git@example.com:acme/repo.git", dir}
 		if !slices.Equal(got, want) {
 			t.Fatalf("args = %v, want %v", got, want)
 		}

@@ -278,17 +278,17 @@ func (c Config) Validate() error {
 		if r.Name == "" {
 			return fmt.Errorf("%w: repos[%d] has no name", ErrConfig, i)
 		}
+		if err := ValidRepoName(fmt.Sprintf("repos[%d].name", i), r.Name); err != nil {
+			return err
+		}
 		if seenName[r.Name] {
 			return fmt.Errorf("%w: duplicate repository %q", ErrConfig, r.Name)
 		}
 		seenName[r.Name] = true
 
 		dir := r.LocalDir()
-		if err := validRelDir(fmt.Sprintf("repos[%d].dir", i), dir); err != nil {
+		if err := ValidRepoName(fmt.Sprintf("repos[%d].dir", i), dir); err != nil {
 			return err
-		}
-		if strings.ContainsRune(dir, '/') || strings.ContainsRune(dir, filepath.Separator) {
-			return fmt.Errorf("%w: repos[%d] directory %q must be a single path element", ErrConfig, i, dir)
 		}
 		if seenDir[dir] {
 			return fmt.Errorf("%w: two repositories both check out as %q", ErrConfig, dir)
@@ -305,6 +305,9 @@ func (c Config) Validate() error {
 // RemoteFor resolves the clone URL for a repository: its own remote if it has
 // one, otherwise the organization template with {repo} substituted.
 func (c Config) RemoteFor(name string) (string, error) {
+	if err := ValidRepoName("repository name", name); err != nil {
+		return "", err
+	}
 	for _, r := range c.Repos {
 		if r.Name != name {
 			continue
@@ -328,6 +331,28 @@ func (c Config) Repo(name string) (Repo, bool) {
 		}
 	}
 	return Repo{}, false
+}
+
+// ValidRepoName rejects a repository name or directory that is empty,
+// absolute, contains a path separator or "..", or starts with "-" (which git
+// and other tools would parse as an option). What passes is a single, plain
+// path element that stays inside the repos directory.
+func ValidRepoName(field, name string) error {
+	switch {
+	case name == "":
+		return fmt.Errorf("%w: %s must not be empty", ErrConfig, field)
+	case filepath.IsAbs(name) || strings.HasPrefix(name, "/") || strings.HasPrefix(name, `\`):
+		return fmt.Errorf("%w: %s %q must not be absolute", ErrConfig, field, name)
+	case strings.ContainsAny(name, `/\`) || strings.ContainsRune(name, filepath.Separator):
+		return fmt.Errorf("%w: %s %q must be a single path element", ErrConfig, field, name)
+	case strings.Contains(name, ".."):
+		return fmt.Errorf("%w: %s %q must not contain \"..\"", ErrConfig, field, name)
+	case strings.HasPrefix(name, "-"):
+		return fmt.Errorf("%w: %s %q must not start with \"-\"", ErrConfig, field, name)
+	case name == ".":
+		return fmt.Errorf("%w: %s %q must stay inside the repos directory", ErrConfig, field, name)
+	}
+	return nil
 }
 
 // validRelDir rejects anything that would place a workspace directory outside
