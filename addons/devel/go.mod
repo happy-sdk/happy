@@ -1,6 +1,6 @@
 module github.com/happy-sdk/happy/addons/devel
 
-go 1.27rc2
+go 1.27.0
 
 require (
 	charm.land/bubbles/v2 v2.2.2
@@ -16,6 +16,7 @@ require (
 	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.0
 	github.com/happy-sdk/happy/pkg/fsutils v1.100.2
 	github.com/happy-sdk/happy/pkg/logging v1.100.1
+	github.com/happy-sdk/happy/pkg/options v1.100.3
 	github.com/happy-sdk/happy/pkg/settings v1.100.5
 	github.com/happy-sdk/happy/pkg/strings/bexp v1.100.0
 	github.com/happy-sdk/happy/pkg/strings/textfmt v1.100.0
@@ -49,7 +50,6 @@ require (
 	github.com/happy-sdk/happy/pkg/bitutils v1.100.0 // indirect
 	github.com/happy-sdk/happy/pkg/i18n v1.200.3 // indirect
 	github.com/happy-sdk/happy/pkg/networking v1.100.0 // indirect
-	github.com/happy-sdk/happy/pkg/options v1.100.3 // indirect
 	github.com/happy-sdk/happy/pkg/scheduling/cron v1.100.0 // indirect
 	github.com/happy-sdk/happy/pkg/strings/slug v1.100.0 // indirect
 	github.com/kevinburke/ssh_config v1.6.0 // indirect

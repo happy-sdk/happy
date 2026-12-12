@@ -1,6 +1,6 @@
 module github.com/happy-sdk/happy/lib/tail
 
-go 1.27rc2
+go 1.27.0
 
 require (
 	github.com/fsnotify/fsnotify v1.10.1

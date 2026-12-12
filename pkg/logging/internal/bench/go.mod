@@ -1,6 +1,6 @@
 module github.com/happy-sdk/happy/pkg/logging/internal/bench
 
-go 1.27rc2
+go 1.27.0
 
 require (
 	// Current local logging module (version is overridden by replace below).

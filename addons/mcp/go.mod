@@ -1,6 +1,6 @@
 module github.com/happy-sdk/happy/addons/mcp
 
-go 1.27rc2
+go 1.27.0
 
 require (
 	github.com/goccy/go-yaml v1.19.2

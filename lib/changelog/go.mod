@@ -1,6 +1,6 @@
 module github.com/happy-sdk/happy/lib/changelog
 
-go 1.27rc2
+go 1.27.0
 
 require (
 	codeberg.org/go-pdf/fpdf v0.12.0

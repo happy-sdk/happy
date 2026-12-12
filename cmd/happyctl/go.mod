@@ -1,6 +1,6 @@
 module github.com/happy-sdk/happy/cmd/happyctl
 
-go 1.27rc2
+go 1.27.0
 
 require (
 	github.com/happy-sdk/happy v1.203.1
@@ -10,6 +10,7 @@ require (
 	github.com/happy-sdk/happy/pkg/branding v1.100.0
 	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.0
 	github.com/happy-sdk/happy/pkg/strings/textfmt v1.100.0
+	github.com/happy-sdk/happy/pkg/vars v1.200.3
 	github.com/happy-sdk/happy/pkg/version v1.100.2
 )
 
@@ -56,7 +57,6 @@ require (
 	github.com/happy-sdk/happy/pkg/strings/bexp v1.100.0 // indirect
 	github.com/happy-sdk/happy/pkg/strings/slug v1.100.0 // indirect
 	github.com/happy-sdk/happy/pkg/tui v1.100.0 // indirect
-	github.com/happy-sdk/happy/pkg/vars v1.200.3 // indirect
 	github.com/kevinburke/ssh_config v1.6.0 // indirect
 	github.com/lucasb-eyer/go-colorful v1.4.1 // indirect
 	github.com/mattn/go-runewidth v0.0.32 // indirect

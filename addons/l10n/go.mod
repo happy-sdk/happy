@@ -1,6 +1,6 @@
 module github.com/happy-sdk/happy/addons/l10n
 
-go 1.27rc2
+go 1.27.0
 
 require (
 	charm.land/bubbles/v2 v2.2.2

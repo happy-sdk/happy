@@ -1,6 +1,6 @@
 module github.com/happy-sdk/happy/lib/scm/gitutils
 
-go 1.27rc2
+go 1.27.0
 
 require (
 	github.com/go-git/go-git/v6 v6.0.0-beta.2

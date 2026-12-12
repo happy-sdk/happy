@@ -1,3 +1,4 @@
+github.com/happy-sdk/happy/pkg/devel/testutils v1.100.0 h1:V0rIJf/gqYUdkYxjhggeCJypXK15K5hxyXUl+02CWwE=
 github.com/happy-sdk/happy/pkg/version v1.100.2 h1:Y6z5hMsOGfBZopEzkQUl+1uaN5+o95zb0AKiqtCMfDk=
 github.com/happy-sdk/happy/pkg/version v1.100.2/go.mod h1:WpO8xryfWzge50SIaPFgv+CRaDlC4yGe5Ph7svgl0k0=
 golang.org/x/mod v0.44.0 h1:hg0fDBZ88WVX4qybWUskhnZCKlW/QT+FsC6RL0a8DhQ=
