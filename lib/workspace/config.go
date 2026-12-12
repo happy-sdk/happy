@@ -86,6 +86,10 @@ type HQLimits struct {
 	// Session is the wall clock limit of one agent session, a duration such as
 	// 45m. Default 45m.
 	Session string `yaml:"session,omitempty"`
+	// Parallel is how many tasks of this workspace are worked on at once. It
+	// can never be more than the machine's limit of agent sessions, which is
+	// checked where the two meet. Default 1.
+	Parallel int `yaml:"parallel,omitempty"`
 }
 
 // DefaultHQData is where the data repository is unless HQ.Data says otherwise.
@@ -121,6 +125,9 @@ func (h HQ) Validate() error {
 	}
 	if h.Limits.AwaitingReview < 0 {
 		return fmt.Errorf("%w: hq.limits.awaiting_review %d must not be negative", ErrConfig, h.Limits.AwaitingReview)
+	}
+	if h.Limits.Parallel < 0 {
+		return fmt.Errorf("%w: hq.limits.parallel %d must not be negative", ErrConfig, h.Limits.Parallel)
 	}
 	if h.Limits.Session != "" {
 		d, err := time.ParseDuration(h.Limits.Session)

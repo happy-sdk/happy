@@ -937,6 +937,7 @@ hq:
     weekly: 0.6
     awaiting_review: 12
     session: 30m
+    parallel: 3
   model: haiku
 `
 	t.Run("is read and written back", func(t *testing.T) {
@@ -950,6 +951,7 @@ hq:
 		testutils.Equal(t, "acme-hq", ws.Config.HQ.DataDir())
 		testutils.Equal(t, 12, ws.Config.HQ.Limits.AwaitingReview)
 		testutils.Equal(t, "30m", ws.Config.HQ.Limits.Session)
+		testutils.Equal(t, 3, ws.Config.HQ.Limits.Parallel)
 
 		ws.Config.HQ.Limits.Weekly = 0.7
 		if !testutils.NoError(t, ws.Save()) {
@@ -985,6 +987,7 @@ hq:
 			"weekly over one":   "limits: {weekly: 1.5}",
 			"negative weekly":   "limits: {weekly: -0.1}",
 			"negative queue":    "limits: {awaiting_review: -1}",
+			"negative parallel": "limits: {parallel: -1}",
 			"short session":     "limits: {session: 5s}",
 			"session not time":  "limits: {session: soon}",
 			"repeated repo":     "repos: [a, a]",
