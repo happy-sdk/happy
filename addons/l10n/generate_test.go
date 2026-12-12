@@ -319,3 +319,19 @@ func TestGenerateInvalidPackageName(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateTypedAccessors_ImportedPackageNameArgIsEscaped(t *testing.T) {
+	keys := []genKey{
+		{Key: "a.b.hi", Args: []genArg{{Name: "i18n", GoType: "string"}}},
+		{Key: "a.b.pay", Args: []genArg{{Name: "currency", GoType: "currency.Amount"}}},
+	}
+	src, err := generateTypedAccessors("m", "a.b", keys)
+	if !testutils.NoError(t, err, "unexpected error") {
+		return
+	}
+	got := string(src)
+	testutils.ContainsString(t, got, "i18n_ string", "i18n param must be escaped, got:\n%s", got)
+	testutils.ContainsString(t, got, `"i18n", i18n_`, "key must stay i18n, got:\n%s", got)
+	testutils.ContainsString(t, got, "currency_ currency.Amount", "currency param must be escaped, got:\n%s", got)
+	testutils.ContainsString(t, got, `"currency", currency_`, "key must stay currency, got:\n%s", got)
+}

@@ -83,6 +83,11 @@ var goKeywords = map[string]bool{
 	"continue": true, "for": true, "import": true, "return": true, "var": true,
 }
 
+// generatedImports are the package names the generated file imports; a
+// parameter with one of these names would shadow the package inside the
+// accessor body (e.g. `i18n.T(...)` on a string parameter named i18n).
+var generatedImports = map[string]bool{"i18n": true, "currency": true}
+
 // goParamName returns name as a safe Go parameter identifier, escaping it
 // (by appending "_") if it collides with a Go keyword, or if it's the blank
 // identifier "_" - a legal {name:verb} placeholder name (see named.go's
@@ -92,7 +97,7 @@ var goKeywords = map[string]bool{
 // key/arg name itself is never altered - only the local Go variable that
 // holds its value in a generated accessor.
 func goParamName(name string) string {
-	if name == "_" || goKeywords[name] {
+	if name == "_" || goKeywords[name] || generatedImports[name] {
 		return name + "_"
 	}
 	return name
