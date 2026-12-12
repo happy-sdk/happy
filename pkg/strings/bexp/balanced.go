@@ -36,6 +36,18 @@ func Range(a, b, str string) BalancedResult {
 		ai = strings.Index(str, a)
 	}
 
+	if ai < 0 {
+		return composeBalancedResult(a, b, str, nil)
+	}
+
+	// Identical delimiters cannot nest: pair the first two occurrences.
+	if a == b {
+		if bi = strings.Index(str[ai+len(a):], b); bi >= 0 {
+			result = []int{ai, bi + ai + len(a)}
+		}
+		return composeBalancedResult(a, b, str, result)
+	}
+
 	if len(b) > 0 {
 		bi = strings.Index(str[ai+1:], b)
 	}
