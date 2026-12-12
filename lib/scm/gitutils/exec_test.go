@@ -357,8 +357,8 @@ func TestCommit(t *testing.T) {
 		if !testutils.Len(t, ran, 2, "expected 2 commands to run: %v", ran) {
 			t.FailNow()
 		}
-		testutils.Assert(t, strings.Contains(ran[0], "add -A"),
-			"expected first command to be `git add -A`, got %q", ran[0])
+		testutils.Assert(t, strings.Contains(ran[0], "add -- -A"),
+			"expected first command to be `git add -- -A`, got %q", ran[0])
 		testutils.Assert(t, strings.Contains(ran[1], "commit -sm my message"),
 			"expected second command to be the commit, got %q", ran[1])
 	})

@@ -6,7 +6,10 @@ package gitutils
 
 import (
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -70,4 +73,52 @@ func TestCheckHelpersSuccess(t *testing.T) {
 	ok, err = CheckTagExists(nil, "/r", "v2")
 	testutils.NoError(t, err, "CheckTagExists v2")
 	testutils.Assert(t, !ok, "CheckTagExists v2 should not exist")
+}
+
+func TestCommitNoArgsIncludesUntrackedRealGit(t *testing.T) {
+	useRealGit(t)
+	dir := t.TempDir()
+	for k, v := range map[string]string{
+		"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null",
+		"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@e.x",
+		"GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@e.x",
+	} {
+		t.Setenv(k, v)
+	}
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return string(out)
+	}
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("init", "-q", "-b", "master")
+	write("a", "1")
+	git("add", "a")
+	git("commit", "-q", "-m", "init")
+	write("a", "2")
+	write("new", "x")
+
+	if !testutils.NoError(t, Commit(nil, dir, nil, "x")) {
+		return
+	}
+	testutils.Assert(t, strings.TrimSpace(git("status", "--porcelain")) == "",
+		"untracked file left out of the commit")
+
+	// Only untracked changes must commit too.
+	write("only", "y")
+	if !testutils.NoError(t, Commit(nil, dir, nil, "y")) {
+		return
+	}
+	testutils.Assert(t, strings.TrimSpace(git("status", "--porcelain")) == "",
+		"untracked-only change not committed")
 }

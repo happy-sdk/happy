@@ -259,10 +259,7 @@ func Commit(sess *session.Context, wd string, arg []string, commitMsg string) er
 	if len(bytes.TrimSpace(status)) == 0 {
 		return nil
 	}
-	gargs := []string{"add"}
-	gargs = append(gargs, arg...)
-
-	gitadd := exec.Command("git", gargs...)
+	gitadd := exec.Command("git", append([]string{"add", "--"}, paths...)...)
 	gitadd.Dir = wd
 	if err := execRun(sess, gitadd); err != nil {
 		return fmt.Errorf("%w: add: %w", Error, err)
