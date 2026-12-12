@@ -528,3 +528,48 @@ func TestAllowWildcardConcurrentWithSet(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestExtendFailureLeavesReceiverUnchanged(t *testing.T) {
+	newParsed := func(name string) *Spec {
+		s, err := New(name, NewOption("x", "1").
+			Parser(func(o Option, v vars.Value) (vars.Value, error) { return v, nil }).
+			Validator(func(o Option) error { return nil }))
+		if !testutils.NoError(t, err) {
+			t.FailNow()
+		}
+		return s
+	}
+	type failing struct {
+		name   string
+		others func() []*Spec
+	}
+	cases := []failing{
+		{"same_spec_twice", func() []*Spec { d := newParsed("d"); return []*Spec{d, d} }},
+		{"later_conflicts_with_earlier", func() []*Spec { return []*Spec{newParsed("d"), newParsed("d")} }},
+		{"nil_after_valid", func() []*Spec { return []*Spec{newParsed("d"), nil} }},
+		{"sealed_after_valid", func() []*Spec {
+			s := newParsed("e")
+			_, _ = s.Seal()
+			return []*Spec{newParsed("d"), s}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a, err := New("a", NewOption("own", "v"))
+			if !testutils.NoError(t, err) {
+				return
+			}
+			err = a.Extend(tc.others()...)
+			testutils.Error(t, err)
+			testutils.Equal(t, 1, a.opts.Len())
+			testutils.Assert(t, !a.Accepts("d.x"), "d.x must not be accepted")
+			testutils.Assert(t, a.Accepts("own"), "own must be accepted")
+			testutils.Equal(t, 0, len(a.opts.parsers))
+			testutils.Equal(t, 0, len(a.opts.validators))
+			testutils.Equal(t, 0, len(a.opts.wildcards))
+			// A retry with a valid spec must succeed.
+			testutils.NoError(t, a.Extend(newParsed("d")))
+			testutils.Assert(t, a.Accepts("d.x"), "d.x accepted after retry")
+		})
+	}
+}

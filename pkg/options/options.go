@@ -194,6 +194,13 @@ func (spec *Spec) Extend(others ...*Spec) error {
 		return fmt.Errorf("%w: %s already sealed", ErrOptions, spec.opts.name)
 	}
 
+	// Build the merge in scratch maps and commit only once every other
+	// spec merged cleanly, so a failed Extend leaves the receiver untouched.
+	newDB := make(map[string]*Option)
+	newParsers := make(map[string]ValueParser)
+	newValidators := make(map[string]ValueValidator)
+	var newWildcards []string
+
 	for _, other := range others {
 		if other == nil {
 			return fmt.Errorf("%w: attempt to extend %s with nil spec", ErrOptions, spec.opts.name)
@@ -232,34 +239,48 @@ func (spec *Spec) Extend(others ...*Spec) error {
 		for key, opt := range dbCopy {
 			skey := strings.Join([]string{otherName, key}, ".")
 
-			if _, ok := spec.opts.db[skey]; ok {
+			_, inNew := newDB[skey]
+			if _, ok := spec.opts.db[skey]; ok || inNew {
 				return fmt.Errorf("%w(%s): key %s already exists", ErrOption, spec.opts.name, skey)
 			}
 
-			spec.opts.db[skey] = opt.withKey(skey)
+			newDB[skey] = opt.withKey(skey)
 		}
 
 		for key, parser := range parsersCopy {
 			skey := strings.Join([]string{otherName, key}, ".")
-			if _, ok := spec.opts.parsers[skey]; ok {
+			_, inNew := newParsers[skey]
+			if _, ok := spec.opts.parsers[skey]; ok || inNew {
 				return fmt.Errorf("%w(%s): parser for key %s already exists", ErrOption, spec.opts.name, skey)
 			}
-			spec.opts.parsers[skey] = parser
+			newParsers[skey] = parser
 		}
 
 		for key, validator := range validatorsCopy {
 			skey := strings.Join([]string{otherName, key}, ".")
-			if _, ok := spec.opts.validators[skey]; ok {
+			_, inNew := newValidators[skey]
+			if _, ok := spec.opts.validators[skey]; ok || inNew {
 				return fmt.Errorf("%w(%s): validator for key %s already exists", ErrOption, spec.opts.name, skey)
 			}
-			spec.opts.validators[skey] = validator
+			newValidators[skey] = validator
 		}
 
 		for _, wildcard := range wildcardsCopy {
 			swildcard := strings.Join([]string{otherName, wildcard}, ".")
-			spec.opts.wildcards = append(spec.opts.wildcards, swildcard)
+			newWildcards = append(newWildcards, swildcard)
 		}
 	}
+
+	for k, v := range newDB {
+		spec.opts.db[k] = v
+	}
+	for k, v := range newParsers {
+		spec.opts.parsers[k] = v
+	}
+	for k, v := range newValidators {
+		spec.opts.validators[k] = v
+	}
+	spec.opts.wildcards = append(spec.opts.wildcards, newWildcards...)
 
 	return nil
 }
