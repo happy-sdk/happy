@@ -124,18 +124,15 @@ func wrapParagraph(text string, lineWidth int, firstPrefix, contPrefix string) (
 
 				// Build chunk rune by rune until it fits
 				for _, r := range remainingRunes {
-					runeWidth := 1
-					if isWideRune(r) {
-						runeWidth = 2
-					}
+					rw := runeWidth(r)
 
-					if chunkWidth+runeWidth > effectiveWidth && chunkWidth > 0 {
+					if chunkWidth+rw > effectiveWidth && chunkWidth > 0 {
 						// Current chunk is full, start new line
 						break
 					}
 
 					chunkRunes = append(chunkRunes, r)
-					chunkWidth += runeWidth
+					chunkWidth += rw
 				}
 
 				if len(chunkRunes) == 0 {
@@ -195,76 +192,70 @@ func displayWidth(s string) int {
 		case '\t':
 			width += 2
 		default:
-			// Check if rune is a wide character (East Asian Wide, East Asian Fullwidth, etc.)
-			if isWideRune(r) {
-				width += 2
-			} else {
-				width += 1
-			}
+			width += runeWidth(r)
 		}
 	}
 	return width
 }
 
-// isWideRune determines if a rune takes 2 display columns.
-// This includes East Asian Wide, East Asian Fullwidth, and other wide characters.
-// Based on Unicode East Asian Width property (Wide and Fullwidth characters).
-func isWideRune(r rune) bool {
-	// East Asian Wide and Fullwidth characters take 2 display columns
-	// These include: CJK (Chinese, Japanese, Korean), some symbols, and emojis
-
-	// CJK Unified Ideographs
-	if (r >= 0x4E00 && r <= 0x9FFF) || // CJK Unified Ideographs
-		(r >= 0x3400 && r <= 0x4DBF) || // CJK Extension A
-		(r >= 0x20000 && r <= 0x2A6DF) || // CJK Extension B
-		(r >= 0x2A700 && r <= 0x2B73F) || // CJK Extension C
-		(r >= 0x2B740 && r <= 0x2B81F) || // CJK Extension D
-		(r >= 0x2B820 && r <= 0x2CEAF) || // CJK Extension E
-		(r >= 0xF900 && r <= 0xFAFF) || // CJK Compatibility Ideographs
-		(r >= 0x2F800 && r <= 0x2FA1F) { // CJK Compatibility Ideographs Supplement
-		return true
+// runeWidth returns the number of terminal columns a rune occupies: 0 for
+// combining marks, joiners and variation selectors, 2 for wide runes and 1
+// for everything else.
+func runeWidth(r rune) int {
+	switch {
+	case isZeroWidthRune(r):
+		return 0
+	case isWideRune(r):
+		return 2
+	default:
+		return 1
 	}
-
-	// Hiragana and Katakana (Japanese)
-	if (r >= 0x3040 && r <= 0x309F) || // Hiragana
-		(r >= 0x30A0 && r <= 0x30FF) || // Katakana
-		(r >= 0x31F0 && r <= 0x31FF) { // Katakana Phonetic Extensions
-		return true
-	}
-
-	// Hangul (Korean)
-	if (r >= 0xAC00 && r <= 0xD7AF) || // Hangul Syllables
-		(r >= 0x1100 && r <= 0x11FF) || // Hangul Jamo
-		(r >= 0x3130 && r <= 0x318F) { // Hangul Compatibility Jamo
-		return true
-	}
-
-	// Fullwidth and Halfwidth forms
-	if r >= 0xFF00 && r <= 0xFFEF { // Halfwidth and Fullwidth Forms
-		// Fullwidth characters (0xFF01-0xFF5E, 0xFFE0-0xFFE6) are wide
-		if (r >= 0xFF01 && r <= 0xFF5E) || (r >= 0xFFE0 && r <= 0xFFE6) {
-			return true
-		}
-	}
-
-	// Emojis and symbols that are typically wide
-	if isEmojiWide(r) {
-		return true
-	}
-
-	return false
 }
 
-// isEmojiWide checks if a rune is an emoji or other wide symbol that takes 2 columns.
+// isZeroWidthRune reports whether a rune takes no display columns of its own:
+// combining marks, zero width space/joiners, and variation selectors.
+func isZeroWidthRune(r rune) bool {
+	return (r >= 0x0300 && r <= 0x036F) || // Combining Diacritical Marks
+		(r >= 0x1AB0 && r <= 0x1AFF) || // Combining Diacritical Marks Extended
+		(r >= 0x1DC0 && r <= 0x1DFF) || // Combining Diacritical Marks Supplement
+		(r >= 0x200B && r <= 0x200F) || // Zero width space, ZWNJ, ZWJ, directional marks
+		(r >= 0x20D0 && r <= 0x20FF) || // Combining Diacritical Marks for Symbols
+		(r >= 0xFE00 && r <= 0xFE0F) || // Variation Selectors
+		(r >= 0xFE20 && r <= 0xFE2F) || // Combining Half Marks
+		(r >= 0xE0100 && r <= 0xE01EF) // Variation Selectors Supplement
+}
+
+// isWideRune determines if a rune takes 2 display columns: East Asian Wide
+// and Fullwidth characters and emoji. Text-style symbols such as U+2600 or
+// U+2713 are one column and are not included.
+func isWideRune(r rune) bool {
+	return (r >= 0x1100 && r <= 0x11FF) || // Hangul Jamo
+		(r >= 0x2E80 && r <= 0x303F) || // CJK Radicals, Kangxi, CJK Symbols and Punctuation (incl. U+3000)
+		(r >= 0x3040 && r <= 0x33FF) || // Hiragana, Katakana, Hangul Compat. Jamo, Bopomofo, CJK Strokes, Enclosed CJK
+		(r >= 0x3400 && r <= 0x4DBF) || // CJK Extension A
+		(r >= 0x4E00 && r <= 0xA4CF) || // CJK Unified Ideographs, Yi
+		(r >= 0xA960 && r <= 0xA97F) || // Hangul Jamo Extended-A
+		(r >= 0xAC00 && r <= 0xD7FF) || // Hangul Syllables, Jamo Extended-B
+		(r >= 0xF900 && r <= 0xFAFF) || // CJK Compatibility Ideographs
+		(r >= 0xFE30 && r <= 0xFE6F) || // CJK Compatibility Forms, Small Form Variants
+		(r >= 0xFF01 && r <= 0xFF60) || // Fullwidth Forms
+		(r >= 0xFFE0 && r <= 0xFFE6) || // Fullwidth signs
+		(r >= 0x20000 && r <= 0x3FFFD) || // CJK Extensions B and beyond
+		isEmojiWide(r)
+}
+
+// isEmojiWide checks if a rune is an emoji that takes 2 columns.
 func isEmojiWide(r rune) bool {
-	return (r >= 0x1F300 && r <= 0x1F9FF) || // Emoticons, symbols, pictographs
-		(r >= 0x2600 && r <= 0x26FF) || // Miscellaneous Symbols
-		(r >= 0x2700 && r <= 0x27BF) || // Dingbats
-		(r >= 0x1F900 && r <= 0x1F9FF) || // Supplemental Symbols and Pictographs
-		(r >= 0x1FA00 && r <= 0x1FAFF) || // Symbols and Pictographs Extended-A
-		(r >= 0x1F600 && r <= 0x1F64F) || // Emoticons
-		(r >= 0x1F680 && r <= 0x1F6FF) || // Transport and Map Symbols
-		(r >= 0x1F700 && r <= 0x1F77F) || // Alchemical Symbols
-		(r >= 0x1F780 && r <= 0x1F7FF) || // Geometric Shapes Extended
+	switch r {
+	case 0x231A, 0x231B, 0x23E9, 0x23EA, 0x23EB, 0x23EC, 0x23F0, 0x23F3,
+		0x25FD, 0x25FE, 0x2614, 0x2615, 0x267F, 0x2693, 0x26A1, 0x26AA, 0x26AB,
+		0x26BD, 0x26BE, 0x26C4, 0x26C5, 0x26CE, 0x26D4, 0x26EA, 0x26F2, 0x26F3,
+		0x26F5, 0x26FA, 0x26FD, 0x2705, 0x270A, 0x270B, 0x2728, 0x274C, 0x274E,
+		0x2753, 0x2754, 0x2755, 0x2757, 0x2795, 0x2796, 0x2797, 0x27B0, 0x27BF,
+		0x2B1B, 0x2B1C, 0x2B50, 0x2B55:
+		return true // emoji with default emoji presentation
+	}
+	return (r >= 0x2648 && r <= 0x2653) || // Zodiac
+		(r >= 0x1F300 && r <= 0x1FAFF) || // Pictographs through Symbols and Pictographs Extended-A
 		(r >= 0x1F800 && r <= 0x1F8FF) // Supplemental Arrows-C
 }

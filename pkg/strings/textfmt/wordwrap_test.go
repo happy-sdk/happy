@@ -294,3 +294,31 @@ func TestWordWrapWithPrefixes_Paragraphs(t *testing.T) {
 	got = WordWrapWithPrefix("a\n\nb\n", 10, "- ")
 	testutils.Equal(t, "- a\n\n- b\n", got)
 }
+
+func TestDisplayWidthUnicode(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want int
+	}{
+		{"ideographic space", "　", 2},
+		{"CJK punctuation", "、。「」", 8},
+		{"cjk", "你好", 4},
+		{"fullwidth", "Ａ", 2},
+		{"hangul jamo", "ᄀ", 2},
+		{"hangul jamo ext-a", "ꥠ", 2},
+		{"combining acute", "e\u0301", 1},
+		{"zwj", "\u200d", 0},
+		{"variation selector", "\ufe0f", 0},
+		{"text symbols", "☀✓✔✈♠", 5},
+		{"emoji", "😀", 2},
+		{"emoji presentation symbol", "⚡✅", 4},
+		{"emoji block start", "\U0001F300", 2},
+		{"ascii", "abc", 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testutils.Equal(t, tt.want, displayWidth(tt.in), tt.in)
+		})
+	}
+}
