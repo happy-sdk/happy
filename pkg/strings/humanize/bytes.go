@@ -5,8 +5,10 @@
 package humanize
 
 import (
+	"errors"
 	"fmt"
 	"math"
+	"math/bits"
 	"strconv"
 	"strings"
 	"unicode"
@@ -124,21 +126,40 @@ func ParseBytes(s string) (uint64, error) {
 	num := s[:lastDigit]
 	num = strings.ReplaceAll(num, ",", "")
 
+	extra := strings.ToLower(strings.TrimSpace(s[lastDigit:]))
+	m, ok := sizeSymbs[extra]
+	if !ok {
+		// Keep the original error precedence: number errors first.
+		if _, err := strconv.ParseFloat(num, 64); err != nil {
+			return 0, err
+		}
+		return 0, fmt.Errorf("unhandled size name: %v", extra)
+	}
+
+	if !strings.Contains(num, ".") {
+		n, err := strconv.ParseUint(num, 10, 64)
+		if err != nil {
+			if errors.Is(err, strconv.ErrRange) {
+				return 0, fmt.Errorf("too large: %v", s)
+			}
+			return 0, err
+		}
+		hi, lo := bits.Mul64(n, m)
+		if hi != 0 {
+			return 0, fmt.Errorf("too large: %v", s)
+		}
+		return lo, nil
+	}
+
 	f, err := strconv.ParseFloat(num, 64)
 	if err != nil {
 		return 0, err
 	}
-
-	extra := strings.ToLower(strings.TrimSpace(s[lastDigit:]))
-	if m, ok := sizeSymbs[extra]; ok {
-		f *= float64(m)
-		if f >= math.MaxUint64 {
-			return 0, fmt.Errorf("too large: %v", s)
-		}
-		return uint64(f), nil
+	f *= float64(m)
+	if f >= math.MaxUint64 {
+		return 0, fmt.Errorf("too large: %v", s)
 	}
-
-	return 0, fmt.Errorf("unhandled size name: %v", extra)
+	return uint64(f), nil
 }
 
 // tostr converts a byte count into a human-readable string with a specific base (1024 or 1000).

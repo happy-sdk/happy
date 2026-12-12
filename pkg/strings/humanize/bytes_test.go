@@ -5,6 +5,8 @@
 package humanize
 
 import (
+	"math"
+	"strconv"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -153,5 +155,61 @@ func TestBytesRounding(t *testing.T) {
 	}
 	for _, test := range iec {
 		testutils.Equal(t, test.Want, IBytes(test.In), test.Name)
+	}
+}
+
+func TestParseBytesLargeIntegers(t *testing.T) {
+	tests := []struct {
+		in  string
+		exp uint64
+	}{
+		{"9007199254740993", 9007199254740993},
+		{"9007199254740993 B", 9007199254740993},
+		{"18446744073709551615", math.MaxUint64},
+		{"18446744073709551615 B", math.MaxUint64},
+		{"9223372036854775808", 1 << 63},
+		{"1,000,000", 1000000},
+		{"15 EiB", 15 * EiByte},
+	}
+	for _, p := range tests {
+		got, err := ParseBytes(p.in)
+		if !testutils.NoError(t, err, p.in) {
+			continue
+		}
+		testutils.Equal(t, p.exp, got, p.in)
+	}
+}
+
+func TestParseBytesTooLarge(t *testing.T) {
+	for _, in := range []string{
+		"18446744073709551616",
+		"18446744073709551616 B",
+		"18446744073709551615 kB",
+		"16 EiB",
+		"99999999999999999999999",
+	} {
+		got, err := ParseBytes(in)
+		if err == nil {
+			t.Errorf("expected error for %q, got %v", in, got)
+		}
+	}
+}
+
+func TestParseBytesRoundTrip(t *testing.T) {
+	var values []uint64
+	for _, base := range []uint64{1 << 53, 1 << 63} {
+		for d := uint64(0); d < 5; d++ {
+			values = append(values, base-d, base+d)
+		}
+	}
+	for d := uint64(0); d < 5; d++ {
+		values = append(values, math.MaxUint64-d)
+	}
+	for _, v := range values {
+		got, err := ParseBytes(strconv.FormatUint(v, 10) + " B")
+		if !testutils.NoError(t, err, v) {
+			continue
+		}
+		testutils.Equal(t, v, got)
 	}
 }
