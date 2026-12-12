@@ -300,6 +300,13 @@ func getDependencyIdentifiers(sess *session.Context) (map[string]bool, error) {
 		appModulePath = modFile.Module.Mod.Path
 	}
 
+	appID := ""
+	if appModulePath != "" {
+		if addr, err := address.FromModule("dummy", appModulePath); err == nil {
+			appID = addr.ReverseDNS()
+		}
+	}
+
 	// Convert each dependency module path to reverse DNS identifier
 	if modFile.Require != nil {
 		for _, req := range modFile.Require {
@@ -321,43 +328,29 @@ func getDependencyIdentifiers(sess *session.Context) (map[string]bool, error) {
 		}
 	}
 
+	// A nested module may require a parent module whose identifier prefixes
+	// the app's own. Record the app identifier as false so the longest match
+	// keeps the app's keys out of the dependency set.
+	if appID != "" && !deps[appID] {
+		for id := range deps {
+			if strings.HasPrefix(appID, id+".") {
+				deps[appID] = false
+				break
+			}
+		}
+	}
+
 	return deps, nil
 }
 
 // isDependencyKey determines if a translation key belongs to a dependency package
-// (not the application itself). Returns true if the key's root identifier matches
-// any dependency module identifier.
+// (not the application itself).
 func isDependencyKey(sess *session.Context, key string) (bool, error) {
 	deps, err := getDependencyIdentifiers(sess)
 	if err != nil {
 		return false, err
 	}
-
-	// Check if key starts with any dependency identifier
-	for depID := range deps {
-		if strings.HasPrefix(key, depID+".") {
-			return true, nil
-		}
-	}
-
-	// Also check if the key itself is a dependency identifier
-	if deps[key] {
-		return true, nil
-	}
-
-	// Extract root key and check if it's a dependency
-	parts := strings.Split(key, ".")
-	if len(parts) >= 2 {
-		// Check progressively longer prefixes
-		for i := 2; i <= len(parts); i++ {
-			prefix := strings.Join(parts[:i], ".")
-			if deps[prefix] {
-				return true, nil
-			}
-		}
-	}
-
-	return false, nil
+	return isDependencyKeyForEntry(key, deps)
 }
 
 // getAppSupportedLanguages retrieves the app's configured supported languages from settings.
@@ -400,32 +393,18 @@ func getAppSupportedLanguages(sess *session.Context) []language.Tag {
 	return supportedLangs
 }
 
-// isDependencyKeyForEntry determines if a translation key belongs to a dependency
-// by checking if it matches any identifier in the dependency map. This is an
-// optimized version that accepts a pre-computed dependency map to avoid repeated lookups.
+// isDependencyKeyForEntry determines if a translation key belongs to a dependency.
+// The longest identifier in deps that equals key or prefixes it on a segment
+// boundary decides, so the app's own identifier (stored as false by
+// getDependencyIdentifiers when a required module's identifier is a prefix of
+// it) wins over a shorter required parent module.
 func isDependencyKeyForEntry(key string, deps map[string]bool) (bool, error) {
-	// Check if key starts with any dependency identifier prefix
-	for depID := range deps {
-		if strings.HasPrefix(key, depID+".") {
-			return true, nil
+	best := ""
+	isDep := false
+	for id, dep := range deps {
+		if (key == id || strings.HasPrefix(key, id+".")) && len(id) > len(best) {
+			best, isDep = id, dep
 		}
 	}
-
-	// Check if the key itself is a dependency root identifier
-	if deps[key] {
-		return true, nil
-	}
-
-	// Check progressively longer prefixes of the key to find matching dependency root
-	parts := strings.Split(key, ".")
-	if len(parts) >= 2 {
-		for i := 2; i <= len(parts); i++ {
-			prefix := strings.Join(parts[:i], ".")
-			if deps[prefix] {
-				return true, nil
-			}
-		}
-	}
-
-	return false, nil
+	return isDep, nil
 }

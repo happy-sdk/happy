@@ -481,8 +481,8 @@ func writeJSONMap(path string, m map[string]any) error {
 // segment boundary. If none matches it falls back to extractRootKey.
 func extractRootKeyFromDeps(key string, deps map[string]bool) string {
 	best := ""
-	for id := range deps {
-		if (key == id || strings.HasPrefix(key, id+".")) && len(id) > len(best) {
+	for id, isDep := range deps {
+		if isDep && (key == id || strings.HasPrefix(key, id+".")) && len(id) > len(best) {
 			best = id
 		}
 	}
