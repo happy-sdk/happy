@@ -20,6 +20,13 @@ type Commit struct {
 	author    string
 }
 
+// NewCommit returns a Commit with the given abbreviated hash, full hash,
+// author and raw commit message (subject, body and footers). Use it to build
+// the input of FromCommits without going through ParseGitLog.
+func NewCommit(shortHash, longHash, author, message string) Commit {
+	return Commit{message: message, shortHash: shortHash, longHash: longHash, author: author}
+}
+
 // ParseGitLog parses the output of a `git log` invocation formatted as:
 //
 //	--pretty=format::COMMIT_START:%nSHORT:%h%nLONG:%H%nAUTHOR:%an%nMESSAGE:%B:COMMIT_END:
@@ -90,7 +97,8 @@ var commitRegex = regexp.MustCompile(`^(?P<Type>[A-Za-z]+)(?:\((?P<Scope>[^\)]*)
 
 var footerRegex = regexp.MustCompile(`^[A-Za-z][A-Za-z-]*(: | #)`)
 
-// FromCommits classifies a slice of raw Commits into a Release.
+// FromCommits classifies a slice of raw Commits into a Release. Create the
+// commits with NewCommit.
 func FromCommits(commits []Commit) (*Release, error) {
 	release := &Release{}
 
