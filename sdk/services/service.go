@@ -114,7 +114,7 @@ func (s *Service) OnStop(action action.WithPrevErr) *Service {
 	return s
 }
 
-// OnTick when set will be called every application tick when service is in running state.
+// Tick sets the action called on every application tick while the service is running.
 func (s *Service) Tick(action action.Tick) *Service {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -126,7 +126,7 @@ func (s *Service) Tick(action action.Tick) *Service {
 	return s
 }
 
-// OnTock is called after every tick.
+// Tock sets the action called after every tick while the service is running.
 func (s *Service) Tock(action action.Tock) *Service {
 	s.mu.Lock()
 	defer s.mu.Unlock()

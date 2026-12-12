@@ -192,10 +192,12 @@ type stateJSON struct {
 	Vars  map[string]string `json:"vars"`
 }
 
-// MarshalJSON customizes JSON serialization for State.
+// Vars returns the variables held by the State.
 func (s State) Vars() map[string]vars.Variable {
 	return s.vars
 }
+
+// MarshalJSON customizes JSON serialization for State.
 func (s State) MarshalJSON() ([]byte, error) {
 	vars := make(map[string]string)
 	for key, v := range s.vars {
