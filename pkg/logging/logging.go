@@ -222,7 +222,7 @@ type AdapterConfig struct {
 	Policy        AdapterPolicy // Policy for full buffers (Block or Drop).
 	BatchSize     int           // Max records per batch.
 	FlushInterval time.Duration // Interval for flushing batches (0 = immediate).
-	FlushTimeout  time.Duration // Timout after flush fails if not completed
+	FlushTimeout  time.Duration // Timeout after which Flush fails if not completed; <= 0 means DefaultAdapterFlushTimeout
 	MaxRetries    int           // Max retries for AdapterPolicyBlock.
 	RetryTimeout  time.Duration // Max timeout for retries in AdapterPolicyBlock.
 }

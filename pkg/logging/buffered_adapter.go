@@ -35,10 +35,9 @@ type BufferedAdapter[A Adapter] struct {
 	records            *internal.RingBuffer[Record] // Lock-free ring buffer
 	wg                 sync.WaitGroup               // Wait for worker goroutine
 
-	workerStart      sync.Once
-	stopCh           chan struct{} // Shutdown signal
-	flushCh          chan int64    // Flush signal
-	flushCompletedCh chan int64    // Flush cycle completed signal
+	workerStart sync.Once
+	stopCh      chan struct{}      // Shutdown signal
+	flushCh     chan chan struct{} // Flush signal; the value is closed by the worker when done (nil: no waiter)
 }
 
 // NewBufferedAdapter creates a BufferedAdapter wrapping the given adapter.
@@ -55,19 +54,21 @@ func NewBufferedAdapter[A Adapter](adapter A, adapterConfig AdapterConfig, dropp
 	if adapterConfig.MaxRetries <= 0 {
 		adapterConfig.MaxRetries = 1
 	}
+	if adapterConfig.FlushTimeout <= 0 {
+		adapterConfig.FlushTimeout = DefaultAdapterFlushTimeout
+	}
 	if adapterConfig.RetryTimeout <= 0 {
 		adapterConfig.RetryTimeout = DefaultAdapterRetryTimeout
 	}
 
 	badapter := &BufferedAdapter[A]{
-		config:           adapterConfig,
-		adapter:          adapter,
-		adapterName:      fmt.Sprintf("%T", adapter),
-		records:          internal.NewRingBuffer[Record](uint64(adapterConfig.BufferSize)),
-		droppedCounter:   droppedCounter,
-		stopCh:           make(chan struct{}),
-		flushCh:          make(chan int64),
-		flushCompletedCh: make(chan int64),
+		config:         adapterConfig,
+		adapter:        adapter,
+		adapterName:    fmt.Sprintf("%T", adapter),
+		records:        internal.NewRingBuffer[Record](uint64(adapterConfig.BufferSize)),
+		droppedCounter: droppedCounter,
+		stopCh:         make(chan struct{}),
+		flushCh:        make(chan chan struct{}),
 	}
 	_, badapter.adapterAcceptsHTTP = badapter.adapter.(AdapterWithHTTPHandle)
 	if !badapter.adapterAcceptsHTTP {
@@ -221,18 +222,25 @@ func (b *BufferedAdapter[A]) Flush() error {
 	}
 	flushStarted := time.Now()
 
-	fts := time.Now().UnixNano()
-	b.flushCh <- fts
-	timeout := time.After(b.config.FlushTimeout)
-	for {
-		select {
-		case cfts := <-b.flushCompletedCh:
-			if cfts == fts {
-				return nil
-			}
-		case <-timeout:
-			return fmt.Errorf("flush timed out after %v", time.Since(flushStarted))
-		}
+	// done is closed by the worker; closing never blocks, so a Flush that
+	// has timed out cannot wedge the worker.
+	done := make(chan struct{})
+	timer := time.NewTimer(b.config.FlushTimeout)
+	defer timer.Stop()
+	select {
+	case b.flushCh <- done:
+	case <-b.stopCh:
+		return ErrAdapterDisposed
+	case <-timer.C:
+		return fmt.Errorf("flush timed out after %v", time.Since(flushStarted))
+	}
+	select {
+	case <-done:
+		return nil
+	case <-b.stopCh:
+		return ErrAdapterDisposed
+	case <-timer.C:
+		return fmt.Errorf("flush timed out after %v", time.Since(flushStarted))
 	}
 }
 
@@ -244,8 +252,6 @@ func (b *BufferedAdapter[A]) Dispose() error {
 
 	close(b.stopCh)
 	b.wg.Wait()
-	close(b.flushCh)
-	close(b.flushCompletedCh)
 
 	if disposable, ok := b.adapter.(DisposableAdapter); ok {
 		if err := disposable.Dispose(); err != nil {
@@ -276,13 +282,10 @@ func (b *BufferedAdapter[A]) worker() {
 				continue
 			}
 			b.processRecordsBatch(b.records.TakeBatch(min(available, b.config.BatchSize)))
-		case flushId, ok := <-b.flushCh:
-			if !ok {
-				continue
-			}
+		case done := <-b.flushCh:
 			if b.records.Len() == 0 && b.queueLen.Load() == 0 {
-				if flushId > 0 {
-					b.flushCompletedCh <- flushId
+				if done != nil {
+					close(done)
 				}
 				continue
 			}
@@ -299,8 +302,8 @@ func (b *BufferedAdapter[A]) worker() {
 				runtime.Gosched()
 				goto collect
 			}
-			if flushId > 0 {
-				b.flushCompletedCh <- flushId
+			if done != nil {
+				close(done)
 			}
 		case <-b.stopCh:
 			return
@@ -319,7 +322,7 @@ func (b *BufferedAdapter[A]) tryToBuffer(record Record) (err error) {
 		return ErrAdapterBufferFull
 	}
 	select {
-	case b.flushCh <- 0:
+	case b.flushCh <- nil:
 	default: // flush signal already pending
 	}
 	return ErrAdapterBufferFullRetry
