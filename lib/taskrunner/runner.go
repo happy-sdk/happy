@@ -19,6 +19,7 @@ import (
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	xterm "github.com/charmbracelet/x/term"
 	"github.com/google/uuid"
 )
 
@@ -38,6 +39,41 @@ var newProgram = func(m tea.Model, opts ...tea.ProgramOption) *tea.Program {
 // pipe whose Close returns an error, deterministically instead of needing to
 // provoke either for real.
 var newPipe = os.Pipe
+
+// isTerminal reports whether f is a terminal. It is a variable so tests can
+// control the environment probe.
+var isTerminal = func(f *os.File) bool {
+	return f != nil && xterm.IsTerminal(f.Fd())
+}
+
+// hasInputTTY reports whether bubbletea can read keyboard input: stdin is a
+// terminal, or a controlling terminal (/dev/tty) can be opened.
+var hasInputTTY = func() bool {
+	if isTerminal(os.Stdin) {
+		return true
+	}
+	f, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	if err != nil {
+		return false
+	}
+	_ = f.Close()
+	return true
+}
+
+// programOptions returns the bubbletea options for the given environment.
+// Without an input terminal it disables input (instead of failing to open
+// /dev/tty), and without an output terminal it disables the renderer, so the
+// runner works in CI, containers, pipes and cron.
+func programOptions(inputTTY, outputTTY bool) []tea.ProgramOption {
+	opts := []tea.ProgramOption{tea.WithFPS(120)}
+	if !inputTTY {
+		opts = append(opts, tea.WithInput(nil))
+	}
+	if !outputTTY {
+		opts = append(opts, tea.WithoutRenderer())
+	}
+	return opts
+}
 
 type Runner struct {
 	tasks         []Task
@@ -126,7 +162,7 @@ func (tr *Runner) Run() error {
 	// Start bubbletea program
 	tr.model.progressTotalSteps = float64(tr.model.totalTasks) * progressTaskSteps
 
-	tr.program = newProgram(tr.model, tea.WithFPS(120))
+	tr.program = newProgram(tr.model, programOptions(hasInputTTY(), isTerminal(originalStdout))...)
 
 	// Start output capture goroutine
 	os.Stdout = pw

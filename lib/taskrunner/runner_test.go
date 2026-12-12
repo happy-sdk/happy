@@ -444,3 +444,35 @@ func TestRunnerRunLongOutputLine(t *testing.T) {
 	testutils.Assert(t, gotLong, "expected long line to be forwarded")
 	testutils.Assert(t, gotAfter, "expected later line to be forwarded")
 }
+
+func TestProgramOptionsFallback(t *testing.T) {
+	// Each option is opaque, so assert on the count: FPS always, plus one per
+	// missing terminal.
+	for _, tc := range []struct {
+		name        string
+		in, out     bool
+		wantOptions int
+	}{
+		{"tty both", true, true, 1},
+		{"no input tty", false, true, 2},
+		{"no output tty", true, false, 2},
+		{"neither", false, false, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testutils.Equal(t, tc.wantOptions, len(programOptions(tc.in, tc.out)))
+		})
+	}
+}
+
+// TestRunWithoutTTY runs the real tea.NewProgram (no newProgram hook) with
+// the environment probes reporting no terminal.
+func TestRunWithoutTTY(t *testing.T) {
+	oldIn, oldTerm := hasInputTTY, isTerminal
+	hasInputTTY = func() bool { return false }
+	isTerminal = func(*os.File) bool { return false }
+	t.Cleanup(func() { hasInputTTY, isTerminal = oldIn, oldTerm })
+
+	tr := New("root")
+	tr.Add("task", func(ex *Executor) (res Result) { return Success("ok") })
+	testutils.NoError(t, tr.Run())
+}
