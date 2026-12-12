@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 func TestActivation(t *testing.T) {
@@ -306,4 +308,23 @@ func TestSlash0NoHang(t *testing.T) {
 	if err == nil {
 		t.Error("expected an error on 0 increment")
 	}
+}
+
+func TestScheduleSpecNilLocation(t *testing.T) {
+	s := &ScheduleSpec{Second: 1, Minute: 1, Hour: 1, Dom: all(dom), Month: all(months), Dow: all(dow)}
+	zone := time.FixedZone("X", 3600)
+	from := time.Date(2020, 1, 1, 0, 30, 0, 0, zone)
+	want := time.Date(2020, 1, 2, 0, 0, 0, 0, zone)
+
+	var got time.Time
+	panicked := func() (v any) {
+		defer func() { v = recover() }()
+		got = s.Next(from)
+		return nil
+	}()
+	if !testutils.Assert(t, panicked == nil, "Next panicked with nil Location: %v", panicked) {
+		return
+	}
+	testutils.Assert(t, got.Equal(want), "Next = %v, want %v", got, want)
+	testutils.Assert(t, got.Location() == zone, "Next location = %v, want %v", got.Location(), zone)
 }

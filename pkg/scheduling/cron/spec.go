@@ -13,7 +13,8 @@ import (
 type ScheduleSpec struct {
 	Second, Minute, Hour, Dom, Month, Dow uint64
 
-	// Override location for this schedule.
+	// Location overrides the time zone for this schedule. A nil Location
+	// (or time.Local) means the location of the time passed to Next is used.
 	Location *time.Location
 
 	Disabled bool
@@ -73,11 +74,10 @@ func (s *ScheduleSpec) Next(t time.Time) time.Time {
 	// Convert to schedule's timezone, preserving original timezone for return.
 	origLocation := t.Location()
 	loc := s.Location
-	if loc == time.Local {
+	if loc == nil || loc == time.Local {
 		loc = t.Location()
-	}
-	if s.Location != time.Local {
-		t = t.In(s.Location)
+	} else {
+		t = t.In(loc)
 	}
 
 	// Start at the next second.
