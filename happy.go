@@ -15,16 +15,12 @@
 package happy
 
 import (
-	"errors"
-
 	"github.com/happy-sdk/happy/pkg/settings"
 	"github.com/happy-sdk/happy/sdk/api"
 	"github.com/happy-sdk/happy/sdk/app"
 	"github.com/happy-sdk/happy/sdk/services"
 	"github.com/happy-sdk/happy/sdk/session"
 )
-
-var ErrNotImplemented = errors.New("not implemented")
 
 // New creates a new Happy application. c may be nil to use all default
 // settings. Any extend settings are merged into c, letting addons or the
