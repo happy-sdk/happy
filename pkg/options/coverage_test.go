@@ -214,11 +214,11 @@ func TestBuiltinValidators(t *testing.T) {
 		return
 	}
 	opt := spec.Get("k")
-	testutils.NoError(t, OptionNoopValueValidator(opt, opt.Value()))
-	testutils.NoError(t, OptionValidatorNotEmpty(opt, opt.Value()))
+	testutils.NoError(t, OptionNoopValueValidator(opt))
+	testutils.NoError(t, OptionValidatorNotEmpty(opt))
 
 	empty := newOption(vars.EmptyVariable, vars.EmptyVariable, false, 0, "")
-	testutils.ErrorIs(t, OptionValidatorNotEmpty(*empty, empty.Value()), ErrOption)
+	testutils.ErrorIs(t, OptionValidatorNotEmpty(*empty), ErrOption)
 }
 
 func TestAddDefaultParserError(t *testing.T) {
@@ -249,4 +249,21 @@ func TestValidatorSeesParsedDefault(t *testing.T) {
 		return
 	}
 	testutils.Equal(t, "X", opts.Get("k").Value().String())
+}
+
+func TestBuiltinValidatorsWithSpec(t *testing.T) {
+	spec, err := New("test",
+		NewOption("k", "v").Validator(OptionValidatorNotEmpty),
+		NewOption("n", "v").Validator(OptionNoopValueValidator),
+	)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	opts, err := spec.Seal()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.NoError(t, opts.Set("k", "x"))
+	testutils.ErrorIs(t, opts.Set("k", ""), ErrOption)
+	testutils.NoError(t, opts.Set("n", ""))
 }

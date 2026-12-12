@@ -40,8 +40,14 @@ type (
 )
 
 const (
+	// Mutable marks an option that can be set repeatedly. It is the default
+	// when no flags are given.
 	Mutable Flag = 1 << iota
+	// ReadOnly marks an option whose value can not be changed after it is
+	// defined; Set returns ErrOptionReadOnly.
 	ReadOnly
+	// Once marks an option that can be set only one time; further Set calls
+	// return ErrOptionOnce.
 	Once
 )
 
@@ -61,13 +67,14 @@ type noCopy struct{}
 func (*noCopy) Lock()   {}
 func (*noCopy) Unlock() {}
 
-// OptionNoopValueValidator provides no validation for option value.
-var OptionNoopValueValidator = func(opt Option, newval Value) error {
+// OptionNoopValueValidator is a ValueValidator that accepts any value.
+var OptionNoopValueValidator ValueValidator = func(opt Option) error {
 	return nil
 }
 
-// OptionValidatorNotEmpty validates that option value is not empty.
-var OptionValidatorNotEmpty = func(opt Option, newval Value) error {
+// OptionValidatorNotEmpty is a ValueValidator that rejects an empty value.
+// The validator is called with the option already holding the new value.
+var OptionValidatorNotEmpty ValueValidator = func(opt Option) error {
 	if opt.Value().Empty() {
 		return fmt.Errorf("%w: %s value can not be empty", ErrOption, opt.Key())
 	}
@@ -101,6 +108,8 @@ func NewValue(v any) (Value, error) {
 	return val, nil
 }
 
+// Add adds option specs to the Spec. It returns an error if the Spec is sealed
+// or an option is invalid.
 func (spec *Spec) Add(opts ...*OptionSpec) error {
 	spec.mu.Lock()
 	defer spec.mu.Unlock()
@@ -254,6 +263,9 @@ func (spec *Spec) Extend(others ...*Spec) error {
 
 	return nil
 }
+
+// Set sets option value by key before the Spec is sealed. It returns an error
+// if the Spec is sealed, or if Options.Set rejects the value.
 func (spec *Spec) Set(key string, val any) error {
 	spec.mu.Lock()
 	defer spec.mu.Unlock()
@@ -281,6 +293,8 @@ func (spec *Spec) Get(key string) Option {
 	return spec.opts.Get(key)
 }
 
+// Seal finalizes the Spec and returns Options. Options not set get their
+// default value. After Seal, Add and Set fail; sealing twice is an error.
 func (spec *Spec) Seal() (*Options, error) {
 	spec.mu.Lock()
 	defer spec.mu.Unlock()
@@ -426,6 +440,10 @@ func (opts *Options) All() iter.Seq[Option] {
 	}
 }
 
+// Set parses, validates and stores the value of option key. It fails with
+// ErrOptionNotExists for unknown keys (unless a wildcard matches),
+// ErrOptionReadOnly for ReadOnly options, ErrOptionOnce when a Once option is
+// already set, or the parser or validator error.
 func (opts *Options) Set(key string, val any) error {
 	opts.mu.Lock()
 	defer opts.mu.Unlock()
@@ -605,6 +623,7 @@ func (o *OptionSpec) Validator(validator ValueValidator) *OptionSpec {
 	return o
 }
 
+// Flags sets option behavior flags: Mutable, ReadOnly or Once.
 func (o *OptionSpec) Flags(flags Flags) *OptionSpec {
 	o.flags = flags
 	return o
