@@ -2,6 +2,13 @@
 //
 // Copyright © 2017 The Happy Authors
 
+// Package ansicolor builds ANSI SGR escape sequences for colouring and styling
+// terminal text, and strips escape sequences from text again.
+//
+//	theme := ansicolor.New()
+//	fmt.Println(ansicolor.Text("done", theme.Success, ansicolor.InvalidColor, ansicolor.Bold))
+//	fmt.Println(ansicolor.Format("note", ansicolor.Underline))
+//	fmt.Println(ansicolor.StrippedString(ansicolor.Style{FG: ansicolor.HEX("#f00")}.String("plain")))
 package ansicolor
 
 import (
@@ -13,23 +20,40 @@ import (
 )
 
 var (
+	// ErrInvalidHex is the error carried by a Color built from a malformed HEX code.
 	ErrInvalidHex = errors.New("invalid HEX color code")
-	InvalidColor  = Color{valid: false}
+	// InvalidColor is the zero Color; it is not valid and renders no colour.
+	InvalidColor = Color{valid: false}
 )
 
+// Flag is a bit set of SGR text attributes. Flags are combined with bitwise OR.
+// Reset is not special: it is just another flag, rendered as SGR parameter 0
+// at its position in the sequence, not a way to clear other flags.
 type Flag uint32
 
+// Text attribute flags.
 const (
+	// Reset is SGR 0.
 	Reset Flag = 1 << iota
+	// Bold SGR 1.
 	Bold
+	// Faint SGR 2.
 	Faint
+	// Italic SGR 3.
 	Italic
+	// Underline SGR 4.
 	Underline
+	// Reverse SGR 7, swaps foreground and background.
 	Reverse
+	// Conceal SGR 8, hides the text.
 	Conceal
-	Strike // CrossedOut
+	// Strike is SGR 9 (crossed out).
+	Strike
+	// Overlined is SGR 53.
 	Overlined
+	// BrightForeground is SGR 97; see Text for when it applies.
 	BrightForeground
+	// BrightBackground is SGR 107; see Text for when it applies.
 	BrightBackground
 )
 
@@ -71,6 +95,7 @@ var ansiflags = map[Flag]string{
 	BrightBackground: "107",
 }
 
+// New returns the default Theme.
 func New() Theme {
 	return Theme{
 		Primary:        RGB(255, 237, 86),
@@ -169,6 +194,7 @@ func Text(text string, fg, bg Color, flags Flag) string {
 	return string(result)
 }
 
+// Format wraps text in an SGR sequence for the given flags only.
 func Format(text string, fmtf Flag) string {
 	return Style{Format: fmtf}.String(text)
 }
@@ -220,6 +246,7 @@ func HEX(hex string) (c Color) {
 	return
 }
 
+// RGB returns a valid Color with the given red, green and blue components.
 func RGB(r, g, b byte) Color {
 	c := Color{rgb: color.RGBA{r, g, b, 0xff}}
 	c.fg = toAnsi(c.rgb, '3')
@@ -228,16 +255,20 @@ func RGB(r, g, b byte) Color {
 	return c
 }
 
+// Style combines a foreground, a background and flags.
 type Style struct {
 	FG     Color
 	BG     Color
 	Format Flag
 }
 
+// String renders text with the style, see Text.
 func (s Style) String(text string) string {
 	return Text(text, s.FG, s.BG, s.Format)
 }
 
+// Color is a 24-bit colour usable as foreground or background. The zero value
+// is not valid.
 type Color struct {
 	valid bool
 	rgb   color.RGBA
@@ -246,18 +277,22 @@ type Color struct {
 	err   error
 }
 
+// RGB returns the colour components.
 func (c Color) RGB() color.RGBA {
 	return c.rgb
 }
 
+// Err returns the error from parsing, if any.
 func (c Color) Err() error {
 	return c.err
 }
 
+// Valid reports whether the colour can be rendered.
 func (c Color) Valid() bool {
 	return c.valid
 }
 
+// Theme is a named set of colours for common message kinds.
 type Theme struct {
 	Primary        Color // Primary color for standard text
 	Secondary      Color // Secondary color for accentuating text
@@ -319,17 +354,20 @@ func init() {
 	})()
 }
 
+// StringHEX returns the hexadecimal encoding of str, useful to inspect escapes.
 func StringHEX(str string) (hex string) {
 	return fmt.Sprintf("%x", []byte(str))
 }
 
-// ansiRegex matches ESC[ followed by any characters until 'm', i.e. an SGR
-// ANSI escape sequence. Compiled once at package init since StrippedString
-// is meant to be called on every line of terminal output.
-var ansiRegex = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+// ansiRegex matches CSI sequences (ESC [ params intermediates final, which
+// includes SGR, cursor movement and erase) and OSC sequences (ESC ] ... ended
+// by BEL or ESC \, such as hyperlinks). Compiled once at package init since
+// StrippedString is meant to be called on every line of terminal output.
+var ansiRegex = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
 
-// StrippedString return clean string all
-// ANSI escape sequences removed.
+// StrippedString returns str with CSI sequences (SGR colour/style, cursor
+// movement, erase and so on) and OSC sequences (such as hyperlinks) removed.
+// Other escape sequences, and an unterminated OSC, are left untouched.
 func StrippedString(str string) (stripped string) {
 	return ansiRegex.ReplaceAllString(str, "")
 }

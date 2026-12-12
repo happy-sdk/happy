@@ -275,3 +275,20 @@ func TestTextMultiDigitFlags(t *testing.T) {
 		})
 	}
 }
+
+func TestStrippedStringCSIAndOSC(t *testing.T) {
+	tests := map[string]struct{ in, want string }{
+		"sgr":        {"\x1b[38;2;1;2;3mx\x1b[0m", "x"},
+		"erase":      {"a\x1b[1Kb\x1b[2Jc", "abc"},
+		"cursor":     {"\x1b[10;5Hx\x1b[?25l", "x"},
+		"osc bel":    {"\x1b]8;;http://u\x07link\x1b]8;;\x07", "link"},
+		"osc st":     {"\x1b]0;title\x1b\\x", "x"},
+		"plain":      {"plain", "plain"},
+		"unfinished": {"x\x1b]8;;u", "x\x1b]8;;u"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			testutils.Equal(t, tt.want, StrippedString(tt.in))
+		})
+	}
+}
