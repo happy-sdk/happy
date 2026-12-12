@@ -13,9 +13,6 @@ import (
 )
 
 var (
-	// whitespaceRe matches any run of Unicode whitespace (spaces, tabs,
-	// newlines, etc.), which is folded to a single separator.
-	whitespaceRe = regexp.MustCompile(`[\s]+`)
 	// separatorRunRe collapses any run of hyphens/underscores -- including
 	// mixed runs like "-_" -- into a single hyphen.
 	separatorRunRe = regexp.MustCompile(`[-_]+`)
@@ -90,6 +87,13 @@ var foldDiacritics = map[rune]string{
 func Create(input string) string {
 	var b strings.Builder
 	for _, r := range input {
+		// Go's regexp \s is ASCII-only, so detect Unicode whitespace (NBSP,
+		// em space, ideographic space, ...) here; separatorRunRe folds the
+		// resulting hyphens into a single one.
+		if unicode.IsSpace(r) {
+			b.WriteByte('-')
+			continue
+		}
 		if folded, ok := foldDiacritics[r]; ok {
 			b.WriteString(folded)
 			continue
@@ -97,7 +101,7 @@ func Create(input string) string {
 		b.WriteRune(unicode.ToLower(r))
 	}
 
-	str := whitespaceRe.ReplaceAllString(b.String(), "-")
+	str := b.String()
 	// Collapse separator runs (including mixed "-_" runs) to a single
 	// hyphen before stripping invalid characters, since the strip step
 	// doesn't treat "_" as valid on its own.
