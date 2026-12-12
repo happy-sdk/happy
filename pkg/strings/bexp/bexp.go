@@ -269,6 +269,10 @@ func expandSequence(n []string, isAlphaSequence bool) (result []string, ok bool)
 		if !ok {
 			return nil, false
 		}
+		if step == 0 {
+			// "-0", "-00", etc. parse to zero as well; see expand.
+			return nil, false
+		}
 		incr = absUint64(step)
 	}
 

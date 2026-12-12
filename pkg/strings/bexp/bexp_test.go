@@ -500,6 +500,9 @@ func TestParseZeroStepSequence(t *testing.T) {
 		"{1..10..0}",
 		"{1..10..00}",
 		"{a..z..0}",
+		"{1..3..-0}",
+		"{1..3..-00}",
+		"{a..c..-0}",
 	}
 	for _, pattern := range tests {
 		t.Run(pattern, func(t *testing.T) {
