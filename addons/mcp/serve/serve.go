@@ -335,9 +335,18 @@ func (s *Server) registerTool(r *discovery.Repo, t discovery.Tool) {
 		InputSchema: t.InputSchema(),
 	}
 
+	validator, err := newInputValidator(tool.InputSchema.(map[string]any))
+	if err != nil {
+		s.logf("skipping %s: invalid input schema: %v", name, err)
+		return
+	}
+
 	s.mcp.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		args, err := decodeArgs(req)
 		if err != nil {
+			return errorResult("%s", err.Error()), nil
+		}
+		if err := validator.validate(args); err != nil {
 			return errorResult("%s", err.Error()), nil
 		}
 

@@ -238,6 +238,17 @@ the caller omitted renders empty, which is how optional arguments stay
 optional; a placeholder naming a field the schema **never declares** is a
 manifest bug and fails loudly.
 
+Arguments are validated against `input` before anything runs: `required`,
+`type`, `enum`, `pattern` and the rest of JSON Schema are enforced, and a
+failing call returns an error without executing the command.
+
+A string that starts with `-` would become its own argv entry and be read as an
+option (`--output=/x`, `-c core.pager=...`), so it is **rejected** unless that
+property declares a `pattern`; the pattern is then the manifest's explicit
+statement of what may be passed. Prefer a pattern that cannot match a leading
+`-` (such as `^[A-Za-z0-9_./][^ ]*$`). The same applies to string items of an
+array property (the pattern is read from `items`).
+
 Tools are exposed as `<namespace>__<name>`.
 
 A repository may instead delegate to a server it ships itself:
@@ -259,6 +270,8 @@ point, and it is also the risk, so execution is deliberately narrow:
 - **Inputs are data.** They interpolate into separate argv entries, never into
   a command line, so shell metacharacters in an argument are inert.
 - **Only declared inputs** may be referenced.
+- **Inputs are validated** against the declared schema, and values starting
+  with `-` are refused unless a `pattern` allows them.
 - **Confined.** `cwd` must resolve inside the declaring repository.
 - **Bounded.** Every run has a timeout and is killed as a process group, so a
   command that spawns children does not leave them behind.

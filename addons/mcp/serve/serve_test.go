@@ -529,3 +529,66 @@ func TestInstructionsToolDoesNotFollowSymlinkOutside(t *testing.T) {
 	testutils.Assert(t, !strings.Contains(textOf(res), "TOPSECRET"), "leaked: %q", textOf(res))
 	testutils.Assert(t, strings.Contains(callText(t, session, Namespace+"__doctor"), "escapes the repository"))
 }
+
+const validatedManifest = `
+version: "1"
+namespace: val
+tools:
+  - name: run
+    title: Run
+    description: Echo inputs.
+    input:
+      type: object
+      required: [mod]
+      properties:
+        mod:
+          type: string
+        level:
+          type: integer
+        kind:
+          type: string
+          enum: [a, b]
+        flag:
+          type: string
+          pattern: "^-[a-z]+$"
+    exec:
+      command: ["echo", "ran"]
+      args:
+        - if: "{{ .mod }}"
+          add: ["{{ .mod }}"]
+`
+
+func TestToolArgumentValidation(t *testing.T) {
+	session, _ := collisionServer(t, map[string]string{"val": validatedManifest})
+	tests := []struct {
+		name string
+		args map[string]any
+		want string // substring of an error; empty means success
+	}{
+		{"ok", map[string]any{"mod": "x", "level": 3, "kind": "a"}, ""},
+		{"missing required", map[string]any{"kind": "a"}, "invalid arguments"},
+		{"wrong type", map[string]any{"mod": "x", "level": "high"}, "invalid arguments"},
+		{"object value", map[string]any{"mod": map[string]any{"a": 1}}, "invalid arguments"},
+		{"enum violation", map[string]any{"mod": "x", "kind": "c"}, "invalid arguments"},
+		{"dash prefixed", map[string]any{"mod": "--output=/x"}, "must not start with"},
+		{"dash prefixed with pattern", map[string]any{"mod": "x", "flag": "-v"}, ""},
+		{"pattern violation", map[string]any{"mod": "x", "flag": "-V"}, "invalid arguments"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "val__run", Arguments: tc.args})
+			if !testutils.NoError(t, err) {
+				t.FailNow()
+			}
+			out := textOf(res)
+			if tc.want == "" {
+				testutils.Assert(t, !res.IsError, "unexpected error: %s", out)
+				testutils.Assert(t, strings.Contains(out, "ran"), "did not run: %s", out)
+				return
+			}
+			testutils.Assert(t, res.IsError, "expected error, got %s", out)
+			testutils.Assert(t, strings.Contains(out, tc.want), "error %q lacks %q", out, tc.want)
+			testutils.Assert(t, !strings.Contains(out, "ran"), "command ran: %s", out)
+		})
+	}
+}
