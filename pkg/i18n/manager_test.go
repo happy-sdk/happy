@@ -17,6 +17,7 @@ import (
 )
 
 func TestManager_Reload_NotInitialized(t *testing.T) {
+	restoreState(t)
 	// Create a new manager that's not initialized
 	m := newManager()
 
@@ -27,6 +28,7 @@ func TestManager_Reload_NotInitialized(t *testing.T) {
 }
 
 func TestManager_Reload_WithQueue(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Queue translations
@@ -41,6 +43,7 @@ func TestManager_Reload_WithQueue(t *testing.T) {
 }
 
 func TestManager_Reload_DifferentLanguages(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register multiple languages
@@ -61,6 +64,7 @@ func TestManager_Reload_DifferentLanguages(t *testing.T) {
 }
 
 func TestManager_GetPrinterFor_Cached(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register language
@@ -79,6 +83,7 @@ func TestManager_GetPrinterFor_Cached(t *testing.T) {
 }
 
 func TestManager_GetPrinterFor_CurrentLang(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Set language to French
@@ -95,6 +100,7 @@ func TestManager_GetPrinterFor_CurrentLang(t *testing.T) {
 }
 
 func TestManager_GetPrinterFor_FallbackLang(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Get printer for fallback language
@@ -107,6 +113,7 @@ func TestManager_GetPrinterFor_FallbackLang(t *testing.T) {
 }
 
 func TestManager_RegisterTranslation_WithPrefix(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register with prefix using RegisterTranslation (which uses empty prefix)
@@ -125,6 +132,7 @@ func TestManager_RegisterTranslation_WithPrefix(t *testing.T) {
 }
 
 func TestManager_RegisterTranslation_CatalogMessage(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register catalog.Message type
@@ -137,6 +145,7 @@ func TestManager_RegisterTranslation_CatalogMessage(t *testing.T) {
 }
 
 func TestManager_RegisterTranslation_NestedMap(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register nested map
@@ -156,6 +165,7 @@ func TestManager_RegisterTranslation_NestedMap(t *testing.T) {
 }
 
 func TestManager_QueueTranslation_OverwriteRegistered(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register translation first (this triggers reload automatically)
@@ -178,6 +188,7 @@ func TestManager_QueueTranslation_OverwriteRegistered(t *testing.T) {
 }
 
 func TestManager_ExtractRootKey(t *testing.T) {
+	restoreState(t)
 	m := newManager()
 
 	tests := []struct {
@@ -199,6 +210,7 @@ func TestManager_ExtractRootKey(t *testing.T) {
 }
 
 func TestManager_GetAllTranslations_NotInitialized(t *testing.T) {
+	restoreState(t)
 	// Create new manager (not initialized)
 	m := newManager()
 
@@ -207,6 +219,7 @@ func TestManager_GetAllTranslations_NotInitialized(t *testing.T) {
 }
 
 func TestManager_GetAllTranslations_WithRootKeys(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register translations with root keys
@@ -234,6 +247,7 @@ func TestManager_GetAllTranslations_WithRootKeys(t *testing.T) {
 }
 
 func TestManager_GetTranslationReport_Empty(t *testing.T) {
+	restoreState(t)
 	// Create new manager (not initialized)
 	m := newManager()
 	m.initialized = true
@@ -245,6 +259,7 @@ func TestManager_GetTranslationReport_Empty(t *testing.T) {
 }
 
 func TestManager_GetSupported(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register additional languages
@@ -256,6 +271,7 @@ func TestManager_GetSupported(t *testing.T) {
 }
 
 func TestManager_AddToDictionary_Overwrite(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register initial translation
@@ -269,6 +285,7 @@ func TestManager_AddToDictionary_Overwrite(t *testing.T) {
 }
 
 func TestManager_RegisterTranslation_UnsupportedType(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Try to register unsupported type
@@ -277,6 +294,7 @@ func TestManager_RegisterTranslation_UnsupportedType(t *testing.T) {
 }
 
 func TestManager_Reload_ErrorHandling(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Queue invalid translation (will cause error during reload)
@@ -298,6 +316,7 @@ func TestManager_Reload_ErrorHandling(t *testing.T) {
 }
 
 func TestManager_GetPrinterFor_CacheMiss(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = RegisterTranslation(language.German, "test.key", "Wert")
 	printer, err := GetPrinterFor(language.German)
@@ -308,6 +327,7 @@ func TestManager_GetPrinterFor_CacheMiss(t *testing.T) {
 }
 
 func TestManager_RegisterTranslation_WithNestedPrefix(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	translations := map[string]any{
 		"prefix": map[string]any{
@@ -323,6 +343,7 @@ func TestManager_RegisterTranslation_WithNestedPrefix(t *testing.T) {
 }
 
 func TestManager_RegisterTranslation_EmptyRootKey(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := RegisterTranslation(language.English, "short.key", "Value")
 	testutils.NoError(t, err)
@@ -331,6 +352,7 @@ func TestManager_RegisterTranslation_EmptyRootKey(t *testing.T) {
 }
 
 func TestManager_QueueTranslation_NewDictionary(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := QueueTranslation(language.Italian, "new.key", "Nuovo Valore")
 	testutils.NoError(t, err)
@@ -339,6 +361,7 @@ func TestManager_QueueTranslation_NewDictionary(t *testing.T) {
 }
 
 func TestManager_QueueTranslation_NilQueue(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := QueueTranslation(language.Portuguese, "queue.key", "Valor")
 	testutils.NoError(t, err)
@@ -347,6 +370,7 @@ func TestManager_QueueTranslation_NilQueue(t *testing.T) {
 }
 
 func TestManager_GetAllTranslations_NilFallbackDict(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = RegisterTranslation(language.French, "frenchonly.key", "Seulement Français")
 	entries := GetAllTranslations()
@@ -361,6 +385,7 @@ func TestManager_GetAllTranslations_NilFallbackDict(t *testing.T) {
 }
 
 func TestManager_GetAllTranslations_PrinterFallbackForFallback(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = RegisterTranslation(language.English, "printerfallback.key", "Printer Fallback Value")
 	entries := GetAllTranslations()
@@ -375,6 +400,7 @@ func TestManager_GetAllTranslations_PrinterFallbackForFallback(t *testing.T) {
 }
 
 func TestManager_GetAllTranslations_PrinterTranslationForLang(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = RegisterTranslation(language.English, "printerlang.key", "English")
 	_ = RegisterTranslation(language.Spanish, "printerlang.key", "Español")
@@ -390,6 +416,7 @@ func TestManager_GetAllTranslations_PrinterTranslationForLang(t *testing.T) {
 }
 
 func TestManager_GetAllTranslations_ExtractRootKeyFallback(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = RegisterTranslation(language.English, "com.github.test.new.key", "Value")
 	entries := GetAllTranslations()
@@ -404,6 +431,7 @@ func TestManager_GetAllTranslations_ExtractRootKeyFallback(t *testing.T) {
 }
 
 func TestManager_ExtractRootKey_EdgeCases(t *testing.T) {
+	restoreState(t)
 	m := newManager()
 	tests := []struct {
 		name     string
@@ -428,6 +456,7 @@ func TestManager_ExtractRootKey_EdgeCases(t *testing.T) {
 }
 
 func TestManager_RegisterTranslation_CatalogMessageSlice(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	msgs := []catalog.Message{
 		catalog.String("Message 1"),
@@ -438,6 +467,7 @@ func TestManager_RegisterTranslation_CatalogMessageSlice(t *testing.T) {
 }
 
 func TestManager_RegisterTranslation_ShouldSupportPath(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := RegisterTranslation(language.Dutch, "dutch.key", "Nederlandse Waarde")
 	testutils.NoError(t, err)
@@ -445,6 +475,7 @@ func TestManager_RegisterTranslation_ShouldSupportPath(t *testing.T) {
 }
 
 func TestManager_GetPrinterFor_PrinterCacheNil(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = RegisterTranslation(language.Russian, "test.key", "Значение")
 	printer, err := GetPrinterFor(language.Russian)
@@ -455,6 +486,7 @@ func TestManager_GetPrinterFor_PrinterCacheNil(t *testing.T) {
 }
 
 func TestManager_GetAllTranslations_PrinterError(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = RegisterTranslation(language.English, "errorlang.key", "Value")
 	entries := GetAllTranslations()
@@ -469,6 +501,7 @@ func TestManager_GetAllTranslations_PrinterError(t *testing.T) {
 }
 
 func TestManager_GetTranslationReport_AllTranslated(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = RegisterTranslation(language.English, "alltrans.key1", "Value 1")
 	_ = RegisterTranslation(language.English, "alltrans.key2", "Value 2")
@@ -484,6 +517,7 @@ func TestManager_GetTranslationReport_AllTranslated(t *testing.T) {
 }
 
 func TestManager_GetTranslationReport_NoRootKeys(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	translations := map[string]any{
 		"flat": map[string]any{
@@ -497,11 +531,13 @@ func TestManager_GetTranslationReport_NoRootKeys(t *testing.T) {
 }
 
 func TestManager_Reload_QueueNil(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	Reload()
 }
 
 func TestManager_RegisterTranslation_MapNestedError(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	translations := map[string]any{
 		"nested": map[string]any{
@@ -513,6 +549,7 @@ func TestManager_RegisterTranslation_MapNestedError(t *testing.T) {
 }
 
 func TestManager_SetCurrentLanguage_NotSupported(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// Test setCurrentLanguage when language is not supported
 	m := newManager()
@@ -523,6 +560,7 @@ func TestManager_SetCurrentLanguage_NotSupported(t *testing.T) {
 }
 
 func TestQueueTranslations_Overwrite(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// Test queueTranslations allows overwriting existing keys
 	_ = QueueTranslation(language.English, "duplicate.queue.key", "Value 1")
@@ -541,6 +579,7 @@ func TestQueueTranslations_Overwrite(t *testing.T) {
 }
 
 func TestSetLanguage_NotSupported(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// Test setLanguage when language is not supported
 	err := SetLanguage(language.Japanese)
@@ -549,6 +588,7 @@ func TestSetLanguage_NotSupported(t *testing.T) {
 }
 
 func TestManager_RegisterTranslation_DeferShouldSupport(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// Test registerTranslation defer function when shouldSupport is true
 	// and language is not yet supported
@@ -560,6 +600,7 @@ func TestManager_RegisterTranslation_DeferShouldSupport(t *testing.T) {
 }
 
 func TestManager_RegisterTranslation_DeferShouldSupportAlreadySupported(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// Test registerTranslation defer function when shouldSupport is true
 	// but language is already supported
@@ -574,6 +615,7 @@ func TestManager_RegisterTranslation_DeferShouldSupportAlreadySupported(t *testi
 }
 
 func TestManager_RegisterTranslation_MapCaseNoShouldSupport(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// Test registerTranslation with map[string]any case
 	// This case doesn't set shouldSupport at the map level, so defer won't add map to dictionary
@@ -591,6 +633,7 @@ func TestManager_RegisterTranslation_MapCaseNoShouldSupport(t *testing.T) {
 }
 
 func TestManager_RegisterTranslation_MapCaseWithError(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// Test registerTranslation with map[string]any case when nested registration fails
 	translations := map[string]any{
@@ -605,6 +648,7 @@ func TestManager_RegisterTranslation_MapCaseWithError(t *testing.T) {
 // Removed duplicate - see TestManager_RegisterTranslation_EmptyRootKey above
 
 func TestManager_GetAllTranslations_FallbackDictNil(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// Test getAllTranslations when fallbackDictCopy is nil
 	// This is hard to achieve normally, but we can test the path exists
@@ -627,6 +671,7 @@ func TestManager_GetAllTranslations_FallbackDictNil(t *testing.T) {
 // Removed duplicate - see TestManager_GetAllTranslations_PrinterError above
 
 func TestManager_GetAllTranslations_RootKeyExtraction(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// Test getAllTranslations when rootKey is empty and needs extraction
 	// Register a key that should have a root key but isn't tracked
@@ -644,6 +689,7 @@ func TestManager_GetAllTranslations_RootKeyExtraction(t *testing.T) {
 }
 
 func TestManager_GetAllTranslations_FallbackDictNilButPrinter(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// Test getAllTranslations when fallbackDictCopy is nil but fallbackPrinter exists
 	// Register translation in catalog (via RegisterTranslation) but ensure it's in catalog
@@ -661,6 +707,7 @@ func TestManager_GetAllTranslations_FallbackDictNilButPrinter(t *testing.T) {
 }
 
 func TestManager_GetAllTranslations_PrinterErrorPath(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// Test getAllTranslations when getPrinterFor returns error
 	// Register translation only in English
@@ -678,6 +725,7 @@ func TestManager_GetAllTranslations_PrinterErrorPath(t *testing.T) {
 }
 
 func TestManager_GetAllTranslations_PrinterResultEqualsKey(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// Test getAllTranslations when printer.Sprintf returns key
 	// This happens when translation is not in catalog for that language
@@ -704,6 +752,7 @@ func TestManager_GetAllTranslations_PrinterResultEqualsKey(t *testing.T) {
 // per process; this test still guards against a regression in the readers'
 // locking discipline by hammering them concurrently around an Initialize call.
 func TestManager_Initialize_ConcurrentReads(t *testing.T) {
+	restoreState(t)
 	var wg sync.WaitGroup
 	for i := 0; i < 50; i++ {
 		wg.Add(1)
@@ -737,6 +786,7 @@ func TestManager_Initialize_ConcurrentReads(t *testing.T) {
 // Under `go test -race` this line of test (registering into distinct v2
 // bundles from many goroutines at once) catches that real data race.
 func TestRegisterTranslation_ConcurrentRegistration(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	var wg sync.WaitGroup
 	for i := 0; i < 50; i++ {
@@ -764,6 +814,7 @@ func TestRegisterTranslation_ConcurrentRegistration(t *testing.T) {
 // incorrectly report entries as untranslated/missing even though every key has
 // a value in the fallback language by construction.
 func TestManager_GetTranslationReport_FallbackLanguage(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register a key in both the fallback language (English) and French.
@@ -801,6 +852,7 @@ func TestManager_GetTranslationReport_FallbackLanguage(t *testing.T) {
 // shared global mngr) so the percentage assertion is exact and not affected by
 // other tests' registered keys.
 func TestManager_GetTranslationReport_FallbackLanguage_FullyTranslated(t *testing.T) {
+	restoreState(t)
 	m := newManager()
 	m.initialized = true
 	m.fallbackLang = language.English
@@ -825,6 +877,7 @@ func TestManager_GetTranslationReport_FallbackLanguage_FullyTranslated(t *testin
 }
 
 func TestManager_GetAllTranslations_FallbackDictNilButPrinterExists(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// Test getAllTranslations when fallbackDictCopy is nil but fallbackPrinter exists
 	// This is hard to achieve because fallbackDict is usually populated
@@ -844,6 +897,7 @@ func TestManager_GetAllTranslations_FallbackDictNilButPrinterExists(t *testing.T
 }
 
 func TestRegisterTranslations_MissingVersionKeyIsSchemaV1(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// A document that never declares "version" (every translation file
 	// written before schema versioning existed) must keep registering
@@ -857,6 +911,7 @@ func TestRegisterTranslations_MissingVersionKeyIsSchemaV1(t *testing.T) {
 }
 
 func TestRegisterTranslations_V2DocumentUsesItsOwnLocalesAndBundle(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := RegisterTranslations(language.Und, map[string]any{
 		"version": float64(2),
@@ -880,6 +935,7 @@ func TestRegisterTranslations_V2DocumentUsesItsOwnLocalesAndBundle(t *testing.T)
 }
 
 func TestGetKeyBundle_AndGetBundleNote(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := RegisterTranslations(language.Und, map[string]any{
 		"version": float64(2),
@@ -920,6 +976,7 @@ func TestGetKeyBundle_AndGetBundleNote(t *testing.T) {
 }
 
 func TestGetMessage(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	msg := NewMessage("{count_p}").WithFragment("count_p", "count", map[string]string{
 		"one":   "{count:d} item",
@@ -956,6 +1013,7 @@ func TestGetMessage(t *testing.T) {
 // nothing ever looks up, while the correctly-spelled key it was meant to
 // be stayed entirely missing from that locale, with no warning anywhere.
 func TestReload_DetectsKeyTypoInNonSourceLocale(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := RegisterTranslations(language.Und, map[string]any{
 		"version": float64(2),
@@ -1003,6 +1061,7 @@ func errorsIsUnknownLocaleKey(err error) bool {
 }
 
 func TestClosestKey_SuggestsPlausibleTypoOnly(t *testing.T) {
+	restoreState(t)
 	candidates := map[string]bool{"greeting": true, "farewell": true, "report.description": true}
 
 	suggestion, ok := closestKey("gretting", candidates)
@@ -1014,6 +1073,7 @@ func TestClosestKey_SuggestsPlausibleTypoOnly(t *testing.T) {
 }
 
 func TestLevenshtein(t *testing.T) {
+	restoreState(t)
 	cases := []struct {
 		a, b string
 		want int
@@ -1033,6 +1093,7 @@ func TestLevenshtein(t *testing.T) {
 }
 
 func TestRegisterTranslations_UnsupportedSchemaVersionIsRejected(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := RegisterTranslations(language.English, map[string]any{
 		"version":      float64(999),

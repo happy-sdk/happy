@@ -13,6 +13,7 @@ import (
 )
 
 func TestNewError(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	err := NewError("TestError", "Test error message")
@@ -26,6 +27,7 @@ func TestNewError(t *testing.T) {
 }
 
 func TestNewErrorWithLocale(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	err := NewErrorWithLocale(language.French, "TestError", "Test error message")
@@ -34,6 +36,7 @@ func TestNewErrorWithLocale(t *testing.T) {
 }
 
 func TestNewErrorDepth(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	err := NewErrorDepth(3, "TestError", "Test error message")
@@ -42,6 +45,7 @@ func TestNewErrorDepth(t *testing.T) {
 }
 
 func TestLocalizedError_WithCode(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	err := NewError("TestError", "Test error message")
@@ -55,6 +59,7 @@ func TestLocalizedError_WithCode(t *testing.T) {
 }
 
 func TestLocalizedError_Translate(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	err := NewError("TestError", "Test error message")
@@ -74,6 +79,7 @@ func TestLocalizedError_Translate(t *testing.T) {
 }
 
 func TestLocalizedError_WithArgs(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	err := NewError("TestError", "Test error: %s")
@@ -84,6 +90,7 @@ func TestLocalizedError_WithArgs(t *testing.T) {
 }
 
 func TestLocalizedError_Error(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = SetLanguage(language.English)
 
@@ -105,6 +112,7 @@ func TestLocalizedError_Error(t *testing.T) {
 }
 
 func TestComposePackageKey(t *testing.T) {
+	restoreState(t)
 	// Test with valid depth
 	key := composePackageKey("TestKey", 2)
 	testutils.Assert(t, key != "", "expected non-empty key")
@@ -119,6 +127,7 @@ func TestComposePackageKey(t *testing.T) {
 }
 
 func TestReverseDns(t *testing.T) {
+	restoreState(t)
 	// Test with domain
 	result := reverseDns("github.com/happy-sdk/happy/pkg/i18n")
 	testutils.Assert(t, result != "", "expected non-empty result")
@@ -129,6 +138,7 @@ func TestReverseDns(t *testing.T) {
 }
 
 func TestEnsure(t *testing.T) {
+	restoreState(t)
 	// Test with hyphen
 	result := ensure("-")
 	testutils.Equal(t, "-", result)
@@ -145,97 +155,116 @@ func TestEnsure(t *testing.T) {
 // Additional coverage tests
 
 func TestComposePackageKey_InvalidDepth(t *testing.T) {
+	restoreState(t)
 	key := composePackageKey("TestKey", 1000)
 	testutils.Assert(t, key != "", "expected non-empty key even with invalid depth")
 }
 
 func TestComposePackageKey_NoCaller(t *testing.T) {
+	restoreState(t)
 	key := composePackageKey("TestKey", 100)
 	testutils.Assert(t, key != "", "expected non-empty key")
 }
 
 func TestComposePackageKey_InitFunction(t *testing.T) {
+	restoreState(t)
 	key := composePackageKey("TestKey", 2)
 	testutils.Assert(t, key != "", "expected non-empty key")
 }
 
 func TestComposePackageKey_NoLastDot(t *testing.T) {
+	restoreState(t)
 	key := composePackageKey("TestKey", 2)
 	testutils.Assert(t, key != "", "expected non-empty key")
 }
 
 func TestComposePackageKey_InitFunctionRemoval(t *testing.T) {
+	restoreState(t)
 	key := composePackageKey("TestKey", 2)
 	testutils.Assert(t, key != "", "expected non-empty key")
 }
 
 func TestComposePackageKey_EmptyKey(t *testing.T) {
+	restoreState(t)
 	key := composePackageKey("", 2)
 	testutils.Assert(t, key != "", "expected non-empty key (package name)")
 }
 
 func TestComposePackageKey_NoDotInFunctionName(t *testing.T) {
+	restoreState(t)
 	key := composePackageKey("TestKey", 2)
 	testutils.Assert(t, key != "", "expected non-empty key")
 }
 
 func TestComposePackageKey_FuncForPCNil(t *testing.T) {
+	restoreState(t)
 	key := composePackageKey("TestKey", 1000)
 	testutils.Assert(t, key != "", "expected non-empty key")
 }
 
 func TestReverseDns_WithDomain(t *testing.T) {
+	restoreState(t)
 	result := reverseDns("github.com/happy-sdk/happy/pkg/i18n")
 	testutils.Assert(t, result != "", "expected non-empty result")
 	testutils.Assert(t, len(result) >= 10, "result seems too short")
 }
 
 func TestReverseDns_WithoutDomain(t *testing.T) {
+	restoreState(t)
 	result := reverseDns("happy-sdk/happy/pkg/i18n")
 	testutils.Assert(t, result != "", "expected non-empty result")
 }
 
 func TestReverseDns_SinglePart(t *testing.T) {
+	restoreState(t)
 	result := reverseDns("single")
 	testutils.Assert(t, result != "", "expected non-empty result")
 }
 
 func TestReverseDns_EmptyString(t *testing.T) {
+	restoreState(t)
 	result := reverseDns("")
 	testutils.Equal(t, "", result)
 }
 
 func TestReverseDns_EmptyFirstPart(t *testing.T) {
+	restoreState(t)
 	result := reverseDns("/test/path")
 	testutils.Assert(t, result != "", "expected non-empty result")
 }
 
 func TestReverseDns_MultipleSlashes(t *testing.T) {
+	restoreState(t)
 	result := reverseDns("github.com/happy-sdk/happy/pkg/i18n")
 	testutils.Assert(t, result != "", "expected non-empty result")
 }
 
 func TestReverseDns_NoDomain(t *testing.T) {
+	restoreState(t)
 	result := reverseDns("happy-sdk/happy/pkg/i18n")
 	testutils.Assert(t, result != "", "expected non-empty result")
 }
 
 func TestReverseDns_SingleSlash(t *testing.T) {
+	restoreState(t)
 	result := reverseDns("test/path")
 	testutils.Assert(t, result != "", "expected non-empty result")
 }
 
 func TestReverseDns_OnlyDomain(t *testing.T) {
+	restoreState(t)
 	result := reverseDns("github.com")
 	testutils.Assert(t, result != "", "expected non-empty result")
 }
 
 func TestEnsure_Hyphen(t *testing.T) {
+	restoreState(t)
 	result := ensure("-")
 	testutils.Equal(t, "-", result)
 }
 
 func TestEnsure_MixedCase(t *testing.T) {
+	restoreState(t)
 	result := ensure("Test-String_123")
 	testutils.Assert(t, result != "", "expected non-empty result")
 	for _, r := range result {
@@ -244,6 +273,7 @@ func TestEnsure_MixedCase(t *testing.T) {
 }
 
 func TestEnsure_Spaces(t *testing.T) {
+	restoreState(t)
 	result := ensure("test string with spaces")
 	testutils.Assert(t, result != "", "expected non-empty result")
 	for _, r := range result {
@@ -252,6 +282,7 @@ func TestEnsure_Spaces(t *testing.T) {
 }
 
 func TestEnsure_SpecialChars(t *testing.T) {
+	restoreState(t)
 	result := ensure("test@string#with$special%chars")
 	testutils.Assert(t, result != "", "expected non-empty result")
 	for _, r := range result {
@@ -260,11 +291,13 @@ func TestEnsure_SpecialChars(t *testing.T) {
 }
 
 func TestEnsure_EmptyString(t *testing.T) {
+	restoreState(t)
 	result := ensure("")
 	testutils.Equal(t, "", result)
 }
 
 func TestEnsure_OnlySpecialChars(t *testing.T) {
+	restoreState(t)
 	result := ensure("@#$%^&*()")
 	if result != "" {
 		t.Logf("result: %q (may not be empty if contains valid chars)", result)
@@ -272,6 +305,7 @@ func TestEnsure_OnlySpecialChars(t *testing.T) {
 }
 
 func TestEnsure_Dots(t *testing.T) {
+	restoreState(t)
 	result := ensure("test.string.with.dots")
 	testutils.Assert(t, result != "", "expected non-empty result")
 	hasDot := false
@@ -285,6 +319,7 @@ func TestEnsure_Dots(t *testing.T) {
 }
 
 func TestEnsure_UnicodeChars(t *testing.T) {
+	restoreState(t)
 	result := ensure("test-üñíçødé")
 	testutils.Assert(t, result != "", "expected non-empty result")
 	for _, r := range result {
@@ -293,6 +328,7 @@ func TestEnsure_UnicodeChars(t *testing.T) {
 }
 
 func TestEnsure_Newlines(t *testing.T) {
+	restoreState(t)
 	result := ensure("test\nstring\rwith\nnewlines")
 	testutils.Assert(t, result != "", "expected non-empty result")
 	for _, r := range result {
@@ -301,6 +337,7 @@ func TestEnsure_Newlines(t *testing.T) {
 }
 
 func TestEnsure_Tabs(t *testing.T) {
+	restoreState(t)
 	result := ensure("test\tstring\twith\ttabs")
 	testutils.Assert(t, result != "", "expected non-empty result")
 	for _, r := range result {
@@ -309,16 +346,19 @@ func TestEnsure_Tabs(t *testing.T) {
 }
 
 func TestEnsure_OnlyNumbers(t *testing.T) {
+	restoreState(t)
 	result := ensure("1234567890")
 	testutils.Assert(t, result != "", "expected non-empty result")
 }
 
 func TestEnsure_OnlyLetters(t *testing.T) {
+	restoreState(t)
 	result := ensure("abcdefghijklmnopqrstuvwxyz")
 	testutils.Assert(t, result != "", "expected non-empty result")
 }
 
 func TestEnsure_MixedAlnumAndSpecial(t *testing.T) {
+	restoreState(t)
 	result := ensure("test123@#$string456")
 	testutils.Assert(t, result != "", "expected non-empty result")
 	for _, r := range result {
@@ -327,6 +367,7 @@ func TestEnsure_MixedAlnumAndSpecial(t *testing.T) {
 }
 
 func TestNewError_EmptyFallback(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := NewError("EmptyFallbackError", "")
 	testutils.NotNil(t, err)
@@ -335,6 +376,7 @@ func TestNewError_EmptyFallback(t *testing.T) {
 }
 
 func TestNewError_WithArgs(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := NewError("FormattedError", "Error: %s")
 	err = err.WithArgs("test")
@@ -346,6 +388,7 @@ func TestNewError_WithArgs(t *testing.T) {
 }
 
 func TestLocalizedError_Error_NoTranslation(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := NewError("NoTranslationError", "Fallback Message")
 	errMsg := err.Error()
@@ -353,6 +396,7 @@ func TestLocalizedError_Error_NoTranslation(t *testing.T) {
 }
 
 func TestLocalizedError_Error_WithCodeAndTranslation(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := NewError("CodedError", "Error Message")
 	err = err.WithCode(404)
@@ -363,6 +407,7 @@ func TestLocalizedError_Error_WithCodeAndTranslation(t *testing.T) {
 }
 
 func TestLocalizedError_Error_InitializedButNoTranslation(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := NewError("NoTransError", "Fallback")
 	errMsg := err.Error()
@@ -370,6 +415,7 @@ func TestLocalizedError_Error_InitializedButNoTranslation(t *testing.T) {
 }
 
 func TestLocalizedError_Error_NoFallback(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := NewError("NoFallbackError", "")
 	errMsg := err.Error()
@@ -377,12 +423,14 @@ func TestLocalizedError_Error_NoFallback(t *testing.T) {
 }
 
 func TestNewError_Error_NotInitialized(t *testing.T) {
+	restoreState(t)
 	err := NewError("NotInitError", "Fallback Message")
 	errMsg := err.Error()
 	testutils.Equal(t, "Fallback Message", errMsg)
 }
 
 func TestNewError_Error_WithArgsNotInitialized(t *testing.T) {
+	restoreState(t)
 	err := NewError("FormattedError", "Error: %s")
 	err = err.WithArgs("test")
 	errMsg := err.Error()
@@ -394,6 +442,7 @@ func TestNewError_Error_WithArgsNotInitialized(t *testing.T) {
 }
 
 func TestNewError_Error_KeyEqualsResult(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := NewError("NoTransKey", "Fallback")
 	errMsg := err.Error()
@@ -401,6 +450,7 @@ func TestNewError_Error_KeyEqualsResult(t *testing.T) {
 }
 
 func TestNewError_Error_KeyEqualsResultNoFallback(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := NewError("NoTransNoFallback", "")
 	errMsg := err.Error()
@@ -408,6 +458,7 @@ func TestNewError_Error_KeyEqualsResultNoFallback(t *testing.T) {
 }
 
 func TestNewError_Error_WithCodeZero(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := NewError("ZeroCodeError", "Error Message")
 	errMsg := err.Error()
@@ -415,6 +466,7 @@ func TestNewError_Error_WithCodeZero(t *testing.T) {
 }
 
 func TestNewError_Error_UsingFallbackLanguage(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := NewError("FallbackLangError", "Fallback Message")
 	errMsg := err.Error()
@@ -422,6 +474,7 @@ func TestNewError_Error_UsingFallbackLanguage(t *testing.T) {
 }
 
 func TestLocalizedError_Translate_EmptyMsg(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := NewError("TranslateError", "Fallback")
 	err = err.Translate(language.French, "")
@@ -429,6 +482,7 @@ func TestLocalizedError_Translate_EmptyMsg(t *testing.T) {
 }
 
 func TestNewErrorWithLocale_Error(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := NewErrorWithLocale(language.French, "LocaleError", "Locale Fallback")
 	errMsg := err.Error()
@@ -443,6 +497,7 @@ func TestNewErrorWithLocale_Error(t *testing.T) {
 // to a specific locale. Error() must render via TL(e.tag, ...) whenever tag
 // isn't language.Und, regardless of whatever SetLanguage last set.
 func TestNewErrorWithLocale_RendersPinnedLocale(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := NewErrorWithLocale(language.French, "locale_pinned_test", "fallback")
 	_ = err.Translate(language.French, "message francais")
@@ -453,6 +508,7 @@ func TestNewErrorWithLocale_RendersPinnedLocale(t *testing.T) {
 }
 
 func TestNewErrorDepth_Error(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := NewErrorDepth(3, "DepthError", "Depth Fallback")
 	errMsg := err.Error()
@@ -462,6 +518,7 @@ func TestNewErrorDepth_Error(t *testing.T) {
 // Tests for 100% coverage
 
 func TestLocalizedError_Error_ResultEqualsKeyNoFallback(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// Test when result == key and no fallback (line 107)
 	err := NewError("NoTransNoFallbackKey", "")
@@ -473,6 +530,7 @@ func TestLocalizedError_Error_ResultEqualsKeyNoFallback(t *testing.T) {
 }
 
 func TestLocalizedError_Error_WithCodeAndResult(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// Test when code != 0 and result != key (line 112)
 	err := NewError("CodedTranslatedError", "Error Message")
@@ -486,6 +544,7 @@ func TestLocalizedError_Error_WithCodeAndResult(t *testing.T) {
 }
 
 func TestComposePackageKey_InitFunctionIndexRemoval(t *testing.T) {
+	restoreState(t)
 	// Test composePackageKey with init function index removal (line 131-134)
 	// This is hard to test directly, but we can verify the path exists
 	// The init function index removal happens when removed part is all digits
@@ -496,6 +555,7 @@ func TestComposePackageKey_InitFunctionIndexRemoval(t *testing.T) {
 // Tests for processFunctionName (extracted for testability)
 
 func TestProcessFunctionName_InitFunctionRemoval(t *testing.T) {
+	restoreState(t)
 	// Test processFunctionName when removed part is all digits (init function index)
 	// Simulates: "github.com/pkg.init.123" -> "github.com/pkg"
 	fnName := "github.com.happy-sdk.happy.pkg.i18n.init.123"
@@ -505,6 +565,7 @@ func TestProcessFunctionName_InitFunctionRemoval(t *testing.T) {
 }
 
 func TestProcessFunctionName_InitFunctionRemovalNoSecondDot(t *testing.T) {
+	restoreState(t)
 	// Test processFunctionName when removed part is all digits but no second dot exists
 	// This tests the case where lastDotIndex == -1 after removal
 	fnName := "init.123"
@@ -514,6 +575,7 @@ func TestProcessFunctionName_InitFunctionRemovalNoSecondDot(t *testing.T) {
 }
 
 func TestProcessFunctionName_NonDigitRemoved(t *testing.T) {
+	restoreState(t)
 	// Test processFunctionName when removed part contains non-digits
 	// Should not remove additional dot
 	fnName := "github.com.happy-sdk.happy.pkg.i18n.TestFunction"
@@ -523,6 +585,7 @@ func TestProcessFunctionName_NonDigitRemoved(t *testing.T) {
 }
 
 func TestProcessFunctionName_NoDot(t *testing.T) {
+	restoreState(t)
 	// Test processFunctionName when function name has no dot
 	fnName := "TestFunction"
 	result := processFunctionName(fnName)
@@ -530,6 +593,7 @@ func TestProcessFunctionName_NoDot(t *testing.T) {
 }
 
 func TestProcessFunctionName_EmptyString(t *testing.T) {
+	restoreState(t)
 	// Test processFunctionName with empty string
 	result := processFunctionName("")
 	testutils.Equal(t, "", result)
@@ -538,6 +602,7 @@ func TestProcessFunctionName_EmptyString(t *testing.T) {
 // Additional tests for Error() function to reach 100% coverage
 
 func TestLocalizedError_Error_NotInitialized_NoFallback_NoArgs(t *testing.T) {
+	restoreState(t)
 	// Test Error() when !isInitialized() && fallback == "" && args == 0 (line 93, 100)
 	// Note: Since Initialize() may have been called in other tests, we test the logic
 	// by checking if the key is returned when no fallback
@@ -553,6 +618,7 @@ func TestLocalizedError_Error_NotInitialized_NoFallback_NoArgs(t *testing.T) {
 }
 
 func TestLocalizedError_Error_NotInitialized_WithFallback_NoArgs(t *testing.T) {
+	restoreState(t)
 	// Test Error() when !isInitialized() && fallback != "" && args == 0 (line 94-95, 100)
 	err := NewError("WithFallback", "Fallback Message")
 	errMsg := err.Error()
@@ -560,6 +626,7 @@ func TestLocalizedError_Error_NotInitialized_WithFallback_NoArgs(t *testing.T) {
 }
 
 func TestLocalizedError_Error_NotInitialized_WithFallback_WithArgs(t *testing.T) {
+	restoreState(t)
 	// Test Error() when !isInitialized() && fallback != "" && args > 0 (line 94-95, 97-98)
 	// Note: This test must run before any Initialize() call in the test file
 	// Since Initialize is called in init or other tests, we test the path exists
@@ -585,6 +652,7 @@ func TestLocalizedError_Error_NotInitialized_WithFallback_WithArgs(t *testing.T)
 // Tests for Extends/Unwrap/Is and the package's own sentinel errors.
 
 func TestLocalizedError_Extends(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	base := errors.New("some base error")
@@ -595,6 +663,7 @@ func TestLocalizedError_Extends(t *testing.T) {
 }
 
 func TestLocalizedError_Extends_DoesNotMutateReceiver(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	base := errors.New("some base error")
@@ -607,6 +676,7 @@ func TestLocalizedError_Extends_DoesNotMutateReceiver(t *testing.T) {
 }
 
 func TestLocalizedError_Is_SameKeyDifferentArgs(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	sentinel := NewError("IsSameKeyTest", "template: %s")
@@ -619,6 +689,7 @@ func TestLocalizedError_Is_SameKeyDifferentArgs(t *testing.T) {
 }
 
 func TestLocalizedError_Is_DifferentKeyDoesNotMatch(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	a := NewError("IsDifferentKeyA", "a")
@@ -628,6 +699,7 @@ func TestLocalizedError_Is_DifferentKeyDoesNotMatch(t *testing.T) {
 }
 
 func TestLocalizedError_Is_NonLocalizedErrorTarget(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	err := NewError("IsNonLocalizedTarget", "msg")
@@ -637,6 +709,7 @@ func TestLocalizedError_Is_NonLocalizedErrorTarget(t *testing.T) {
 }
 
 func TestLocalizedError_WithArgs_DoesNotMutateSharedSentinel(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	sentinel := NewError("WithArgsNoMutate", "template: %s")
@@ -646,6 +719,7 @@ func TestLocalizedError_WithArgs_DoesNotMutateSharedSentinel(t *testing.T) {
 }
 
 func TestLocalizedError_WithCode_DoesNotMutateSharedSentinel(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	sentinel := NewError("WithCodeNoMutate", "msg")
@@ -655,6 +729,7 @@ func TestLocalizedError_WithCode_DoesNotMutateSharedSentinel(t *testing.T) {
 }
 
 func TestPackageErrors_ExtendError(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	testutils.Assert(t, errors.Is(ErrDisabled, Error), "expected ErrDisabled to satisfy errors.Is(err, Error)")
@@ -664,6 +739,7 @@ func TestPackageErrors_ExtendError(t *testing.T) {
 }
 
 func TestPackageErrors_DistinctSentinelsDoNotCrossMatch(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	langErr := ErrLanguageNotSupported.WithArgs("lang", "ja")
@@ -673,17 +749,20 @@ func TestPackageErrors_DistinctSentinelsDoNotCrossMatch(t *testing.T) {
 }
 
 func TestErrDisabled_IsLocalized(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	testutils.Equal(t, "i18n is disabled", ErrDisabled.Error())
 }
 
 func TestErrLanguageNotSupported_FormatsArgs(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := ErrLanguageNotSupported.WithArgs("lang", "ja")
 	testutils.Equal(t, "language ja is not supported", err.Error())
 }
 
 func TestLocalizedError_Error_Initialized_ResultNotKey_CodeZero(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// Test Error() when isInitialized() && result != key && code == 0 (line 102, 109-110)
 	// Use a unique key to avoid conflicts

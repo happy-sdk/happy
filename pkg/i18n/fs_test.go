@@ -18,12 +18,14 @@ import (
 var testFS embed.FS
 
 func TestNewFS(t *testing.T) {
+	restoreState(t)
 	fs := NewFS(testFS)
 	testutils.NotNil(t, fs)
 	testutils.Equal(t, "locales", fs.prefix)
 }
 
 func TestFS_WithPrefix(t *testing.T) {
+	restoreState(t)
 	fs := NewFS(testFS)
 	fs = fs.WithPrefix("custom")
 
@@ -31,6 +33,7 @@ func TestFS_WithPrefix(t *testing.T) {
 }
 
 func TestRegisterTranslationsFS(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := RegisterTranslationsFS(NewFS(locales))
 	if err != nil {
@@ -39,6 +42,7 @@ func TestRegisterTranslationsFS(t *testing.T) {
 }
 
 func TestEmbed_ValidBundle(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	// locales is this package's own real bundle (i18n.go's own
 	// `//go:embed locales/*`) - its root already directly contains
@@ -58,6 +62,7 @@ func TestEmbed_ValidBundle(t *testing.T) {
 }
 
 func TestEmbed_BrokenBundleDoesNotPanic(t *testing.T) {
+	restoreState(t)
 	// testFS (`//go:embed testdata/*`) has no "l10n" directory at its own
 	// root at all - Embed hardcodes exactly that convention (see NewFS's
 	// own default prefix), so this must fail to register anything. Confirm
@@ -80,6 +85,7 @@ func TestEmbed_BrokenBundleDoesNotPanic(t *testing.T) {
 // reported through happy-sdk's own logging, with no cooperation required
 // from the package that called Embed.
 func TestEmbed_FailureIsPickedUpByReload(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = drainPendingIssues() // start from a clean pool - other tests may have left issues pending
 
@@ -97,6 +103,7 @@ func TestEmbed_FailureIsPickedUpByReload(t *testing.T) {
 }
 
 func TestEmbedIssues_ReturnsAndStillRecordsForPickup(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = drainPendingIssues() // start from a clean pool
 
@@ -113,6 +120,7 @@ func TestEmbedIssues_ReturnsAndStillRecordsForPickup(t *testing.T) {
 }
 
 func TestEmbedIssues_NoIssuesOnValidBundle(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = drainPendingIssues()
 	issues := EmbedIssues(locales)
@@ -121,6 +129,7 @@ func TestEmbedIssues_NoIssuesOnValidBundle(t *testing.T) {
 }
 
 func TestMustEmbed_PanicsOnBrokenBundle(t *testing.T) {
+	restoreState(t)
 	defer func() {
 		if r := recover(); r == nil {
 			t.Fatal("expected MustEmbed to panic on a broken/missing bundle")
@@ -130,6 +139,7 @@ func TestMustEmbed_PanicsOnBrokenBundle(t *testing.T) {
 }
 
 func TestMustEmbed_NoPanicOnValidBundle(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	defer func() {
 		if r := recover(); r != nil {
@@ -140,6 +150,7 @@ func TestMustEmbed_NoPanicOnValidBundle(t *testing.T) {
 }
 
 func TestFS_readRoot(t *testing.T) {
+	restoreState(t)
 	fs := NewFS(testFS)
 
 	// Test with non-existent prefix
@@ -149,6 +160,7 @@ func TestFS_readRoot(t *testing.T) {
 }
 
 func TestFS_loadFile(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	fs := NewFS(testFS)
@@ -159,6 +171,7 @@ func TestFS_loadFile(t *testing.T) {
 }
 
 func TestFS_load(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	fs := NewFS(testFS)
@@ -169,6 +182,7 @@ func TestFS_load(t *testing.T) {
 }
 
 func TestRegisterTranslationsFS_FlatFormat(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Test with flat format translations
@@ -187,6 +201,7 @@ func TestRegisterTranslationsFS_FlatFormat(t *testing.T) {
 }
 
 func TestRegisterTranslationsFS_StructuredFormat(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Test with structured format (root key)
@@ -205,6 +220,7 @@ func TestRegisterTranslationsFS_StructuredFormat(t *testing.T) {
 }
 
 func TestLooksLikeRootKey(t *testing.T) {
+	restoreState(t)
 	tests := []struct {
 		key      string
 		expected bool
@@ -226,6 +242,7 @@ func TestLooksLikeRootKey(t *testing.T) {
 }
 
 func TestFS_WithPrefix_Chain(t *testing.T) {
+	restoreState(t)
 	fs := NewFS(testFS)
 	fs = fs.WithPrefix("prefix1")
 	testutils.Equal(t, "prefix1", fs.prefix)
@@ -234,6 +251,7 @@ func TestFS_WithPrefix_Chain(t *testing.T) {
 }
 
 func TestFS_LoadFile_ReadError(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	err := fs.loadFile(language.English, "nonexistent_file.json")
@@ -241,6 +259,7 @@ func TestFS_LoadFile_ReadError(t *testing.T) {
 }
 
 func TestFS_Load_DirectoryInLangDirError(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	err := fs.load(language.English, "testdata")
@@ -248,6 +267,7 @@ func TestFS_Load_DirectoryInLangDirError(t *testing.T) {
 }
 
 func TestFS_LoadFile_JSONUnmarshalError(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	err := fs.loadFile(language.English, "testdata/invalid.json")
@@ -256,6 +276,7 @@ func TestFS_LoadFile_JSONUnmarshalError(t *testing.T) {
 }
 
 func TestRegisterTranslationsFS_FileInRoot(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	err := RegisterTranslationsFS(fs)
@@ -263,6 +284,7 @@ func TestRegisterTranslationsFS_FileInRoot(t *testing.T) {
 }
 
 func TestRegisterTranslationsFS_InvalidLangInFileName(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	fs = fs.WithPrefix("testdata")
@@ -272,6 +294,7 @@ func TestRegisterTranslationsFS_InvalidLangInFileName(t *testing.T) {
 }
 
 func TestRegisterTranslationsFS_InvalidLangInDirName(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	err := RegisterTranslationsFS(fs)
@@ -279,6 +302,7 @@ func TestRegisterTranslationsFS_InvalidLangInDirName(t *testing.T) {
 }
 
 func TestFS_LoadFile_RegisterTranslationsError(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	err := fs.loadFile(language.English, "testdata/en.json")
@@ -286,6 +310,7 @@ func TestFS_LoadFile_RegisterTranslationsError(t *testing.T) {
 }
 
 func TestRegisterTranslationsFS_LoadFileError(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	err := RegisterTranslationsFS(fs)
@@ -293,6 +318,7 @@ func TestRegisterTranslationsFS_LoadFileError(t *testing.T) {
 }
 
 func TestFS_ReadRoot_ErrorPath(t *testing.T) {
+	restoreState(t)
 	fs := NewFS(testFS)
 	fs.prefix = "nonexistent_directory_that_does_not_exist_12345"
 	_, err := fs.readRoot()
@@ -300,6 +326,7 @@ func TestFS_ReadRoot_ErrorPath(t *testing.T) {
 }
 
 func TestFS_LoadFile_ReadFileError(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	err := fs.loadFile(language.English, "nonexistent_file_12345.json")
@@ -307,6 +334,7 @@ func TestFS_LoadFile_ReadFileError(t *testing.T) {
 }
 
 func TestRegisterTranslationsFS_ErrorHandling(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	fs.prefix = "nonexistent"
@@ -315,6 +343,7 @@ func TestRegisterTranslationsFS_ErrorHandling(t *testing.T) {
 }
 
 func TestFS_WithPrefix_MultipleCalls(t *testing.T) {
+	restoreState(t)
 	fs := NewFS(testFS)
 	fs = fs.WithPrefix("prefix1")
 	testutils.Equal(t, "prefix1", fs.prefix)
@@ -325,6 +354,7 @@ func TestFS_WithPrefix_MultipleCalls(t *testing.T) {
 }
 
 func TestRegisterTranslationsFS_NonJSONFileSkipped(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	err := RegisterTranslationsFS(fs)
@@ -332,6 +362,7 @@ func TestRegisterTranslationsFS_NonJSONFileSkipped(t *testing.T) {
 }
 
 func TestFS_Load_MultipleFilesInDir(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	err := fs.load(language.English, "testdata")
@@ -339,6 +370,7 @@ func TestFS_Load_MultipleFilesInDir(t *testing.T) {
 }
 
 func TestFS_LoadFile_BaseNameExtraction(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	err := fs.loadFile(language.English, "testdata/en.json")
@@ -346,6 +378,7 @@ func TestFS_LoadFile_BaseNameExtraction(t *testing.T) {
 }
 
 func TestFS_Load_ReadDirError(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	fs.prefix = "nonexistent_directory_xyz123"
@@ -359,6 +392,7 @@ func TestFS_Load_ReadDirError(t *testing.T) {
 }
 
 func TestRegisterTranslationsFS_ReadRootError(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	fs.prefix = "nonexistent_root_directory_abc123"
@@ -368,6 +402,7 @@ func TestRegisterTranslationsFS_ReadRootError(t *testing.T) {
 }
 
 func TestRegisterTranslationsFS_NonJSONFileSkip(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	fs = fs.WithPrefix("testdata")
@@ -376,6 +411,7 @@ func TestRegisterTranslationsFS_NonJSONFileSkip(t *testing.T) {
 }
 
 func TestRegisterTranslationsFS_InvalidLangInDir(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	err := RegisterTranslationsFS(fs)
@@ -383,6 +419,7 @@ func TestRegisterTranslationsFS_InvalidLangInDir(t *testing.T) {
 }
 
 func TestRegisterTranslationsFS_LoadError(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	err := RegisterTranslationsFS(fs)
@@ -390,6 +427,7 @@ func TestRegisterTranslationsFS_LoadError(t *testing.T) {
 }
 
 func TestRegisterTranslationsFS_NonJSONFile(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	fs = fs.WithPrefix("testdata")
@@ -400,6 +438,7 @@ func TestRegisterTranslationsFS_NonJSONFile(t *testing.T) {
 }
 
 func TestRegisterTranslationsFS_InvalidLanguageInFile(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	fs = fs.WithPrefix("testdata")
@@ -409,6 +448,7 @@ func TestRegisterTranslationsFS_InvalidLanguageInFile(t *testing.T) {
 }
 
 func TestRegisterTranslationsFS_InvalidLanguageInDir(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	fs = fs.WithPrefix("testdata")
@@ -422,6 +462,7 @@ func TestRegisterTranslationsFS_InvalidLanguageInDir(t *testing.T) {
 // default, so a translation file with a duplicated key now surfaces as a real
 // ErrParseFile load error instead of one silently overwriting the other.
 func TestFS_LoadFile_DuplicateKeyRejected(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	err := fs.loadFile(language.English, "testdata/dupkey.json")
@@ -433,6 +474,7 @@ func TestFS_LoadFile_DuplicateKeyRejected(t *testing.T) {
 // guarantee: invalid UTF-8 in a .json bundle is rejected at decode time rather
 // than passed through.
 func TestFS_LoadFile_InvalidUTF8Rejected(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	err := fs.loadFile(language.English, "testdata/badutf8.json")
@@ -441,6 +483,7 @@ func TestFS_LoadFile_InvalidUTF8Rejected(t *testing.T) {
 }
 
 func TestFS_LoadFile_JSONParseError(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	err := fs.loadFile(language.English, "testdata/invalid.json")
@@ -449,6 +492,7 @@ func TestFS_LoadFile_JSONParseError(t *testing.T) {
 }
 
 func TestRegisterTranslationsFS_FlatAndStructured(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	flatTranslations := map[string]any{
 		"app.name":    "Test App",
@@ -469,6 +513,7 @@ func TestRegisterTranslationsFS_FlatAndStructured(t *testing.T) {
 }
 
 func TestFS_Load_MultipleFiles(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	fs := NewFS(testFS)
 	err := fs.load(language.French, "testdata/fr")

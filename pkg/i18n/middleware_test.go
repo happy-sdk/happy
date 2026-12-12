@@ -14,6 +14,7 @@ import (
 )
 
 func TestI18nMiddleware(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Create a test handler
@@ -36,6 +37,7 @@ func TestI18nMiddleware(t *testing.T) {
 }
 
 func TestExtractLanguage_QueryParam(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	req := httptest.NewRequest("GET", "/?lang=fr", nil)
@@ -45,6 +47,7 @@ func TestExtractLanguage_QueryParam(t *testing.T) {
 }
 
 func TestExtractLanguage_AcceptLanguage(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register French first
@@ -59,6 +62,7 @@ func TestExtractLanguage_AcceptLanguage(t *testing.T) {
 }
 
 func TestExtractLanguage_Cookie(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register German first
@@ -72,6 +76,7 @@ func TestExtractLanguage_Cookie(t *testing.T) {
 }
 
 func TestExtractLanguage_Default(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	req := httptest.NewRequest("GET", "/", nil)
@@ -83,6 +88,7 @@ func TestExtractLanguage_Default(t *testing.T) {
 }
 
 func TestExtractLanguage_Priority(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register languages
@@ -103,6 +109,7 @@ func TestExtractLanguage_Priority(t *testing.T) {
 // Additional coverage tests
 
 func TestExtractLanguage_EmptyQueryParam(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	req := httptest.NewRequest("GET", "/?lang=", nil)
 	lang := extractLanguage(req)
@@ -111,6 +118,7 @@ func TestExtractLanguage_EmptyQueryParam(t *testing.T) {
 }
 
 func TestExtractLanguage_InvalidQueryParam(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	req := httptest.NewRequest("GET", "/?lang=invalid-lang-xyz", nil)
 	lang := extractLanguage(req)
@@ -118,6 +126,7 @@ func TestExtractLanguage_InvalidQueryParam(t *testing.T) {
 }
 
 func TestExtractLanguage_EmptyAcceptLanguage(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	req := httptest.NewRequest("GET", "/", nil)
 	req.Header.Set("Accept-Language", "")
@@ -127,6 +136,7 @@ func TestExtractLanguage_EmptyAcceptLanguage(t *testing.T) {
 }
 
 func TestExtractLanguage_InvalidAcceptLanguage(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	req := httptest.NewRequest("GET", "/", nil)
 	req.Header.Set("Accept-Language", "invalid-language-header")
@@ -136,6 +146,7 @@ func TestExtractLanguage_InvalidAcceptLanguage(t *testing.T) {
 }
 
 func TestExtractLanguage_EmptyCookie(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	req := httptest.NewRequest("GET", "/", nil)
 	req.AddCookie(&http.Cookie{Name: "language", Value: ""})
@@ -144,6 +155,7 @@ func TestExtractLanguage_EmptyCookie(t *testing.T) {
 }
 
 func TestExtractLanguage_InvalidCookie(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	req := httptest.NewRequest("GET", "/", nil)
 	req.AddCookie(&http.Cookie{Name: "language", Value: "invalid-cookie-lang"})
@@ -152,6 +164,7 @@ func TestExtractLanguage_InvalidCookie(t *testing.T) {
 }
 
 func TestExtractLanguage_CookieError(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	req := httptest.NewRequest("GET", "/", nil)
 	lang := extractLanguage(req)
@@ -160,6 +173,7 @@ func TestExtractLanguage_CookieError(t *testing.T) {
 }
 
 func TestExtractLanguage_WrongCookieName(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	req := httptest.NewRequest("GET", "/", nil)
 	req.AddCookie(&http.Cookie{Name: "lang", Value: "fr"})
@@ -169,6 +183,7 @@ func TestExtractLanguage_WrongCookieName(t *testing.T) {
 }
 
 func TestExtractLanguage_AcceptLanguageWithMultipleTags(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = RegisterTranslation(language.French, "test.key", "Valeur")
 	_ = RegisterTranslation(language.German, "test.key", "Wert")
@@ -179,6 +194,7 @@ func TestExtractLanguage_AcceptLanguageWithMultipleTags(t *testing.T) {
 }
 
 func TestExtractLanguage_AcceptLanguageWithQuality(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = RegisterTranslation(language.Spanish, "test.key", "Valor")
 	req := httptest.NewRequest("GET", "/", nil)
@@ -188,6 +204,7 @@ func TestExtractLanguage_AcceptLanguageWithQuality(t *testing.T) {
 }
 
 func TestI18nMiddleware_WithLanguageInContext(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		lang := r.Context().Value(langContextKey)
@@ -205,6 +222,7 @@ func TestI18nMiddleware_WithLanguageInContext(t *testing.T) {
 }
 
 func TestI18nMiddleware_ContextPropagation(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		lang := r.Context().Value(langContextKey)
@@ -219,6 +237,7 @@ func TestI18nMiddleware_ContextPropagation(t *testing.T) {
 }
 
 func TestExtractLanguage_QueryParamOverridesAll(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = RegisterTranslation(language.French, "test.key", "Valeur")
 	_ = RegisterTranslation(language.German, "test.key", "Wert")
@@ -230,6 +249,7 @@ func TestExtractLanguage_QueryParamOverridesAll(t *testing.T) {
 }
 
 func TestExtractLanguage_AcceptLanguageOverridesCookie(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = RegisterTranslation(language.French, "test.key", "Valeur")
 	_ = RegisterTranslation(language.German, "test.key", "Wert")
@@ -241,6 +261,7 @@ func TestExtractLanguage_AcceptLanguageOverridesCookie(t *testing.T) {
 }
 
 func TestExtractLanguage_ComplexAcceptLanguage(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	req := httptest.NewRequest("GET", "/", nil)
 	req.Header.Set("Accept-Language", "en-US,en;q=0.9,fr-FR;q=0.8,fr;q=0.7,de;q=0.6")
@@ -249,6 +270,7 @@ func TestExtractLanguage_ComplexAcceptLanguage(t *testing.T) {
 }
 
 func TestExtractLanguage_UnsupportedLanguageInQuery(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	req := httptest.NewRequest("GET", "/?lang=ja", nil)
 	lang := extractLanguage(req)
@@ -256,6 +278,7 @@ func TestExtractLanguage_UnsupportedLanguageInQuery(t *testing.T) {
 }
 
 func TestExtractLanguage_InvalidQueryFallsThroughToAcceptLanguage(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	if !testutils.NoError(t, RegisterTranslation(language.French, "test.key", "Valeur")) {
 		return
@@ -267,6 +290,7 @@ func TestExtractLanguage_InvalidQueryFallsThroughToAcceptLanguage(t *testing.T) 
 }
 
 func TestExtractLanguage_UnsupportedQueryFallsThrough(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	if !testutils.NoError(t, RegisterTranslation(language.French, "test.key", "Valeur")) {
 		return
@@ -278,6 +302,7 @@ func TestExtractLanguage_UnsupportedQueryFallsThrough(t *testing.T) {
 }
 
 func TestExtractLanguage_LaterAcceptLanguageTag(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	if !testutils.NoError(t, RegisterTranslation(language.French, "test.key", "Valeur")) {
 		return
@@ -289,6 +314,7 @@ func TestExtractLanguage_LaterAcceptLanguageTag(t *testing.T) {
 }
 
 func TestExtractLanguage_CookieAfterBadAcceptLanguage(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	if !testutils.NoError(t, RegisterTranslation(language.German, "test.key", "Wert")) {
 		return
@@ -301,6 +327,7 @@ func TestExtractLanguage_CookieAfterBadAcceptLanguage(t *testing.T) {
 }
 
 func TestExtractLanguage_AllSourcesUnusable(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	req := httptest.NewRequest("GET", "/?lang=%21%21", nil)

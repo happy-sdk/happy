@@ -17,11 +17,13 @@ import (
 )
 
 func TestMessage_String(t *testing.T) {
+	restoreState(t)
 	msg := NewMessage("hello {name}")
 	testutils.Equal(t, "hello {name}", msg.String())
 }
 
 func TestMessage_Builder(t *testing.T) {
+	restoreState(t)
 	msg := NewMessage("{users_p} total {n:d}").
 		WithFragment("users_p", "users", map[string]string{
 			"one":   "1 user",
@@ -45,6 +47,7 @@ func TestMessage_Builder(t *testing.T) {
 }
 
 func TestMessage_Builder_OrdinalAndSelect(t *testing.T) {
+	restoreState(t)
 	msg := NewMessage("{place_p}, {pronoun_p} won").
 		WithOrdinalFragment("place_p", "rank", map[string]string{
 			"one": "{rank:d}st", "two": "{rank:d}nd", "few": "{rank:d}rd", "other": "{rank:d}th",
@@ -64,6 +67,7 @@ func TestMessage_Builder_OrdinalAndSelect(t *testing.T) {
 }
 
 func TestMessage_Validate_MissingOther(t *testing.T) {
+	restoreState(t)
 	msg := NewMessage("{users_p}").WithFragment("users_p", "users", map[string]string{
 		"one": "1 user",
 	})
@@ -74,6 +78,7 @@ func TestMessage_Validate_MissingOther(t *testing.T) {
 }
 
 func TestMessage_Validate_MissingArg(t *testing.T) {
+	restoreState(t)
 	msg := NewMessage("{users_p}")
 	msg.Fragments["users_p"] = MessageFragment{Kind: FragmentPlural, Forms: map[string]string{"other": "x"}}
 	err := msg.validate()
@@ -82,6 +87,7 @@ func TestMessage_Validate_MissingArg(t *testing.T) {
 }
 
 func TestMessage_Validate_UnknownKind(t *testing.T) {
+	restoreState(t)
 	msg := NewMessage("{x}")
 	msg.Fragments["x"] = MessageFragment{Kind: "bogus", Arg: "n", Forms: map[string]string{"other": "x"}}
 	err := msg.validate()
@@ -90,6 +96,7 @@ func TestMessage_Validate_UnknownKind(t *testing.T) {
 }
 
 func TestMessage_Validate_OK(t *testing.T) {
+	restoreState(t)
 	msg := NewMessage("{users_p}").WithFragment("users_p", "users", map[string]string{"other": "x"})
 	testutils.NoError(t, msg.validate())
 }
@@ -97,6 +104,7 @@ func TestMessage_Validate_OK(t *testing.T) {
 // parseMessageObject
 
 func TestParseMessageObject_NotAMessage(t *testing.T) {
+	restoreState(t)
 	_, isMessage, err := parseMessageObject(map[string]any{
 		"nested": map[string]any{"key": "value"},
 	})
@@ -105,6 +113,7 @@ func TestParseMessageObject_NotAMessage(t *testing.T) {
 }
 
 func TestParseMessageObject_NoCollisionWithLiteralKeys(t *testing.T) {
+	restoreState(t)
 	// A translation group that happens to have real keys named "msg" or
 	// "description" must not be misdetected as a Message, since those
 	// names only mean something inside "$message".
@@ -117,6 +126,7 @@ func TestParseMessageObject_NoCollisionWithLiteralKeys(t *testing.T) {
 }
 
 func TestParseMessageObject_Basic(t *testing.T) {
+	restoreState(t)
 	raw := map[string]any{
 		messageKey: map[string]any{
 			"msg": "{users_p} total {notifications_p}",
@@ -153,6 +163,7 @@ func TestParseMessageObject_Basic(t *testing.T) {
 }
 
 func TestParseMessageObject_SourceHashRoundTrips(t *testing.T) {
+	restoreState(t)
 	msg, isMessage, err := parseMessageObject(map[string]any{
 		messageKey: map[string]any{
 			"msg":         "hello {name:s}",
@@ -165,6 +176,7 @@ func TestParseMessageObject_SourceHashRoundTrips(t *testing.T) {
 }
 
 func TestParseMessageObject_ExplicitOrdinalAndSelectKinds(t *testing.T) {
+	restoreState(t)
 	raw := map[string]any{
 		messageKey: map[string]any{
 			"msg": "{place_p}, {pronoun_p} won",
@@ -190,6 +202,7 @@ func TestParseMessageObject_ExplicitOrdinalAndSelectKinds(t *testing.T) {
 }
 
 func TestParseMessageObject_NotAnObject(t *testing.T) {
+	restoreState(t)
 	_, isMessage, err := parseMessageObject(map[string]any{
 		messageKey: "not an object",
 	})
@@ -199,6 +212,7 @@ func TestParseMessageObject_NotAnObject(t *testing.T) {
 }
 
 func TestParseMessageObject_MissingMsg(t *testing.T) {
+	restoreState(t)
 	_, isMessage, err := parseMessageObject(map[string]any{
 		messageKey: map[string]any{"fragments": map[string]any{}},
 	})
@@ -207,6 +221,7 @@ func TestParseMessageObject_MissingMsg(t *testing.T) {
 }
 
 func TestParseMessageObject_FragmentNotObject(t *testing.T) {
+	restoreState(t)
 	_, isMessage, err := parseMessageObject(map[string]any{
 		messageKey: map[string]any{
 			"msg":       "{x}",
@@ -219,6 +234,7 @@ func TestParseMessageObject_FragmentNotObject(t *testing.T) {
 }
 
 func TestParseMessageObject_FragmentMissingArg(t *testing.T) {
+	restoreState(t)
 	_, isMessage, err := parseMessageObject(map[string]any{
 		messageKey: map[string]any{
 			"msg":       "{x}",
@@ -230,6 +246,7 @@ func TestParseMessageObject_FragmentMissingArg(t *testing.T) {
 }
 
 func TestParseMessageObject_FragmentMissingOther(t *testing.T) {
+	restoreState(t)
 	_, isMessage, err := parseMessageObject(map[string]any{
 		messageKey: map[string]any{
 			"msg":       "{x}",
@@ -241,6 +258,7 @@ func TestParseMessageObject_FragmentMissingOther(t *testing.T) {
 }
 
 func TestParseMessageObject_FragmentInvalidCategoryName(t *testing.T) {
+	restoreState(t)
 	// A plural/ordinal fragment with a form key that isn't a real CLDR
 	// category (e.g. a typo like "singular") must fail loudly instead of
 	// silently becoming dead, unreachable data.
@@ -258,6 +276,7 @@ func TestParseMessageObject_FragmentInvalidCategoryName(t *testing.T) {
 }
 
 func TestParseMessageObject_SelectAllowsArbitraryFormNames(t *testing.T) {
+	restoreState(t)
 	msg, isMessage, err := parseMessageObject(map[string]any{
 		messageKey: map[string]any{
 			"msg": "{x}",
@@ -272,6 +291,7 @@ func TestParseMessageObject_SelectAllowsArbitraryFormNames(t *testing.T) {
 }
 
 func TestMessage_ArgTypes(t *testing.T) {
+	restoreState(t)
 	msg := NewMessage("{users_p} total {notifications_p}, seen by {name:s}").
 		WithFragment("users_p", "users", map[string]string{
 			"one": "1 user has", "other": "{users:d} users have",
@@ -290,6 +310,7 @@ func TestMessage_ArgTypes(t *testing.T) {
 }
 
 func TestMessage_ArgTypes_NoDescriptionNeeded(t *testing.T) {
+	restoreState(t)
 	// ArgTypes works even when the message has no Description at all -
 	// it's meant to help a translation UI introspect any message.
 	msg := NewMessage("{count:d} items")
@@ -306,6 +327,7 @@ func TestMessage_ArgTypes_NoDescriptionNeeded(t *testing.T) {
 // producing a typed function that could never be given the value that
 // selects its own wording - the fragment would always render "other".
 func TestMessage_ArgTypes_FragmentDiscriminatorNeverDisplayed(t *testing.T) {
+	restoreState(t)
 	msg := NewMessage("{greeting}").
 		WithSelectFragment("greeting", "gender", map[string]string{
 			"male": "he", "female": "she", "other": "they",
@@ -329,6 +351,7 @@ func TestMessage_ArgTypes_FragmentDiscriminatorNeverDisplayed(t *testing.T) {
 // a fragment's discriminator IS also interpolated literally elsewhere, that
 // usage's real verb takes precedence over the fragment-kind default.
 func TestMessage_ArgTypes_LiteralUsageWinsOverFragmentDefault(t *testing.T) {
+	restoreState(t)
 	msg := NewMessage("{items_p}: {count:number} total").
 		WithFragment("items_p", "count", map[string]string{
 			"one": "1 item", "other": "many items",
@@ -338,6 +361,7 @@ func TestMessage_ArgTypes_LiteralUsageWinsOverFragmentDefault(t *testing.T) {
 }
 
 func TestArgType_ExampleValue(t *testing.T) {
+	restoreState(t)
 	cases := []struct {
 		typ  ArgType
 		want string
@@ -359,6 +383,7 @@ func TestArgType_ExampleValue(t *testing.T) {
 }
 
 func TestArgType_String(t *testing.T) {
+	restoreState(t)
 	cases := []struct {
 		typ  ArgType
 		want string
@@ -380,6 +405,7 @@ func TestArgType_String(t *testing.T) {
 }
 
 func TestArgTypeForVerb(t *testing.T) {
+	restoreState(t)
 	cases := []struct {
 		verb string
 		want ArgType
@@ -403,6 +429,7 @@ func TestArgTypeForVerb(t *testing.T) {
 }
 
 func TestParseMessageObject_DescriptionArgNotInTemplate(t *testing.T) {
+	restoreState(t)
 	_, isMessage, err := parseMessageObject(map[string]any{
 		messageKey: map[string]any{
 			"msg": "{x:s}",
@@ -419,6 +446,7 @@ func TestParseMessageObject_DescriptionArgNotInTemplate(t *testing.T) {
 }
 
 func TestParseMessageObject_DescriptionArgUnknownVerb(t *testing.T) {
+	restoreState(t)
 	_, isMessage, err := parseMessageObject(map[string]any{
 		messageKey: map[string]any{
 			"msg": "{x:o}", // octal isn't a catalogued ArgType
@@ -435,6 +463,7 @@ func TestParseMessageObject_DescriptionArgUnknownVerb(t *testing.T) {
 }
 
 func TestParseMessageObject_DescriptionArgBareVerbIsAny(t *testing.T) {
+	restoreState(t)
 	msg, isMessage, err := parseMessageObject(map[string]any{
 		messageKey: map[string]any{
 			"msg": "{x}",
@@ -451,6 +480,7 @@ func TestParseMessageObject_DescriptionArgBareVerbIsAny(t *testing.T) {
 }
 
 func TestParseMessageObject_DescriptionNotObject(t *testing.T) {
+	restoreState(t)
 	_, isMessage, err := parseMessageObject(map[string]any{
 		messageKey: map[string]any{
 			"msg":         "{x:d}",
@@ -464,6 +494,7 @@ func TestParseMessageObject_DescriptionNotObject(t *testing.T) {
 // Rendering: category selection and end-to-end via T/TL.
 
 func TestCldrCategory_EnglishCardinal(t *testing.T) {
+	restoreState(t)
 	testutils.Equal(t, "one", cldrCategory(plural.Cardinal, language.English, 1))
 	testutils.Equal(t, "other", cldrCategory(plural.Cardinal, language.English, 0))
 	testutils.Equal(t, "other", cldrCategory(plural.Cardinal, language.English, 2))
@@ -471,6 +502,7 @@ func TestCldrCategory_EnglishCardinal(t *testing.T) {
 }
 
 func TestCldrCategory_RussianCardinal(t *testing.T) {
+	restoreState(t)
 	testutils.Equal(t, "one", cldrCategory(plural.Cardinal, language.Russian, 1))
 	testutils.Equal(t, "one", cldrCategory(plural.Cardinal, language.Russian, 21))
 	testutils.Equal(t, "few", cldrCategory(plural.Cardinal, language.Russian, 2))
@@ -482,6 +514,7 @@ func TestCldrCategory_RussianCardinal(t *testing.T) {
 }
 
 func TestCldrCategory_EnglishOrdinal(t *testing.T) {
+	restoreState(t)
 	testutils.Equal(t, "one", cldrCategory(plural.Ordinal, language.English, 1))
 	testutils.Equal(t, "two", cldrCategory(plural.Ordinal, language.English, 2))
 	testutils.Equal(t, "few", cldrCategory(plural.Ordinal, language.English, 3))
@@ -491,10 +524,12 @@ func TestCldrCategory_EnglishOrdinal(t *testing.T) {
 }
 
 func TestCldrCategory_NonNumeric(t *testing.T) {
+	restoreState(t)
 	testutils.Equal(t, "other", cldrCategory(plural.Cardinal, language.English, "not-a-number"))
 }
 
 func TestRenderMessage_PluralEndToEnd(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	key := "test.message.notifications"
 	_ = RegisterTranslation(language.English, key, map[string]any{
@@ -516,6 +551,7 @@ func TestRenderMessage_PluralEndToEnd(t *testing.T) {
 }
 
 func TestRenderMessage_RussianPlurals_EndToEnd(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	key := "test.message.ru_notifications"
 	_ = RegisterTranslation(language.Russian, key, map[string]any{
@@ -536,6 +572,7 @@ func TestRenderMessage_RussianPlurals_EndToEnd(t *testing.T) {
 }
 
 func TestRenderMessage_OrdinalEndToEnd(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	key := "test.message.rank"
 	_ = RegisterTranslation(language.English, key, map[string]any{
@@ -559,6 +596,7 @@ func TestRenderMessage_OrdinalEndToEnd(t *testing.T) {
 }
 
 func TestRenderMessage_SelectEndToEnd(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	key := "test.message.pronoun"
 	_ = RegisterTranslation(language.English, key, map[string]any{
@@ -579,6 +617,7 @@ func TestRenderMessage_SelectEndToEnd(t *testing.T) {
 }
 
 func TestRenderMessage_MissingArgValue(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	key := "test.message.missing_arg"
 	_ = RegisterTranslation(language.English, key, map[string]any{
@@ -595,6 +634,7 @@ func TestRenderMessage_MissingArgValue(t *testing.T) {
 }
 
 func TestRenderMessage_LanguageWithFewerCategories(t *testing.T) {
+	restoreState(t)
 	// English only distinguishes one/other; a fragment lacking "one"
 	// entirely must still fall back to "other" cleanly.
 	Initialize(language.English)
@@ -613,6 +653,7 @@ func TestRenderMessage_LanguageWithFewerCategories(t *testing.T) {
 }
 
 func TestRenderFragment_MissingOtherProducesMarker(t *testing.T) {
+	restoreState(t)
 	// validate() normally prevents a fragment from lacking "other" at
 	// registration time; renderFragment is defensive about it anyway,
 	// exercised directly here since that path can't be reached through
@@ -623,6 +664,7 @@ func TestRenderFragment_MissingOtherProducesMarker(t *testing.T) {
 }
 
 func TestRegisterTranslation_InvalidMessageObject_ReturnsError(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	err := RegisterTranslation(language.English, "test.message.invalid", map[string]any{
 		messageKey: map[string]any{
@@ -635,6 +677,7 @@ func TestRegisterTranslation_InvalidMessageObject_ReturnsError(t *testing.T) {
 }
 
 func TestRegisterTranslation_DirectMessageValue(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	msg := NewMessage("{n:d} items")
 	err := RegisterTranslation(language.English, "test.message.direct", msg)
@@ -643,6 +686,7 @@ func TestRegisterTranslation_DirectMessageValue(t *testing.T) {
 }
 
 func TestRegisterTranslation_DirectInvalidMessageValue(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	msg := NewMessage("{x}")
 	msg.Fragments["x"] = MessageFragment{Kind: FragmentPlural, Arg: "n", Forms: map[string]string{}} // missing "other"
@@ -652,6 +696,7 @@ func TestRegisterTranslation_DirectInvalidMessageValue(t *testing.T) {
 }
 
 func TestRegisterTranslations_NestedObjectStillRecursesAsKeys(t *testing.T) {
+	restoreState(t)
 	// Regression guard: an object with no "$message" field must keep
 	// behaving as a plain nested group of translation keys, unaffected by
 	// Message support existing alongside it.
@@ -668,6 +713,7 @@ func TestRegisterTranslations_NestedObjectStillRecursesAsKeys(t *testing.T) {
 }
 
 func TestToPluralOperand_AllNumericTypes(t *testing.T) {
+	restoreState(t)
 	cases := []struct {
 		name  string
 		value any
@@ -698,6 +744,7 @@ func TestToPluralOperand_AllNumericTypes(t *testing.T) {
 }
 
 func TestGetLanguages_ReflectsMessageOnlyRegistration(t *testing.T) {
+	restoreState(t)
 	// Regression guard: a *Message value never touches globalCatalog (it's
 	// rendered by this package's own engine, not x/text's), so a language
 	// whose ENTIRE bundle is Message-based must still be reported by
@@ -711,12 +758,14 @@ func TestGetLanguages_ReflectsMessageOnlyRegistration(t *testing.T) {
 }
 
 func TestAbsInt(t *testing.T) {
+	restoreState(t)
 	testutils.Equal(t, 5, absInt(5))
 	testutils.Equal(t, 5, absInt(-5))
 	testutils.Equal(t, 0, absInt(0))
 }
 
 func TestPluralOperands_OutOfRangeCountsDoNotPanic(t *testing.T) {
+	restoreState(t)
 	counts := map[string]any{
 		"uint64 max":  uint64(math.MaxUint64),
 		"uint max":    uint(math.MaxUint),
@@ -737,6 +786,7 @@ func TestPluralOperands_OutOfRangeCountsDoNotPanic(t *testing.T) {
 }
 
 func TestT_PluralHugeCounts(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	testutils.NoError(t, RegisterTranslation(language.English, "zz.huge", map[string]any{
 		messageKey: map[string]any{

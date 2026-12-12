@@ -12,6 +12,7 @@ import (
 )
 
 func TestQueueTranslation_MergeNestedObjects(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Queue SDK default translations with nested structure
@@ -44,6 +45,7 @@ func TestQueueTranslation_MergeNestedObjects(t *testing.T) {
 }
 
 func TestQueueTranslation_OverwriteString(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Queue initial string translation
@@ -63,6 +65,7 @@ func TestQueueTranslation_OverwriteString(t *testing.T) {
 }
 
 func TestQueueTranslation_MergeDeepNested(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Queue SDK translations with deep nesting
@@ -103,6 +106,7 @@ func TestQueueTranslation_MergeDeepNested(t *testing.T) {
 }
 
 func TestQueueTranslation_StringOverwritesMap(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Queue a map value
@@ -124,6 +128,7 @@ func TestQueueTranslation_StringOverwritesMap(t *testing.T) {
 }
 
 func TestQueueTranslation_MapOverwritesString(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Queue a string value

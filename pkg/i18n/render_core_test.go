@@ -16,6 +16,7 @@ import (
 )
 
 func TestFormatInto_Table(t *testing.T) {
+	restoreState(t)
 	prn := message.NewPrinter(language.English)
 	de := message.NewPrinter(language.German)
 	tests := []struct {
@@ -59,6 +60,7 @@ func TestFormatInto_Table(t *testing.T) {
 }
 
 func TestRender_IntegerTypesThroughVerbs(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = RegisterTranslation(language.English, "test.core.d", "n={n:d}")
 	_ = RegisterTranslation(language.English, "test.core.num", "n={n:number}")
@@ -87,6 +89,7 @@ func TestRender_IntegerTypesThroughVerbs(t *testing.T) {
 }
 
 func TestRender_CurrencyThroughT(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = RegisterTranslation(language.English, "test.core.cur", "{a:currency}")
 	testutils.Equal(t, "$ 1,234.50", T("test.core.cur", Any("a", currency.USD.Amount(1234.5))))
@@ -95,6 +98,7 @@ func TestRender_CurrencyThroughT(t *testing.T) {
 }
 
 func TestArgList_ArrayAndExt(t *testing.T) {
+	restoreState(t)
 	var args []any
 	for i := 0; i < 12; i++ {
 		args = append(args, fmt.Sprintf("k%d", i), i)
@@ -114,6 +118,7 @@ func TestArgList_ArrayAndExt(t *testing.T) {
 }
 
 func TestRender_ManyArgsLastWins(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = RegisterTranslation(language.English, "test.core.many",
 		"{a:d} {b:d} {c:d} {d:d} {e:d} {f:d} {g:d} {h:d} {i:d} {j:d}")
@@ -124,6 +129,7 @@ func TestRender_ManyArgsLastWins(t *testing.T) {
 }
 
 func TestHasFmtVerb_Table(t *testing.T) {
+	restoreState(t)
 	tests := map[string]bool{
 		"":          false,
 		"plain":     false,
@@ -152,6 +158,7 @@ func TestHasFmtVerb_Table(t *testing.T) {
 }
 
 func TestGetMessageArgTypes_Kinds(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	testutils.NoError(t, RegisterTranslation(language.English, "test.core.at.str", "{n:d} {s:s} {p:currency}"))
 	testutils.NoError(t, RegisterTranslation(language.English, "test.core.at.msg", NewMessage("{n:number} items")))
@@ -178,6 +185,7 @@ func TestGetMessageArgTypes_Kinds(t *testing.T) {
 }
 
 func TestManager_MessageArgTypes_OtherValue(t *testing.T) {
+	restoreState(t)
 	m := newManager()
 	m.dictionaries[language.English] = map[string]any{"k": 42}
 	types, ok := m.messageArgTypes(language.English, "k")
@@ -189,6 +197,7 @@ func TestManager_MessageArgTypes_OtherValue(t *testing.T) {
 }
 
 func TestManager_GetPrinterFor_Branches(t *testing.T) {
+	restoreState(t)
 	m := newManager()
 	m.langs = []language.Tag{language.English, language.French, language.German}
 	m.currentLang = language.French
@@ -225,6 +234,7 @@ func TestManager_GetPrinterFor_Branches(t *testing.T) {
 }
 
 func TestManager_GetPrinterFor_Concurrent(t *testing.T) {
+	restoreState(t)
 	m := newManager()
 	m.langs = []language.Tag{language.English, language.French, language.German}
 	m.currentLang = language.French

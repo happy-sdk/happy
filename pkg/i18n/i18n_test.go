@@ -14,6 +14,7 @@ import (
 )
 
 func TestInitialize(t *testing.T) {
+	restoreState(t)
 	// Initialize with English as fallback
 	Initialize(language.English)
 
@@ -33,6 +34,7 @@ func TestInitialize(t *testing.T) {
 // returning key unchanged, the same fallback behavior a missing catalog
 // entry already produces once initialized.
 func TestTDoesNotPanicWithNilPrinter(test *testing.T) {
+	restoreState(test)
 	Initialize(language.English) // ensure the package is initialized for other tests
 
 	mngr.mu.Lock()
@@ -56,6 +58,7 @@ func TestTDoesNotPanicWithNilPrinter(test *testing.T) {
 }
 
 func TestRegisterTranslations(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	translations := map[string]any{
@@ -72,6 +75,7 @@ func TestRegisterTranslations(t *testing.T) {
 }
 
 func TestRegisterTranslation(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	err := RegisterTranslation(language.English, "single.key", "Single Value")
@@ -82,6 +86,7 @@ func TestRegisterTranslation(t *testing.T) {
 }
 
 func TestSupportsLanguage(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// English should be supported (fallback)
@@ -105,6 +110,7 @@ func TestSupportsLanguage(t *testing.T) {
 }
 
 func TestQueueTranslation(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Queue a translation before it's registered
@@ -121,6 +127,7 @@ func TestQueueTranslation(t *testing.T) {
 }
 
 func TestQueueTranslations(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	translations := map[string]any{
@@ -140,6 +147,7 @@ func TestQueueTranslations(t *testing.T) {
 }
 
 func TestSetLanguage(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register French first
@@ -161,6 +169,7 @@ func TestSetLanguage(t *testing.T) {
 }
 
 func TestGetLanguage(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = SetLanguage(language.English) // Ensure we're using English
 
@@ -171,6 +180,7 @@ func TestGetLanguage(t *testing.T) {
 }
 
 func TestGetFallbackLanguage(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	fallback := GetFallbackLanguage()
@@ -180,6 +190,7 @@ func TestGetFallbackLanguage(t *testing.T) {
 }
 
 func TestGetLanguages(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	languages := GetLanguages()
@@ -195,6 +206,7 @@ func TestGetLanguages(t *testing.T) {
 }
 
 func TestParseLanguage(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Valid language
@@ -217,6 +229,7 @@ func TestParseLanguage(t *testing.T) {
 }
 
 func TestWithLanguage(t *testing.T) {
+	restoreState(t)
 	ctx := context.Background()
 	lang := language.French
 
@@ -227,6 +240,7 @@ func TestWithLanguage(t *testing.T) {
 }
 
 func TestGetPrinter(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	printer := GetPrinter()
@@ -234,6 +248,7 @@ func TestGetPrinter(t *testing.T) {
 }
 
 func TestGetPrinterFor(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Get printer for English
@@ -247,6 +262,7 @@ func TestGetPrinterFor(t *testing.T) {
 }
 
 func TestGetFallbackPrinter(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	printer := GetFallbackPrinter()
@@ -254,6 +270,7 @@ func TestGetFallbackPrinter(t *testing.T) {
 }
 
 func TestReload(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Queue some translations
@@ -269,6 +286,7 @@ func TestReload(t *testing.T) {
 }
 
 func TestT(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register translation
@@ -288,6 +306,7 @@ func TestT(t *testing.T) {
 }
 
 func TestTD(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Test with existing translation
@@ -306,6 +325,7 @@ func TestTD(t *testing.T) {
 }
 
 func TestPT(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	_ = RegisterTranslation(language.English, "prefix.local", "Prefixed Value")
@@ -315,6 +335,7 @@ func TestPT(t *testing.T) {
 }
 
 func TestPTD(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	_ = RegisterTranslation(language.English, "prefix.local", "Prefixed Value")
@@ -334,6 +355,7 @@ func TestPTD(t *testing.T) {
 }
 
 func TestGetPackagePrefix(t *testing.T) {
+	restoreState(t)
 	prefix := GetPackagePrefix()
 	testutils.Assert(t, prefix != "", "expected non-empty package prefix")
 	// Should contain the package identifier
@@ -343,6 +365,7 @@ func TestGetPackagePrefix(t *testing.T) {
 }
 
 func TestGetAllTranslations(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register some translations
@@ -370,6 +393,7 @@ func TestGetAllTranslations(t *testing.T) {
 }
 
 func TestGetTranslationReport(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register translations
@@ -403,6 +427,7 @@ func TestGetTranslationReport(t *testing.T) {
 }
 
 func TestStructuredTranslations(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Test structured format (with root key)
@@ -422,6 +447,7 @@ func TestStructuredTranslations(t *testing.T) {
 }
 
 func TestFlatTranslations(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Test flat format (no root key)
@@ -441,6 +467,7 @@ func TestFlatTranslations(t *testing.T) {
 }
 
 func TestComplexTranslationTypes(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Test catalog.Message type
@@ -456,6 +483,7 @@ func TestComplexTranslationTypes(t *testing.T) {
 }
 
 func TestOverwriteTranslation(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register initial translation
@@ -474,6 +502,7 @@ func TestOverwriteTranslation(t *testing.T) {
 }
 
 func TestUnsupportedTranslationType(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Try to register unsupported type
@@ -482,6 +511,7 @@ func TestUnsupportedTranslationType(t *testing.T) {
 }
 
 func TestQueueTranslationDuplicate(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Queue first translation
@@ -502,6 +532,7 @@ func TestQueueTranslationDuplicate(t *testing.T) {
 }
 
 func TestLanguageFallback(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register translation only in English
@@ -517,6 +548,7 @@ func TestLanguageFallback(t *testing.T) {
 }
 
 func TestT_FallbackToFallbackLanguage(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register translation only in English (fallback)
@@ -532,6 +564,7 @@ func TestT_FallbackToFallbackLanguage(t *testing.T) {
 }
 
 func TestGetAllTranslations_FromPrinter(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register translation in catalog (via RegisterTranslation)
@@ -561,6 +594,7 @@ func TestGetAllTranslations_FromPrinter(t *testing.T) {
 }
 
 func TestGetAllTranslations_ExtractRootKey(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register translation without explicit root key tracking
@@ -583,6 +617,7 @@ func TestGetAllTranslations_ExtractRootKey(t *testing.T) {
 }
 
 func TestRegisterTranslation_CatalogMessageSlice(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Test []catalog.Message type
@@ -598,6 +633,7 @@ func TestRegisterTranslation_CatalogMessageSlice(t *testing.T) {
 }
 
 func TestManager_GetPrinterFor_NewPrinter(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register language
@@ -614,6 +650,7 @@ func TestManager_GetPrinterFor_NewPrinter(t *testing.T) {
 }
 
 func TestManager_GetTranslationReport_WithRootKeys(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register translations with different root keys
@@ -655,6 +692,7 @@ func TestManager_GetTranslationReport_WithRootKeys(t *testing.T) {
 }
 
 func TestManager_GetAllTranslations_NoFallbackDict(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register translation only in non-fallback language
@@ -677,6 +715,7 @@ func TestManager_GetAllTranslations_NoFallbackDict(t *testing.T) {
 }
 
 func TestManager_GetAllTranslations_PrinterFallback(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register translation in catalog but not in dictionary
@@ -699,6 +738,7 @@ func TestManager_GetAllTranslations_PrinterFallback(t *testing.T) {
 }
 
 func TestManager_GetAllTranslations_PrinterTranslation(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register translations
@@ -721,6 +761,7 @@ func TestManager_GetAllTranslations_PrinterTranslation(t *testing.T) {
 }
 
 func TestManager_Reload_QueueWithUndLang(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Queue translation with Und language (should map to fallback)
@@ -734,6 +775,7 @@ func TestManager_Reload_QueueWithUndLang(t *testing.T) {
 }
 
 func TestManager_Reload_DifferentFallbackAndCurrent(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Set current language to French
@@ -755,6 +797,7 @@ func TestManager_Reload_DifferentFallbackAndCurrent(t *testing.T) {
 }
 
 func TestManager_Reload_SameFallbackAndCurrent(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 	_ = SetLanguage(language.English) // Ensure current == fallback
 
@@ -775,6 +818,7 @@ func TestManager_Reload_SameFallbackAndCurrent(t *testing.T) {
 }
 
 func TestManager_Reload_PrinterCache(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register multiple languages
@@ -798,6 +842,7 @@ func TestManager_Reload_PrinterCache(t *testing.T) {
 }
 
 func TestManager_RegisterTranslation_RootKeyTracking(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register translation with root key
@@ -818,6 +863,7 @@ func TestManager_RegisterTranslation_RootKeyTracking(t *testing.T) {
 }
 
 func TestManager_SupportLanguage(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register new language (should automatically support it)
@@ -829,6 +875,7 @@ func TestManager_SupportLanguage(t *testing.T) {
 }
 
 func TestManager_GetTranslationReport_PercentageCalculation(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register some translations with unique keys to avoid conflicts
@@ -873,6 +920,7 @@ func TestManager_GetTranslationReport_PercentageCalculation(t *testing.T) {
 }
 
 func TestManager_GetTranslationReport_EmptyRootKey(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register flat translation (no root key)
@@ -907,6 +955,7 @@ func TestManager_GetTranslationReport_EmptyRootKey(t *testing.T) {
 }
 
 func TestManager_GetTranslationReport_UnknownRootKey(t *testing.T) {
+	restoreState(t)
 	Initialize(language.English)
 
 	// Register translation with short key
