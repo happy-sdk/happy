@@ -4,9 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
+	"github.com/happy-sdk/happy/pkg/options"
+	"github.com/happy-sdk/happy/sdk/session"
 )
 
 func mk(t *testing.T, root string, names ...string) {
@@ -50,4 +53,29 @@ func TestResolveSearchPaths(t *testing.T) {
 				"got %v %v, want %v %v", got, wd, tt.want, tt.wantWD)
 		})
 	}
+}
+
+func TestGenerateFreshProjectListNoNotImplLog(t *testing.T) {
+	wd := t.TempDir()
+	sess, buf, cleanup, err := session.CreateTestSession(nil,
+		options.NewOption("app.fs.path.wd", wd),
+		options.NewOption("devel.projects.search_paths", ""),
+		options.NewOption("devel.projects.search_path_ignore", ""),
+	)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
+	}
+	t.Cleanup(cleanup)
+
+	// wd is not covered by the (empty) search paths, so searchWD is true.
+	if _, searchWD := resolveSearchPaths(nil, nil, wd); !testutils.Assert(t, searchWD, "searchWD must be true") {
+		return
+	}
+	api := &API{}
+	if _, err := api.generateFreshProjectList(sess, false, false); !testutils.NoError(t, err) {
+		return
+	}
+	out := strings.ToLower(buf.String())
+	testutils.Assert(t, !strings.Contains(out, "notimpl"), "no notimpl record expected, got: %s", out)
+	testutils.Assert(t, !strings.Contains(out, "should add wd"), "TODO message leaked: %s", out)
 }

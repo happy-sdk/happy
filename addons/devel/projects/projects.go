@@ -19,7 +19,6 @@ import (
 
 	"github.com/happy-sdk/happy/addons/devel/project"
 	"github.com/happy-sdk/happy/lib/scm/gitutils"
-	"github.com/happy-sdk/happy/pkg/logging"
 	"github.com/happy-sdk/happy/pkg/settings"
 	"github.com/happy-sdk/happy/pkg/strings/bexp"
 	"github.com/happy-sdk/happy/sdk/session"
@@ -147,10 +146,8 @@ func (api *API) generateFreshProjectList(sess *session.Context, withSubprojects,
 	// Current working directory
 	wd := sess.Get("app.fs.path.wd").String()
 
-	searchPaths, searchWD := resolveSearchPaths(search, ignore, wd)
-	if searchWD {
-		sess.Log().Log(sess.Context(), logging.LevelNotImpl.Level(), "should add wd to saved search paths")
-	}
+	// resolveSearchPaths already appends wd when the search paths do not cover it.
+	searchPaths, _ := resolveSearchPaths(search, ignore, wd)
 
 	api.mu.RLock()
 	defer api.mu.RUnlock()
