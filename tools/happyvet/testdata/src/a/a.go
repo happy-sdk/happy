@@ -2,6 +2,7 @@
 package a
 
 import (
+	"context"
 	"happy/pkg/logging"
 	"log/slog"
 )
@@ -28,6 +29,15 @@ func _() {
 
 	// Valid: With takes alternating pairs too.
 	_ = l.With("k1", "v1")
+
+	// Methods declared by Logger itself.
+	ctx := context.Background()
+	l.Notice("msg", "k1", "v1", "k2", 2)
+	l.Notice("msg", 11, "k") // want `happy/pkg/logging\.Logger\.Notice arg "\\"k\\"" should be a string \(previous arg "11" cannot be a key\)`
+	l.Trace("msg", "k1")     // want `call to happy/pkg/logging\.Logger\.Trace missing a final value`
+	l.NoticeContext(ctx, "msg", "k1", "v1")
+	l.NoticeContext(ctx, "msg", 11, "k") // want `happy/pkg/logging\.Logger\.NoticeContext arg "\\"k\\"" should be a string \(previous arg "11" cannot be a key\)`
+	l.NoticeContext(ctx, "msg", "k1")    // want `call to happy/pkg/logging\.Logger\.NoticeContext missing a final value`
 
 	// Invalid: ... args are skipped entirely (can't be checked statically).
 	args := []any{"k1"}

@@ -5,8 +5,20 @@
 // depending on the real module.
 package logging
 
-import "log/slog"
+import (
+	"context"
+	"log/slog"
+)
 
 type Logger struct {
 	*slog.Logger
 }
+
+// Notice mirrors the level methods declared by the real Logger.
+func (l *Logger) Notice(msg string, args ...any) {}
+
+// NoticeContext mirrors the Context variants declared by the real Logger.
+func (l *Logger) NoticeContext(ctx context.Context, msg string, args ...any) {}
+
+// Trace mirrors another level method.
+func (l *Logger) Trace(msg string, args ...any) {}

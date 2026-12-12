@@ -4,7 +4,11 @@
 components. It currently ships one check:
 
 - **`happy_logging`** - flags calls to `*github.com/happy-sdk/happy/pkg/logging.Logger` methods
-  (`Debug`, `Info`, `Warn`, `Error`, their `*Context` variants, `Log`, `With`) that don't follow
+  (`Debug`, `Info`, `Warn`, `Error`, their `*Context` variants, `Log`, `With`, and every
+  method `Logger` declares with a `(msg string, args ...any)` or
+  `(ctx context.Context, msg string, args ...any)` signature: `Happy`, `DebugPkg`, `DebugAddon`,
+  `Trace`, `Notice`, `Success`, `NotImpl`, `NotImplemented`, `Deprecated`, `Out`, `BUG` and their
+  `*Context` variants) that don't follow
   slog's alternating key/value convention: a non-string, non-`slog.Attr` key, or a trailing key
   with no value.
 

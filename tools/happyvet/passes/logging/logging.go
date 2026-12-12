@@ -167,6 +167,11 @@ func kvFuncSkipArgs(pass *analysis.Pass, call *ast.CallExpr, fn *types.Func) (in
 				if skip, ok := kvFuncs[recvName][fn.Name()]; ok {
 					return skip, true
 				}
+				if fp := fn.Pkg(); recvName == "Logger" && fp != nil && isHappyLoggingPkg(fp.Path()) {
+					if skip, ok := pairMethodSkipArgs(fn); ok {
+						return skip, true
+					}
+				}
 			}
 		}
 	}
@@ -184,8 +189,47 @@ func kvFuncSkipArgs(pass *analysis.Pass, call *ast.CallExpr, fn *types.Func) (in
 		}
 		recvName = named.Obj().Name()
 	}
-	skip, ok := kvFuncs[recvName][fn.Name()]
-	return skip, ok
+	if skip, ok := kvFuncs[recvName][fn.Name()]; ok {
+		return skip, true
+	}
+	if recvName == "Logger" {
+		return pairMethodSkipArgs(fn)
+	}
+	return 0, false
+}
+
+// pairMethodSkipArgs derives the number of leading arguments of a method
+// declared by pkg/logging itself that takes key-value pairs, from its
+// signature: (msg string, args ...any) skips 1 and
+// (ctx context.Context, msg string, args ...any) skips 2. New level methods
+// are therefore covered without touching kvFuncs.
+func pairMethodSkipArgs(fn *types.Func) (int, bool) {
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok || !sig.Variadic() {
+		return 0, false
+	}
+	params := sig.Params()
+	n := params.Len()
+	if n < 2 || n > 3 {
+		return 0, false
+	}
+	last, ok := params.At(n - 1).Type().(*types.Slice)
+	if !ok {
+		return 0, false
+	}
+	if iface, ok := last.Elem().Underlying().(*types.Interface); !ok || !iface.Empty() {
+		return 0, false
+	}
+	if !types.Identical(params.At(n-2).Type(), stringType) {
+		return 0, false
+	}
+	if n == 3 {
+		pkgPath, name, ok := namedRecv(params.At(0).Type())
+		if !ok || pkgPath != "context" || name != "Context" {
+			return 0, false
+		}
+	}
+	return n - 1, true
 }
 
 // isHappyLoggingPkg accepts both the real package path and test module
