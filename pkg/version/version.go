@@ -177,35 +177,8 @@ func Current() Version {
 		return fallbackVersion()
 	}
 
-	// Try to construct the same pseudo-version format as -buildvcs
-	if baseVersion := getLatestTag(wd); baseVersion != "" {
-		// Get commit timestamp in the exact format Go uses
-		timestamp := ""
-		if date != "" {
-			if ts, err := strconv.ParseInt(date, 10, 64); err == nil {
-				t := time.Unix(ts, 0).UTC()
-				timestamp = t.Format("20060102150405")
-			}
-		} else {
-			// Fallback to git log for commit time
-			if commitTime := getCommitTime(wd); commitTime != "" {
-				timestamp = commitTime
-			}
-		}
-
-		// Get 12-character commit hash (same as Go uses)
-		commit12 := commit
-		if fullCommit := getFullCommitHash(wd); fullCommit != "" && len(fullCommit) >= 12 {
-			commit12 = fullCommit[:12]
-		}
-
-		if timestamp != "" && commit12 != "" {
-			version := fmt.Sprintf("%s-0.%s-%s", baseVersion, timestamp, commit12)
-			if modified {
-				version += "+dirty"
-			}
-			return Version(version)
-		}
+	if v, ok := gitVersion(wd, commit, modified, date); ok {
+		return v
 	}
 
 	// Fallback to original format if we can't get tag info
@@ -243,35 +216,8 @@ func OfDir(dir string) Version {
 		return fallbackVersion()
 	}
 
-	// Try to construct the same pseudo-version format as -buildvcs
-	if baseVersion := getLatestTag(dir); baseVersion != "" {
-		// Get commit timestamp in the exact format Go uses
-		timestamp := ""
-		if date != "" {
-			if ts, err := strconv.ParseInt(date, 10, 64); err == nil {
-				t := time.Unix(ts, 0).UTC()
-				timestamp = t.Format("20060102150405")
-			}
-		} else {
-			// Fallback to git log for commit time
-			if commitTime := getCommitTime(dir); commitTime != "" {
-				timestamp = commitTime
-			}
-		}
-
-		// Get 12-character commit hash (same as Go uses)
-		commit12 := commit
-		if fullCommit := getFullCommitHash(dir); fullCommit != "" && len(fullCommit) >= 12 {
-			commit12 = fullCommit[:12]
-		}
-
-		if timestamp != "" && commit12 != "" {
-			version := fmt.Sprintf("%s-0.%s-%s", baseVersion, timestamp, commit12)
-			if modified {
-				version += "+dirty"
-			}
-			return Version(version)
-		}
+	if v, ok := gitVersion(dir, commit, modified, date); ok {
+		return v
 	}
 
 	// Fallback to original format if we can't get tag info
@@ -329,10 +275,52 @@ func getGitInfo(wd string) (commit string, modified bool, date string) {
 	return commit, modified, date
 }
 
+// gitVersion builds the version of the checkout in wd. At an exact tag it is
+// the tag itself; after it, a pseudo-version based on the incremented tag.
+// ok is false when no usable tag or timestamp is available.
+func gitVersion(wd, commit string, modified bool, date string) (v Version, ok bool) {
+	baseVersion, atTag := getLatestTag(wd)
+	if baseVersion == "" {
+		return "", false
+	}
+	if atTag {
+		if modified {
+			baseVersion += "+dirty"
+		}
+		return Version(baseVersion), true
+	}
+
+	timestamp := ""
+	if date != "" {
+		if ts, err := strconv.ParseInt(date, 10, 64); err == nil {
+			timestamp = time.Unix(ts, 0).UTC().Format("20060102150405")
+		}
+	} else {
+		timestamp = getCommitTime(wd)
+	}
+
+	// 12-character commit hash, same as Go uses.
+	commit12 := commit
+	if fullCommit := getFullCommitHash(wd); len(fullCommit) >= 12 {
+		commit12 = fullCommit[:12]
+	}
+	if timestamp == "" || commit12 == "" {
+		return "", false
+	}
+
+	s := fmt.Sprintf("%s-0.%s-%s", baseVersion, timestamp, commit12)
+	if modified {
+		s += "+dirty"
+	}
+	return Version(s), true
+}
+
 // getLatestTag attempts to get the base version for pseudo-version (matching Go's logic)
-func getLatestTag(wd string) string {
+// atTag reports that HEAD is the tag itself, so base is the tag, not an
+// incremented one.
+func getLatestTag(wd string) (base string, atTag bool) {
 	if !isGitRepo(wd) {
-		return ""
+		return "", false
 	}
 
 	// Get the most recent tag that's an ancestor of HEAD
@@ -344,14 +332,14 @@ func getLatestTag(wd string) string {
 				// Check if we have commits after this tag
 				if hasCommitsAfterTag(wd, tag) {
 					// Increment patch version (Go's pseudo-version behavior)
-					return incrementPatchVersion(tag)
+					return incrementPatchVersion(tag), false
 				}
-				return tag
+				return tag, true
 			}
 		}
 	}
 
-	return ""
+	return "", false
 }
 
 // hasCommitsAfterTag checks if there are commits after the given tag
@@ -405,6 +393,7 @@ func getCommitTime(wd string) string {
 
 	// Get commit time for current HEAD in UTC
 	if cmd := exec.Command("git", "show", "-s", "--format=%ct", "HEAD"); cmd.Err == nil {
+		cmd.Dir = wd
 		if output, err := cmd.Output(); err == nil {
 			if ts, err := strconv.ParseInt(strings.TrimSpace(string(output)), 10, 64); err == nil {
 				t := time.Unix(ts, 0).UTC()
