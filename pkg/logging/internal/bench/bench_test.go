@@ -103,8 +103,7 @@ func newZerolog(w io.Writer) zerolog.Logger {
 // logger relative to other options and over time.
 func BenchmarkCommonUseCase(b *testing.B) {
 	b.Run("stdlog", func(b *testing.B) {
-		w := newSink()
-		defer w.Close()
+		w := newSink(b)
 
 		l := newStdLog(w)
 		b.ResetTimer()
@@ -115,8 +114,7 @@ func BenchmarkCommonUseCase(b *testing.B) {
 	})
 
 	b.Run("slog(slog-attrs)", func(b *testing.B) {
-		w := newSink()
-		defer w.Close()
+		w := newSink(b)
 
 		l := newSlog(w)
 		ctx := contextWithNow()
@@ -132,8 +130,7 @@ func BenchmarkCommonUseCase(b *testing.B) {
 	})
 
 	b.Run("slog(fields-any)", func(b *testing.B) {
-		w := newSink()
-		defer w.Close()
+		w := newSink(b)
 
 		l := newSlog(w)
 		ctx := contextWithNow()
@@ -144,8 +141,7 @@ func BenchmarkCommonUseCase(b *testing.B) {
 	})
 
 	b.Run("happy-logger(fields-any)", func(b *testing.B) {
-		w := newSink()
-		defer w.Close()
+		w := newSink(b)
 
 		logger := newHappyLogger(w)
 		defer func() { _ = logger.Dispose() }()
@@ -158,8 +154,7 @@ func BenchmarkCommonUseCase(b *testing.B) {
 	})
 
 	b.Run("happy-logger(slog-attrs)", func(b *testing.B) {
-		w := newSink()
-		defer w.Close()
+		w := newSink(b)
 
 		logger := newHappyLogger(w)
 		defer func() { _ = logger.Dispose() }()
@@ -177,8 +172,7 @@ func BenchmarkCommonUseCase(b *testing.B) {
 	})
 
 	b.Run("zap", func(b *testing.B) {
-		w := newSink()
-		defer w.Close()
+		w := newSink(b)
 
 		logger := newZapLogger(w)
 		defer func() { _ = logger.Sync() }()
@@ -195,8 +189,7 @@ func BenchmarkCommonUseCase(b *testing.B) {
 	})
 
 	b.Run("logrus", func(b *testing.B) {
-		w := newSink()
-		defer w.Close()
+		w := newSink(b)
 
 		logger := newLogrusLogger(w)
 
@@ -212,8 +205,7 @@ func BenchmarkCommonUseCase(b *testing.B) {
 	})
 
 	b.Run("zerolog", func(b *testing.B) {
-		w := newSink()
-		defer w.Close()
+		w := newSink(b)
 
 		logger := newZerolog(w)
 
@@ -237,12 +229,19 @@ func contextWithNow() context.Context {
 	return context.Background()
 }
 
-// newSink returns an io.WriteCloser suitable for benchmarks.
+// newSink returns an io.Writer suitable for benchmarks.
 // Using a per-benchmark buffer avoids fd ownership issues between loggers
 // (some may Close their writers) while still exercising encoding and
 // formatting cost.
-func newSink() io.WriteCloser {
-	return nopCloser{Writer: &bytes.Buffer{}}
+func newSink(b *testing.B) io.Writer {
+	b.Helper()
+	w := nopCloser{Writer: &bytes.Buffer{}}
+	b.Cleanup(func() {
+		if err := w.Close(); err != nil {
+			b.Errorf("closing sink: %v", err)
+		}
+	})
+	return w
 }
 
 type nopCloser struct {
