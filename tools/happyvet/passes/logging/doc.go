@@ -16,13 +16,21 @@
 // (msg string, args ...any) or (ctx context.Context, msg string, args ...any),
 // such as Happy, DebugPkg, DebugAddon, Trace, Notice, Success, NotImpl,
 // NotImplemented, Deprecated, Out, BUG and their *Context variants. The
-// checker follows the same rules as slog itself: it reports calls where an
-// argument in a key position is neither a string nor a slog.Attr, and where a final key is missing its
-// value. For example, it would report
+// checker follows the same rules as slog itself: an argument in a key position
+// must be a string or a slog.Attr (an Attr is self-contained and takes no
+// value), and a final key must have a value. The diagnostic is reported on the
+// argument that follows a bad key and names the method's declaring type:
+// log/slog.Logger for the promoted methods (Debug, Info, Warn, Error, Log,
+// With and their *Context variants) and pkg/logging.Logger for the methods
+// Logger declares itself. For example, it would report
 //
-//	logger.Warn("message", 11, "k") // ...Logger.Warn arg "11" should be a string or a slog.Attr
+//	logger.Warn("message", 11, "k") // log/slog.Logger.Warn arg "\"k\"" should be a string (previous arg "11" cannot be a key)
 //
 // and
 //
-//	logger.Info("message", "k1", v1, "k2") // call to ...Logger.Info missing a final value
+//	logger.Info("message", "k1", v1, "k2") // call to log/slog.Logger.Info missing a final value
+//
+// and, for a method declared by Logger,
+//
+//	logger.Trace("message", "k1") // call to github.com/happy-sdk/happy/pkg/logging.Logger.Trace missing a final value
 package logging
