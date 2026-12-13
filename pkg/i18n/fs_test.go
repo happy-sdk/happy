@@ -7,6 +7,7 @@ package i18n
 import (
 	"embed"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -527,4 +528,27 @@ func TestFS_Load_MultipleFiles(t *testing.T) {
 
 	result2 := T("welcome")
 	testutils.Equal(t, "Bienvenue", result2, "expected translation from fr2.json")
+}
+
+func TestRegisterTranslationsFS_NestedPrefix(t *testing.T) {
+	restoreState(t)
+	Initialize(language.English)
+
+	fsys := NewFS(testFS).WithPrefix("testdata/nest/deep")
+	if !testutils.NoError(t, RegisterTranslationsFS(fsys)) {
+		return
+	}
+	testutils.Equal(t, "Hello from nested prefix", T("nested.hello"))
+}
+
+// fs.FS names always use "/" so the loader must not depend on the
+// OS-specific path/filepath package (it breaks on Windows).
+func TestFS_NoFilepathImport(t *testing.T) {
+	src, err := os.ReadFile("fs.go")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	if strings.Contains(string(src), "path/filepath") || strings.Contains(string(src), "filepath.") {
+		t.Fatal("fs.go must use path, not path/filepath")
+	}
 }

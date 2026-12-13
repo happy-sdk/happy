@@ -8,7 +8,7 @@ import (
 	"embed"
 	"encoding/json/v2"
 	"io/fs"
-	"path/filepath"
+	"path"
 	"strings"
 
 	"github.com/happy-sdk/happy/pkg/i18n/schema"
@@ -62,7 +62,7 @@ func (f *FS) load(lang language.Tag, dir string) error {
 		if file.IsDir() {
 			return ErrUnexpectedDirectory.WithArgs("name", file.Name(), "lang", lang.String())
 		}
-		if err := f.loadFile(lang, filepath.Join(dir, file.Name())); err != nil {
+		if err := f.loadFile(lang, path.Join(dir, file.Name())); err != nil {
 			return err
 		}
 
@@ -72,7 +72,7 @@ func (f *FS) load(lang language.Tag, dir string) error {
 
 func (f *FS) loadFile(lang language.Tag, fpath string) error {
 	content, err := f.content.ReadFile(fpath)
-	name := filepath.Base(fpath)
+	name := path.Base(fpath)
 	if err != nil {
 		return ErrReadFile.WithArgs("file", name, "cause", err.Error())
 	}
@@ -103,11 +103,11 @@ func registerTranslationsFS(fs *FS) (res error) {
 	for _, entry := range langDirs {
 		name := entry.Name()
 		if !entry.IsDir() {
-			if filepath.Ext(name) != ".json" {
+			if path.Ext(name) != ".json" {
 				continue
 			}
-			fpath := filepath.Join(fs.prefix, name)
-			langStr := strings.TrimSuffix(filepath.Base(name), ".json")
+			fpath := path.Join(fs.prefix, name)
+			langStr := strings.TrimSuffix(path.Base(name), ".json")
 			lang, langErr := language.Parse(langStr)
 			if langErr != nil {
 				// The file's own name doesn't encode a locale. That's
@@ -134,7 +134,7 @@ func registerTranslationsFS(fs *FS) (res error) {
 			res = ErrParseLanguageTag.WithArgs("source", name, "cause", err.Error())
 			return
 		}
-		if err := fs.load(lang, filepath.Join(fs.prefix, name)); err != nil {
+		if err := fs.load(lang, path.Join(fs.prefix, name)); err != nil {
 			res = err
 			return
 		}
