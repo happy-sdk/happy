@@ -133,3 +133,38 @@ func TestWeekdayDescriptors(t *testing.T) {
 		})
 	}
 }
+
+// TestNextSpecialDayWithTimeOfDay checks that L and nL schedules with a
+// non-midnight fire time still fire on the special day.
+func TestNextSpecialDayWithTimeOfDay(t *testing.T) {
+	p := NewParser(Minute | Hour | Dom | Month | Dow | Descriptor)
+	utc := func(y int, m time.Month, d, h, mi int) time.Time {
+		return time.Date(y, m, d, h, mi, 0, 0, time.UTC)
+	}
+	tests := []struct {
+		name string
+		spec string
+		from time.Time
+		want string
+	}{
+		{"before fire time", "0 12 L * *", utc(2024, 1, 31, 10, 0), "2024-01-31 12:00"},
+		{"at midnight", "0 12 L * *", utc(2024, 1, 31, 0, 0), "2024-01-31 12:00"},
+		{"after fire time", "30 8 L * *", utc(2024, 1, 31, 10, 0), "2024-02-29 08:30"},
+		{"after later fire time", "0 12 L * *", utc(2024, 1, 31, 12, 0), "2024-02-29 12:00"},
+		{"day before", "0 12 L * *", utc(2024, 1, 15, 20, 0), "2024-01-31 12:00"},
+		{"year rollover", "0 12 L * *", utc(2024, 12, 31, 13, 0), "2025-01-31 12:00"},
+		{"year rollover before", "0 12 L * *", utc(2024, 12, 31, 11, 0), "2024-12-31 12:00"},
+		{"last dow", "0 12 * * L", utc(2024, 1, 28, 10, 0), "2024-01-28 12:00"},
+		{"last dow after", "0 12 * * L", utc(2024, 1, 28, 12, 0), "2024-02-25 12:00"},
+		{"lastday midnight", "@lastday", utc(2024, 1, 31, 0, 0), "2024-02-29 00:00"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, err := p.Parse(tt.spec)
+			if !testutils.NoError(t, err) {
+				return
+			}
+			testutils.Equal(t, tt.want, s.Next(tt.from).Format("2006-01-02 15:04"))
+		})
+	}
+}

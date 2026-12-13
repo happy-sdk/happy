@@ -100,7 +100,7 @@ WRAP:
 		// Calculate last day of the current month.
 		lastDay := time.Date(year, month+1, 0, 0, 0, 0, 0, loc).Day()
 		// If current day is past the last day or after midnight on the last day, move to next month's last day.
-		if day > lastDay || (day == lastDay && (t.Hour() > 0 || t.Minute() > 0 || t.Second() > 0)) {
+		if day > lastDay || (day == lastDay && s.dayOver(t)) {
 			t = time.Date(year, month+1, 1, 0, 0, 0, 0, loc)
 			// Re-derive year along with month: time.Date already rolled the
 			// year forward on a December->January overflow, but year here
@@ -110,8 +110,8 @@ WRAP:
 			lastDay = time.Date(year, month+1, 0, 0, 0, 0, 0, loc).Day()
 			added = true
 		}
-		// Set to midnight on the last day.
-		t = time.Date(year, month, lastDay, 0, 0, 0, 0, loc)
+		// Move to the last day, keeping the time of day when already on it.
+		t = toDay(t, year, month, lastDay, loc)
 	}
 
 	// Handle last-weekday case.
@@ -121,14 +121,14 @@ WRAP:
 		dowBits := s.Dow &^ lastDowBit // Clear lastDowBit
 		lastDowDay := lastDowOfMonth(year, month, dowBits, loc)
 		// If current day is past the last Dow or after midnight on that day, move to next month.
-		if day > lastDowDay || (day == lastDowDay && (t.Hour() > 0 || t.Minute() > 0 || t.Second() > 0)) {
+		if day > lastDowDay || (day == lastDowDay && s.dayOver(t)) {
 			t = time.Date(year, month+1, 1, 0, 0, 0, 0, loc)
 			year, month, _ = t.Date()
 			lastDowDay = lastDowOfMonth(year, month, dowBits, loc)
 			added = true
 		}
-		// Set to midnight on the last Dow.
-		t = time.Date(year, month, lastDowDay, 0, 0, 0, 0, loc)
+		// Move to the last Dow, keeping the time of day when already on it.
+		t = toDay(t, year, month, lastDowDay, loc)
 	}
 
 	// Handle first-weekday case (e.g., @firstweekday).
@@ -139,7 +139,7 @@ WRAP:
 		dowBits := s.Dow &^ firstDowBit
 		firstDowDay := firstDowOfMonth(year, month, dowBits, loc)
 		// If current day is past the first workday or after midnight on that day, move to next month.
-		if day > firstDowDay || (day == firstDowDay && (t.Hour() > 0 || t.Minute() > 0 || t.Second() > 0)) {
+		if day > firstDowDay || (day == firstDowDay && s.dayOver(t)) {
 			t = time.Date(year, month+1, 1, 0, 0, 0, 0, loc)
 			// See the analogous fix above: year must be refreshed too on a
 			// December->January rollover, not just month.
@@ -147,8 +147,8 @@ WRAP:
 			firstDowDay = firstDowOfMonth(year, month, dowBits, loc)
 			added = true
 		}
-		// Set to midnight on the first workday.
-		t = time.Date(year, month, firstDowDay, 0, 0, 0, 0, loc)
+		// Move to the first workday, keeping the time of day when already on it.
+		t = toDay(t, year, month, firstDowDay, loc)
 	}
 
 	// Find the first applicable month.
@@ -229,6 +229,28 @@ WRAP:
 	}
 
 	return t.In(origLocation)
+}
+
+// dayOver reports whether t is later than the last time of day the schedule
+// fires, so that nothing remains on t's day.
+func (s *ScheduleSpec) dayOver(t time.Time) bool {
+	h := bits.Len64(fieldBits(s.Hour, hours)) - 1
+	m := bits.Len64(fieldBits(s.Minute, minutes)) - 1
+	sec := bits.Len64(fieldBits(s.Second, seconds)) - 1
+	if h < 0 || m < 0 || sec < 0 {
+		return true
+	}
+	last := h*3600 + m*60 + sec
+	return t.Hour()*3600+t.Minute()*60+t.Second() > last
+}
+
+// toDay returns t unchanged when it already is on the given day, otherwise
+// midnight on that day.
+func toDay(t time.Time, year int, month time.Month, day int, loc *time.Location) time.Time {
+	if y, mo, d := t.Date(); y == year && mo == month && d == day {
+		return t
+	}
+	return time.Date(year, month, day, 0, 0, 0, 0, loc)
 }
 
 // Interval returns the shortest duration between consecutive times the schedule
