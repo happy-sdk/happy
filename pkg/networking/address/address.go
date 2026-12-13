@@ -378,7 +378,8 @@ func CurrentForDepth(d int) (*Address, error) {
 
 // Parse takes a string address and returns a new Address instance.
 // The host and the instance (first path element) are required and are
-// lower-cased. If the address is not valid, an error is returned.
+// lower-cased. Addresses whose path holds "." or ".." segments are rejected
+// with ErrAddr. If the address is not valid, an error is returned.
 func Parse(rawAddr string) (*Address, error) {
 	if rawAddr == "" {
 		return nil, fmt.Errorf("%w: empty address", ErrAddr)
@@ -403,6 +404,13 @@ func Parse(rawAddr string) (*Address, error) {
 		return nil, fmt.Errorf("%w: missing host in address %s", ErrAddr, rawAddr)
 	}
 	urlparts := strings.Split(url.Path, "/")
+	// Dot segments would make the instance differ from where the path
+	// resolves; they are rejected rather than cleaned.
+	for _, seg := range urlparts {
+		if seg == "." || seg == ".." {
+			return nil, fmt.Errorf("%w: dot segment in address %s", ErrAddr, rawAddr)
+		}
+	}
 	if len(urlparts) < 2 || urlparts[1] == "" {
 		return nil, fmt.Errorf("%w: missing instance in address %s", ErrAddr, rawAddr)
 	}

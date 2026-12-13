@@ -370,3 +370,28 @@ func TestFromModuleHostValidation(t *testing.T) {
 	testutils.Equal(t, "h:8080", a.Host())
 	testutils.Equal(t, "a-b", a.Instance())
 }
+
+func TestParseRejectsDotSegments(t *testing.T) {
+	for _, in := range []string{
+		"happy://h/Inst/../x",
+		"happy://h/inst/./x",
+		"happy://h/inst/service/..",
+		"happy://h/inst/%2e%2e/x",
+	} {
+		_, err := Parse(in)
+		if !testutils.Error(t, err, in) || !testutils.ErrorIs(t, err, ErrAddr) {
+			return
+		}
+	}
+}
+
+func TestResolveServiceRejectsEscape(t *testing.T) {
+	a, err := Parse("happy://h/inst")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	for _, in := range []string{"service/../../x", "../x", "../../other/service/x", "happy://h/inst/service/../../x"} {
+		_, err = a.ResolveService(in)
+		testutils.Error(t, err, in)
+	}
+}
