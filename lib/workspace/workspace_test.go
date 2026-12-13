@@ -148,6 +148,20 @@ func TestFindAscends(t *testing.T) {
 	testutils.Equal(t, root, ws.Root)
 }
 
+func TestFindSkipsNonRegularMarker(t *testing.T) {
+	root := marked(t, "version: \"1\"\n")
+	inner := filepath.Join(root, "inner")
+	if err := os.MkdirAll(filepath.Join(inner, FileName), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	ws, err := Find(inner)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, root, ws.Root)
+}
+
 func TestFindReportsNotFound(t *testing.T) {
 	_, err := Find(t.TempDir())
 	testutils.Assert(t, errors.Is(err, ErrNotFound), "expected ErrNotFound, got %v", err)

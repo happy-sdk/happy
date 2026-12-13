@@ -84,7 +84,7 @@ func Find(start string) (*Workspace, error) {
 		return nil, err
 	}
 	for {
-		if _, err := os.Stat(filepath.Join(dir, FileName)); err == nil {
+		if fi, err := os.Stat(filepath.Join(dir, FileName)); err == nil && fi.Mode().IsRegular() {
 			return Load(dir)
 		}
 		parent := filepath.Dir(dir)
