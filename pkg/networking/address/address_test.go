@@ -6,6 +6,7 @@ package address
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -345,4 +346,27 @@ func TestResolveServiceBoundary(t *testing.T) {
 	if err != nil {
 		testutils.Assert(t, strings.Contains(err.Error(), "instance"), err.Error())
 	}
+}
+
+func TestFromModuleHostValidation(t *testing.T) {
+	bad := []string{"h/x", "h?q=1#f", "u@h", "h#f", "a/../b", "h x", "h\tx", " h", "h ", "", "   "}
+	for _, module := range []string{"", "a/b"} {
+		for _, host := range bad {
+			a, err := FromModule(host, module)
+			if !testutils.Error(t, err, "host %q module %q", host, module) {
+				continue
+			}
+			testutils.Assert(t, a == nil, "address must be nil for host %q", host)
+			testutils.Assert(t, errors.Is(err, ErrAddr), "want ErrAddr for host %q: %v", host, err)
+			if strings.TrimSpace(host) != "" {
+				testutils.Assert(t, strings.Contains(err.Error(), fmt.Sprintf("%q", host)), "error must name host %q: %v", host, err)
+			}
+		}
+	}
+	a, err := FromModule("h:8080", "a/b")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "h:8080", a.Host())
+	testutils.Equal(t, "a-b", a.Instance())
 }

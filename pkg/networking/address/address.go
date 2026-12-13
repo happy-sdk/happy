@@ -192,7 +192,8 @@ func (a *Address) ResolveService(svc string) (*Address, error) {
 }
 
 // FromModule returns a new Address created from the given go module path.
-// The host must not be empty. The instance segment is the module path
+// The host must be a plain hostname (optionally with a port): it must not be
+// empty or contain whitespace, "/", "?", "#" or "@", else an ErrAddr error is returned. The instance segment is the module path
 // lower-cased, reversed domain and joined with "-"; characters other than
 // letters, digits, "-" and "." are dropped (so "github.com/A/b_c" becomes
 // "com-github-a-bc"). A module path with an empty element (e.g. a trailing
@@ -206,11 +207,11 @@ func (a *Address) ResolveService(svc string) (*Address, error) {
 // "github.com/user/hello") are supported, and both populate Module() and
 // ReverseDNS() on the returned Address.
 func FromModule(host, modulepath string) (*Address, error) {
+	if err := validateHost(host); err != nil {
+		return nil, err
+	}
 	if modulepath == "" {
 		// Host only address, no instance.
-		if host == "" {
-			return nil, fmt.Errorf("%w: empty host", ErrAddr)
-		}
 		return &Address{
 			url:  &url.URL{Scheme: "happy", Host: strings.ToLower(host), Path: "/"},
 			host: strings.ToLower(host),
@@ -247,6 +248,18 @@ func FromModule(host, modulepath string) (*Address, error) {
 	addr.module = modulepath
 	addr.reversedns = reverseDns(modulepath)
 	return addr, nil
+}
+
+// validateHost rejects hosts that are empty or that contain characters which
+// would change the structure of the address ("/", "?", "#", "@", whitespace).
+func validateHost(host string) error {
+	if strings.TrimSpace(host) == "" {
+		return fmt.Errorf("%w: empty host %q", ErrAddr, host)
+	}
+	if strings.ContainsFunc(host, unicode.IsSpace) || strings.ContainsAny(host, "/?#@") {
+		return fmt.Errorf("%w: invalid host %q: must not contain whitespace, \"/\", \"?\", \"#\" or \"@\"", ErrAddr, host)
+	}
+	return nil
 }
 
 // slugify lower-cases s and drops every character that is not a letter,
