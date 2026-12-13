@@ -270,6 +270,10 @@ func Len(tt TestingIface, value any, expected int, msgAndArgs ...any) bool {
 	var got int
 	switch v := value.(type) {
 	case length:
+		// A typed nil pointer implementing Len would panic when called.
+		if isNil(value) {
+			return fail(tt, "Value should not be nil", msgAndArgs...)
+		}
 		got = v.Len()
 	default:
 		// Use reflection to check if value is a slice, map, string, or array

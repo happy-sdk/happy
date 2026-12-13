@@ -188,3 +188,15 @@ func TestHasPrefixAndHasSuffix(t *testing.T) {
 	Assert(t, !HasSuffix(ft2, "hello world", "hello"), "expected HasSuffix to report false for non-matching suffix")
 	Assert(t, ft2.failed, "expected HasSuffix to report failure via Errorf for non-matching suffix")
 }
+
+type nilLener struct{ n int }
+
+func (l *nilLener) Len() int { return l.n }
+
+func TestLenTypedNilPointer(t *testing.T) {
+	var p *nilLener
+	ft := &fakeT{}
+	Assert(t, !Len(ft, p, 0), "expected Len to return false for a typed nil pointer")
+	Assert(t, ft.failed, "expected Len to record a failure for a typed nil pointer")
+	Assert(t, Len(t, []int(nil), 0), "typed nil slice has length 0")
+}
