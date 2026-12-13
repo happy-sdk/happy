@@ -155,7 +155,7 @@ func (e *Executor) runSubtasks(trFailedTasks []TaskID) (state State, failedTasks
 		if task.dependsOn != uuid.Nil &&
 			(slices.Contains(trFailedTasks, task.dependsOn) ||
 				slices.Contains(failedTasks, task.dependsOn)) {
-			res := Skip("skip").WithDesc("dependency not satisified")
+			res := Skip("skip").WithDesc("dependency not satisfied")
 			res.id = task.id
 			res.name = task.name
 			res.isSubtask = true

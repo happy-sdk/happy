@@ -267,7 +267,7 @@ func (tr *Runner) executeTasks(originalStdout *os.File) {
 		}
 		tr.program.Send(SetStatusMsg(task.name))
 		if task.dependsOn != uuid.Nil && slices.Contains(tr.failedTasks, task.dependsOn) {
-			res := Skip("skip").WithDesc("dependency not satisified")
+			res := Skip("skip").WithDesc("dependency not satisfied")
 			res.id = task.id
 			res.name = task.name
 

@@ -569,3 +569,64 @@ func TestRunWithoutTTYPrintsOutput(t *testing.T) {
 	}
 	testutils.Assert(t, !strings.Contains(out, "\x1b"), "output has ANSI sequences:\n%q", out)
 }
+
+// syncBuffer is a strings.Builder safe for the program goroutine to write
+// while the test goroutine reads after the program has quit.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+func TestRunnerSkipDescriptionWhenDependencyFailed(t *testing.T) {
+	tr := New("root")
+	out := &syncBuffer{}
+	tr.model.plain = out
+	failID := tr.Add("fails", func(ex *Executor) (res Result) { return Failure("boom") })
+	tr.AddD(failID, "dependent", func(ex *Executor) (res Result) { return Success("should not run") })
+
+	newRunnerWithHeadlessProgram(t, tr, func(p *tea.Program) {
+		tr.executeTasks(os.Stdout)
+	})
+
+	got := out.String()
+	testutils.Assert(t, strings.Contains(got, "dependency not satisfied"),
+		"expected skipped task to be described as 'dependency not satisfied', got: %q", got)
+}
+
+func TestRunnerSubtaskSkipDescriptionWhenDependencyFailed(t *testing.T) {
+	tr := New("root")
+	out := &syncBuffer{}
+	tr.model.plain = out
+	failID := tr.Add("fails", func(ex *Executor) (res Result) { return Failure("boom") })
+	tr.Add("parent", func(ex *Executor) (res Result) {
+		ex.SubtaskD(failID, "child", func(ex *Executor) (res Result) {
+			return Success("should not run")
+		})
+		return Success("parent ok")
+	})
+
+	newRunnerWithHeadlessProgram(t, tr, func(p *tea.Program) {
+		tr.executeTasks(os.Stdout)
+	})
+
+	got := out.String()
+	var found bool
+	for _, line := range strings.Split(got, "\n") {
+		if strings.Contains(line, "child") && strings.Contains(line, "dependency not satisfied") {
+			found = true
+		}
+	}
+	testutils.Assert(t, found, "expected skipped subtask to be described as 'dependency not satisfied', got: %q", got)
+}
