@@ -228,6 +228,24 @@ func TestParseLanguage(t *testing.T) {
 	}
 }
 
+// TestParseLanguageUnmatchedReturnsFallback: a tag no supported language
+// matches yields the fallback, not the first supported language.
+func TestParseLanguageUnmatchedReturnsFallback(t *testing.T) {
+	restoreState(t)
+	// Initialize is a one-shot and restoreState has already run it with
+	// English, so put the fallback the way Initialize(language.German)
+	// would; restoreState restores it on cleanup.
+	mngr.mu.Lock()
+	mngr.fallbackLang = language.German
+	mngr.mu.Unlock()
+	testutils.Assert(t, SupportsLanguage(language.English) && SupportsLanguage(language.German), "need en and de supported")
+
+	for _, s := range []string{"ja", "zh", "ko"} {
+		got := ParseLanguage(s)
+		testutils.Assert(t, got == language.German, "ParseLanguage(%q) = %v, want de", s, got)
+	}
+}
+
 func TestWithLanguage(t *testing.T) {
 	restoreState(t)
 	ctx := context.Background()

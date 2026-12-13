@@ -824,14 +824,21 @@ func parseLanguage(langStr string) language.Tag {
 	// Prefer the immutable snapshot's matcher, built once per rebuild rather
 	// than allocated per call.
 	if s := loadSnapshot(); s != nil && s.matcher != nil {
-		if _, index, _ := s.matcher.Match(tag); index >= 0 && index < len(s.langs) {
+		_, index, conf := s.matcher.Match(tag)
+		if conf != language.No && index >= 0 && index < len(s.langs) {
 			return s.langs[index]
 		}
+		return mngr.getFallbackLanguage()
 	}
 
 	supportedLangs := mngr.getSupported()
-	matcher := language.NewMatcher(supportedLangs)
-	_, index, _ := matcher.Match(tag)
+	if len(supportedLangs) == 0 {
+		return mngr.getFallbackLanguage()
+	}
+	_, index, conf := language.NewMatcher(supportedLangs).Match(tag)
+	if conf == language.No || index < 0 || index >= len(supportedLangs) {
+		return mngr.getFallbackLanguage()
+	}
 	return supportedLangs[index]
 }
 
