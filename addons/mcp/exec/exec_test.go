@@ -241,3 +241,97 @@ func TestCappedBuffer(t *testing.T) {
 	testutils.Equal(t, 4, len(big.buf), "large write retained len")
 	testutils.Assert(t, cap(big.buf) <= 1024, "large write retained cap=%d", cap(big.buf))
 }
+
+func TestRunExpandsArrayPlaceholderPerElement(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses echo")
+	}
+	res, err := Run(context.Background(), Request{
+		RepoDir:  ".",
+		Command:  []string{"echo", "{{ .a }}", "end"},
+		Inputs:   map[string]any{"a": []any{"x", "y z", float64(3), ""}},
+		Declared: map[string]bool{"a": true},
+	})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "x y z 3  end\n", res.Output)
+}
+
+func TestInterpolateAllArrayElementsStaySeparateArgv(t *testing.T) {
+	got, err := interpolateAll([]string{"cmd", "{{ .a }}"},
+		map[string]any{"a": []any{"x; rm", "{{ .b }}"}}, map[string]bool{"a": true, "b": true})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "cmd|x; rm|{{ .b }}", strings.Join(got, "|"))
+}
+
+func TestArrayAndObjectRejectedWhereTheyCannotExpand(t *testing.T) {
+	inputs := map[string]any{
+		"a": []any{"x", "y"},
+		"c": map[string]any{"k": float64(1)},
+		"n": []any{[]any{"x"}},
+	}
+	declared := map[string]bool{"a": true, "c": true, "n": true}
+	for _, in := range []string{"pre-{{ .a }}", "{{ .c }}", "{{ .a }}{{ .a }}"} {
+		_, err := interpolate(in, inputs, declared)
+		testutils.Error(t, err, in)
+	}
+	for _, in := range []string{"{{ .c }}", "{{ .n }}", "x={{ .a }}"} {
+		_, err := interpolateAll([]string{in}, inputs, declared)
+		testutils.Error(t, err, in)
+	}
+}
+
+func TestRunArrayCondition(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses echo")
+	}
+	run := func(a any) string {
+		res, err := Run(context.Background(), Request{
+			RepoDir:  ".",
+			Command:  []string{"echo", "base"},
+			Args:     []ArgRule{{If: "{{ .a }}", Add: []string{"--f", "{{ .a }}"}}},
+			Inputs:   map[string]any{"a": a},
+			Declared: map[string]bool{"a": true},
+		})
+		if !testutils.NoError(t, err) {
+			return ""
+		}
+		return res.Output
+	}
+	testutils.Equal(t, "base\n", run([]any{}))
+	testutils.Equal(t, "base --f p q\n", run([]any{"p", "q"}))
+}
+
+func TestRunRejectsArrayAsExecutable(t *testing.T) {
+	for name, a := range map[string][]any{"empty": {}, "elements": {"echo", "x"}} {
+		t.Run(name, func(t *testing.T) {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Fatalf("Run panicked: %v", r)
+				}
+			}()
+			_, err := Run(context.Background(), Request{
+				RepoDir:  ".",
+				Command:  []string{"{{ .a }}"},
+				Inputs:   map[string]any{"a": a},
+				Declared: map[string]bool{"a": true},
+			})
+			if !testutils.Error(t, err) {
+				return
+			}
+			testutils.Assert(t, errors.Is(err, Error), "want exec.Error, got %v", err)
+		})
+	}
+}
+
+func TestRunRejectsEmptyExecutable(t *testing.T) {
+	_, err := Run(context.Background(), Request{
+		RepoDir:  ".",
+		Command:  []string{"{{ .a }}", "x"},
+		Declared: map[string]bool{"a": true},
+	})
+	testutils.Error(t, err)
+}

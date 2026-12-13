@@ -238,6 +238,15 @@ the caller omitted renders empty, which is how optional arguments stay
 optional; a placeholder naming a field the schema **never declares** is a
 manifest bug and fails loudly.
 
+An **array** input expands to one argv entry per element when its placeholder
+is a whole `exec.command` entry or `add` entry of an `exec.args` rule (`["git", "add", "{{ .files }}"]`
+with `["a", "b"]` runs `git add a b`). Elements must be scalars, each is a
+separate argv entry and is never re-interpolated; an empty array adds nothing.
+An array inside a larger string (`--f={{ .files }}`, or in `exec.cwd`), as the
+executable (the first `exec.command` entry), a
+nested array element, or an **object** input is rejected with an error rather
+than rendered. An `if` on an array is true when it has elements.
+
 Arguments are validated against `input` before anything runs: `required`,
 `type`, `enum`, `pattern` and the rest of JSON Schema are enforced, and a
 failing call returns an error without executing the command.

@@ -10,6 +10,9 @@
 //
 //   - argv only, never a shell
 //   - inputs interpolate into separate argv entries, never into a command line
+//   - an array input expands to one argv entry per element when its
+//     placeholder is a whole entry; arrays elsewhere (including the executable),
+//     and objects, are errors
 //   - only fields declared in the tool's input schema may be referenced
 //   - the working directory must resolve inside the declaring repository
 //   - every run is bounded by a timeout and killed as a process group
@@ -91,16 +94,22 @@ func Run(ctx context.Context, req Request) (*Result, error) {
 		return nil, fmt.Errorf("%w: empty command", Error)
 	}
 
-	argv, err := interpolateAll(req.Command, req.Inputs, req.Declared)
+	// The executable is a single entry: an array may not choose it.
+	exe, err := interpolate(req.Command[0], req.Inputs, req.Declared)
 	if err != nil {
 		return nil, err
 	}
+	rest, err := interpolateAll(req.Command[1:], req.Inputs, req.Declared)
+	if err != nil {
+		return nil, err
+	}
+	argv := append([]string{exe}, rest...)
 	for _, rule := range req.Args {
-		cond, err := interpolate(rule.If, req.Inputs, req.Declared)
+		cond, err := interpolateEntry(rule.If, req.Inputs, req.Declared)
 		if err != nil {
 			return nil, err
 		}
-		if strings.TrimSpace(cond) == "" {
+		if strings.TrimSpace(strings.Join(cond, "")) == "" {
 			continue
 		}
 		add, err := interpolateAll(rule.Add, req.Inputs, req.Declared)
@@ -224,16 +233,42 @@ func resolveCwd(repoDir, cwd string) (string, error) {
 	return realJoined, nil
 }
 
+// interpolateAll interpolates each entry; an entry that is exactly one
+// placeholder bound to an array expands to one argv entry per element.
 func interpolateAll(in []string, inputs map[string]any, declared map[string]bool) ([]string, error) {
 	out := make([]string, 0, len(in))
 	for _, s := range in {
-		v, err := interpolate(s, inputs, declared)
+		v, err := interpolateEntry(s, inputs, declared)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, v)
+		out = append(out, v...)
 	}
 	return out, nil
+}
+
+// interpolateEntry returns the argv entries for s. Only an entry consisting of
+// a single placeholder may be bound to an array; its elements (scalars only)
+// become separate entries, each used verbatim and never re-interpolated.
+func interpolateEntry(s string, inputs map[string]any, declared map[string]bool) ([]string, error) {
+	if m := placeholder.FindStringSubmatch(s); m != nil && m[0] == strings.TrimSpace(s) {
+		if arr, ok := inputs[m[1]].([]any); ok {
+			out := make([]string, 0, len(arr))
+			for _, el := range arr {
+				switch el.(type) {
+				case []any, map[string]any:
+					return nil, fmt.Errorf("%w: array input %q has a non-scalar element", Error, m[1])
+				}
+				out = append(out, valueString(el))
+			}
+			return out, nil
+		}
+	}
+	v, err := interpolate(s, inputs, declared)
+	if err != nil {
+		return nil, err
+	}
+	return []string{v}, nil
 }
 
 // interpolate substitutes {{ .field }} from inputs.
@@ -252,7 +287,7 @@ func interpolate(s string, inputs map[string]any, declared map[string]bool) (str
 	if strings.Contains(placeholder.ReplaceAllString(s, ""), "{{") {
 		return "", fmt.Errorf("%w: unresolved placeholder in %q", Error, s)
 	}
-	var bad string
+	var bad, unsupported string
 	out := placeholder.ReplaceAllStringFunc(s, func(match string) string {
 		name := placeholder.FindStringSubmatch(match)[1]
 		v, ok := inputs[name]
@@ -262,8 +297,18 @@ func interpolate(s string, inputs map[string]any, declared map[string]bool) (str
 			}
 			return ""
 		}
+		switch v.(type) {
+		case []any, map[string]any:
+			if unsupported == "" {
+				unsupported = name
+			}
+			return ""
+		}
 		return valueString(v)
 	})
+	if unsupported != "" {
+		return "", fmt.Errorf("%w: input %q is an array or object; an array may only be a whole argv entry ({{ .%s }} alone), objects are not supported", Error, unsupported, unsupported)
+	}
 	if bad != "" {
 		return "", fmt.Errorf("%w: %q is not among the declared inputs", ErrUnknownArg, bad)
 	}
@@ -289,6 +334,7 @@ func valueString(v any) string {
 		}
 		return fmt.Sprintf("%g", t)
 	default:
+		// Arrays and objects are rejected before they reach here.
 		return fmt.Sprint(t)
 	}
 }
