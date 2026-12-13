@@ -23,19 +23,33 @@ import (
 )
 
 type (
+	// Spec is the mutable definition phase of an option set. Options are
+	// added and set on a Spec until Seal is called. Spec is safe for
+	// concurrent use. Create one with New.
 	Spec struct {
 		mu     sync.RWMutex
 		sealed bool
 		opts   *Options
 	}
 
+	// Value is the value type stored by options, an alias of vars.Value.
 	Value = vars.Value
 
+	// ValueValidator validates an option value. It is called by Set with a
+	// copy of the option that already holds the new (parsed) value, so
+	// opt.Value() is the value being validated. A non-nil error rejects the
+	// value and leaves the stored option unchanged.
 	ValueValidator func(opt Option) error
-	ValueParser    func(opt Option, newval Value) (parsed Value, err error)
+	// ValueParser converts or normalises a new option value before it is
+	// validated and stored. It is called by Set with the option as currently
+	// stored (opt.Value() is still the previous value) and the new value; the
+	// returned Value is what the validator sees and what gets stored. A
+	// non-nil error rejects the value.
+	ValueParser func(opt Option, newval Value) (parsed Value, err error)
 
-	// Flags is a bitmask for option kind. It defines option behavior.
-	Flag  uint
+	// Flag is a bitmask for option kind. It defines option behavior.
+	Flag uint
+	// Flags is an alias of Flag, used where several flags are combined.
 	Flags = Flag
 )
 
@@ -51,14 +65,27 @@ const (
 	Once
 )
 
+// UndefinedOptionDescription is the description reported for options that
+// are not defined, e.g. by Options.Describe and for the Option returned by
+// Options.Get for an unknown key.
 const UndefinedOptionDescription = "undefined"
 
+// Errors returned by this package. All of them wrap ErrOptions, and the
+// option-specific ones also wrap ErrOption, so they can be matched with
+// errors.Is.
 var (
-	ErrOptions          = errors.New("option error")
-	ErrOption           = fmt.Errorf("%w", ErrOptions)
-	ErrOptionNotExists  = fmt.Errorf("%w: no such option", ErrOption)
-	ErrOptionReadOnly   = fmt.Errorf("%w: readonly option", ErrOption)
-	ErrOptionOnce       = fmt.Errorf("%w: already set", ErrOption)
+	// ErrOptions is the root error of the package.
+	ErrOptions = errors.New("option error")
+	// ErrOption is the base error for failures concerning a single option.
+	ErrOption = fmt.Errorf("%w", ErrOptions)
+	// ErrOptionNotExists is returned by Set for a key that is not defined and
+	// not accepted by a wildcard.
+	ErrOptionNotExists = fmt.Errorf("%w: no such option", ErrOption)
+	// ErrOptionReadOnly is returned by Set for a ReadOnly option.
+	ErrOptionReadOnly = fmt.Errorf("%w: readonly option", ErrOption)
+	// ErrOptionOnce is returned by Set for a Once option that is already set.
+	ErrOptionOnce = fmt.Errorf("%w: already set", ErrOption)
+	// ErrOptionValidation indicates that an option value failed validation.
 	ErrOptionValidation = fmt.Errorf("%w: validation failed", ErrOption)
 )
 
@@ -81,6 +108,10 @@ var OptionValidatorNotEmpty ValueValidator = func(opt Option) error {
 	return nil
 }
 
+// New creates a Spec named name with the given option specs. The name must be
+// a valid key according to vars.ParseKey and is used to namespace the Spec's
+// keys when it is merged with Spec.Extend. It returns an error wrapping
+// ErrOptions if the name is invalid or any option spec is rejected by Add.
 func New(name string, opts ...*OptionSpec) (spec *Spec, err error) {
 	name, err = vars.ParseKey(name)
 	if err != nil {
@@ -100,6 +131,7 @@ func New(name string, opts ...*OptionSpec) (spec *Spec, err error) {
 	return spec, nil
 }
 
+// NewValue creates a Value from v using vars.NewValue. Errors wrap ErrOption.
 func NewValue(v any) (Value, error) {
 	val, err := vars.NewValue(v)
 	if err != nil {
@@ -187,8 +219,10 @@ func (spec *Spec) add(opt *OptionSpec) error {
 	return nil
 }
 
-// Extend merges others into spec under their names. It returns an error
-// wrapping ErrOptions if spec is extended with itself, with nil, with a sealed
+// Extend merges others into spec under their names: every key, parser,
+// validator and wildcard prefix of other is added to spec as "<other name>.<key>".
+// It returns an error wrapping
+// ErrOptions if spec is extended with itself, with nil, with a sealed
 // spec, or if spec is sealed.
 //
 // Lock order: every other spec is snapshotted first, holding only that spec's
@@ -319,6 +353,9 @@ func (spec *Spec) Set(key string, val any) error {
 	return spec.opts.Set(key, val)
 }
 
+// Accepts reports whether key is accepted by the Spec: it is a defined option
+// or matches a wildcard. The key is normalised with vars.ParseKey first; an
+// invalid key is never accepted.
 func (spec *Spec) Accepts(key string) bool {
 	spec.mu.RLock()
 	defer spec.mu.RUnlock()
@@ -338,14 +375,18 @@ func (spec *Spec) AllowWildcard() {
 	spec.opts.wildcards = append(spec.opts.wildcards, "")
 }
 
+// Get returns the Option for key, or an empty Option with the
+// UndefinedOptionDescription description if the key is not defined. The key
+// is matched exactly, it is not normalised (keys are case-sensitive).
 func (spec *Spec) Get(key string) Option {
 	spec.mu.RLock()
 	defer spec.mu.RUnlock()
 	return spec.opts.Get(key)
 }
 
-// Seal finalizes the Spec and returns Options. Options not set get their
-// default value. After Seal, Add and Set fail; sealing twice is an error.
+// Seal finalizes the Spec and returns Options. The returned *Options shares
+// its state with the Spec (it is not a copy), so Spec.Get and Spec.Accepts
+// observe the same options. Options not set get their default value. After Seal, Add and Set fail; sealing twice is an error.
 func (spec *Spec) Seal() (*Options, error) {
 	spec.mu.Lock()
 	defer spec.mu.Unlock()
@@ -366,6 +407,9 @@ func (spec *Spec) Seal() (*Options, error) {
 	return spec.opts, nil
 }
 
+// Options is a set of options created by Spec.Seal. Keys are case-sensitive
+// and validated by vars.ParseKey when defined or set. Options is safe for
+// concurrent use.
 type Options struct {
 	mu         sync.RWMutex
 	name       string
@@ -388,6 +432,9 @@ func (opts *Options) String() string {
 	return opts.name
 }
 
+// IsSet reports whether the option key was explicitly set with Set. Options
+// left at their default value are not set. The key is looked up exactly as
+// given, it is not normalised.
 func (opts *Options) IsSet(key string) bool {
 	opts.mu.RLock()
 	defer opts.mu.RUnlock()
@@ -395,7 +442,9 @@ func (opts *Options) IsSet(key string) bool {
 	return ok && opt.IsSet()
 }
 
-// Accepts reports whether given option key is accepted by Options.
+// Accepts reports whether given option key is accepted by Options: it is a
+// defined option or matches a wildcard. The key is normalised with
+// vars.ParseKey first; an invalid key is never accepted.
 func (opts *Options) Accepts(key string) bool {
 	pkey, err := vars.ParseKey(key)
 	if err != nil {
@@ -415,6 +464,9 @@ func (opts *Options) Accepts(key string) bool {
 	return false
 }
 
+// Describe returns the description of option key, or
+// UndefinedOptionDescription if it is not defined. The key is looked up
+// exactly as given, it is not normalised.
 func (opts *Options) Describe(key string) string {
 	opts.mu.RLock()
 	defer opts.mu.RUnlock()
@@ -424,16 +476,17 @@ func (opts *Options) Describe(key string) string {
 	return UndefinedOptionDescription
 }
 
-// Get returns the Option stored in the Options for a key,
-// It returns empty Option if key is not found.
+// Get returns the Option stored in the Options for a key. The key is looked
+// up exactly as given, it is not normalised. It returns an empty Option if
+// key is not found.
 // Use Load to check if Option by key was found in the Options.
 func (opts *Options) Get(key string) Option {
 	opt, _ := opts.Load(key)
 	return opt
 }
 
-// Load returns the Option stored in the Options for a key,
-// The loaded result indicates whether Option by key was found in the Options.
+// Load returns the Option stored in the Options for a key. The key is looked
+// up exactly as given, it is not normalised. The loaded result indicates whether Option by key was found in the Options.
 func (opts *Options) Load(key string) (opt Option, loaded bool) {
 	opts.mu.RLock()
 	defer opts.mu.RUnlock()
@@ -496,7 +549,11 @@ func (opts *Options) All() iter.Seq[Option] {
 	}
 }
 
-// Set parses, validates and stores the value of option key. It fails with
+// Set parses, validates and stores the value of option key. The key is
+// normalised with vars.ParseKey (keys are case-sensitive). The option's
+// parser runs first, then its validator, which sees the option already
+// holding the parsed value; the stored option changes only if both succeed.
+// It fails with
 // ErrOptionNotExists for unknown keys (unless a wildcard matches),
 // ErrOptionReadOnly for ReadOnly options, ErrOptionOnce when a Once option is
 // already set, or the parser or validator error.
@@ -569,6 +626,8 @@ func (opts *Options) Set(key string, val any) error {
 	return nil
 }
 
+// Len returns the number of options in the set, including keys stored through
+// a wildcard by Set.
 func (opts *Options) Len() int {
 	opts.mu.RLock()
 	defer opts.mu.RUnlock()
@@ -588,6 +647,9 @@ func newOption(v vars.Variable, def vars.Variable, set bool, flags Flags, desc s
 	}
 }
 
+// Option is an immutable copy of an option's state: its key, value, default,
+// description and flags. Options.Get, Load, Range and All return copies, so
+// later Set calls do not change an Option already obtained.
 type Option struct {
 	v     vars.Variable
 	def   vars.Variable
@@ -606,6 +668,8 @@ func (o Option) Value() Value {
 	return o.v.Value()
 }
 
+// Default returns the default value of the option (the parsed default, if the
+// option has a parser).
 func (o Option) Default() Value {
 	return o.def.Value()
 }
@@ -620,6 +684,8 @@ func (o Option) Description() string {
 	return o.desc
 }
 
+// Variable returns the option as a vars.Variable: the current one if the
+// option was set, otherwise the default.
 func (o Option) Variable() vars.Variable {
 	if o.set {
 		return o.v
@@ -627,14 +693,17 @@ func (o Option) Variable() vars.Variable {
 	return o.def
 }
 
+// IsSet reports whether the option was explicitly set with Set.
 func (o Option) IsSet() bool {
 	return o.set
 }
 
+// HasFlag reports whether flag is set on the option.
 func (o Option) HasFlag(flag Flag) bool {
 	return o.flags&flag != 0
 }
 
+// String returns the string form of the option's value.
 func (o Option) String() string {
 	return o.v.String()
 }
@@ -653,6 +722,8 @@ func (o *Option) withKey(key string) *Option {
 	return &opt
 }
 
+// OptionSpec describes an option to be added to a Spec. Create one with
+// NewOption and configure it with the chaining methods. It must not be copied.
 type OptionSpec struct {
 	_         noCopy
 	key       string
@@ -663,6 +734,10 @@ type OptionSpec struct {
 	parser    ValueParser
 }
 
+// NewOption returns an OptionSpec for key with default value defval. The key is
+// validated by vars.ParseKey when added to a Spec. A nil defval means no
+// default: the option starts empty and its parser and validator are not run
+// on it when added.
 func NewOption(key string, defval any) *OptionSpec {
 	return &OptionSpec{
 		key:   key,
@@ -670,32 +745,40 @@ func NewOption(key string, defval any) *OptionSpec {
 	}
 }
 
+// Description sets the option description and returns o.
 func (o *OptionSpec) Description(desc string) *OptionSpec {
 	o.desc = desc
 	return o
 }
 
+// Parser sets the ValueParser, run by Set (and on the default value) before
+// validation, and returns o.
 func (o *OptionSpec) Parser(parser ValueParser) *OptionSpec {
 	o.parser = parser
 	return o
 }
 
+// Validator sets the ValueValidator, run by Set (and on the default value)
+// after parsing, and returns o.
 func (o *OptionSpec) Validator(validator ValueValidator) *OptionSpec {
 	o.validator = validator
 	return o
 }
 
-// Flags sets option behavior flags: Mutable, ReadOnly or Once.
+// Flags sets option behavior flags (Mutable, ReadOnly or Once) and returns o.
 func (o *OptionSpec) Flags(flags Flags) *OptionSpec {
 	o.flags = flags
 	return o
 }
 
+// Arg is a key and value pair, used to pass option values to be set later,
+// e.g. on an application.
 type Arg struct {
 	key   string
 	value any
 }
 
+// NewArg returns an Arg for key and value.
 func NewArg(key string, value any) *Arg {
 	return &Arg{
 		key:   key,
@@ -703,10 +786,12 @@ func NewArg(key string, value any) *Arg {
 	}
 }
 
+// Key returns the key of the Arg.
 func (arg *Arg) Key() string {
 	return arg.key
 }
 
+// Value returns the value of the Arg.
 func (arg *Arg) Value() any {
 	return arg.value
 }
