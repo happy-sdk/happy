@@ -1743,3 +1743,34 @@ func TestReadLastLinesSingleHugeLine(t *testing.T) {
 	testutils.Assert(t, len(got) == 1 && len(got[0]) == size, "expected one line of %d bytes, got %d lines", size, len(got))
 	testutils.Assert(t, time.Since(start) < 5*time.Second, "took %v", time.Since(start))
 }
+
+// TestTailFileDebounceTrailingRead verifies that a write landing shortly after
+// a handled one (inside the debounce window) is still delivered without any
+// further write.
+func TestTailFileDebounceTrailingRead(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "app.log")
+	testutils.NoError(t, os.WriteFile(path, nil, 0644))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		appendToFileNoErr(path, "A\n")
+		time.Sleep(3 * time.Millisecond)
+		appendToFileNoErr(path, "B\n")
+	}()
+
+	var got []string
+	for line, err := range TailFile(ctx, path, -1) {
+		if !testutils.NoError(t, err) {
+			return
+		}
+		got = append(got, line)
+		if len(got) == 2 {
+			break
+		}
+	}
+	testutils.Equal(t, "A,B", strings.Join(got, ","), "both lines must arrive without a further write")
+}

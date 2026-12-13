@@ -425,6 +425,42 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 			return scanTerminated(ctx, f, true, yield)
 		}
 
+		// readNew reports false when iteration must stop.
+		readNew := func() bool {
+			lastWrite = time.Now()
+
+			// Check for truncation by comparing current file size
+			info, err := currentFile.Stat()
+			if err != nil {
+				yield("", err)
+				return false
+			}
+			currentSize := info.Size()
+			if currentSize < lastSize {
+				// Truncation detected: seek to start
+				_, err := currentFile.Seek(0, io.SeekStart)
+				if err != nil {
+					yield("", err)
+					return false
+				}
+			}
+			lastSize = currentSize
+
+			// Read new complete lines
+			return scanTerminated(ctx, currentFile, false, yield)
+		}
+
+		// Debounce rapid writes with a trailing read: an event inside the
+		// window arms a timer so one read still happens once it elapses.
+		const debounce = 10 * time.Millisecond
+		var trailing *time.Timer
+		var trailingC <-chan time.Time
+		defer func() {
+			if trailing != nil {
+				trailing.Stop()
+			}
+		}()
+
 		for {
 			select {
 			case <-ctx.Done():
@@ -435,32 +471,21 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 					return
 				}
 				if event.Has(fsnotify.Write) {
-					// Debounce rapid writes
-					if time.Since(lastWrite) < 10*time.Millisecond {
-						continue
-					}
-					lastWrite = time.Now()
-
-					// Check for truncation by comparing current file size
-					info, err := currentFile.Stat()
-					if err != nil {
-						yield("", err)
-						return
-					}
-					currentSize := info.Size()
-					if currentSize < lastSize {
-						// Truncation detected: seek to start
-						_, err := currentFile.Seek(0, io.SeekStart)
-						if err != nil {
-							yield("", err)
+					if wait := debounce - time.Since(lastWrite); wait > 0 {
+						if trailing == nil {
+							trailing = time.NewTimer(wait)
+						} else if trailingC == nil {
+							trailing.Reset(wait)
+						}
+						trailingC = trailing.C
+					} else {
+						trailingC = nil
+						if trailing != nil {
+							trailing.Stop()
+						}
+						if !readNew() {
 							return
 						}
-					}
-					lastSize = currentSize
-
-					// Read new complete lines
-					if !scanTerminated(ctx, currentFile, false, yield) {
-						return
 					}
 				}
 				if event.Has(fsnotify.Rename | fsnotify.Remove) {
@@ -505,6 +530,11 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 					if info, err := currentFile.Stat(); err == nil {
 						lastSize = info.Size()
 					}
+				}
+			case <-trailingC:
+				trailingC = nil
+				if !readNew() {
+					return
 				}
 			case err, ok := <-watcher.Errors():
 				if !ok {
