@@ -528,8 +528,8 @@ func (rt *Runtime) showHelp() error {
 			}
 			rt.sess.Log().Error(varflag.ErrInvalidArguments.Error())
 			return varflag.ErrInvalidCommandOrArgs.WithArgs(
-				parrentName,
-				rt.cmd.Name(),
+				"name", parrentName,
+				"arg", rt.cmd.Name(),
 			)
 		}
 

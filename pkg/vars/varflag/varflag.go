@@ -51,7 +51,7 @@ var (
 	ErrNoNamedFlag = i18n.NewError("no_named_flag", "no such flag")
 
 	ErrInvalidArguments     = i18n.NewError("invalid_arguments", "Invalid arguments")
-	ErrInvalidCommandOrArgs = i18n.NewError("invalid_command_or_args", "%s does not accept command or argument %s")
+	ErrInvalidCommandOrArgs = i18n.NewError("invalid_command_or_args", "{name:s} does not accept command or argument {arg:s}")
 )
 
 type (
