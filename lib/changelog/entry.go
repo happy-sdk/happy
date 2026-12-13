@@ -4,7 +4,10 @@
 
 package changelog
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Entry is a single change record - either a regular change or a breaking
 // change, depending on which slice of a Release it lives in.
@@ -41,10 +44,11 @@ var breakingChangeType = EntryType{
 // ParseEntryType maps a conventional-commit type (e.g. "feat", "fix") and
 // its optional scope to an EntryType. It returns an error for unrecognized
 // types so callers parsing free-form commit messages can skip lines that
-// aren't conventional-commit entries at all.
+// aren't conventional-commit entries at all. Matching is case-insensitive
+// (the commit regex accepts any letters), and the stored Typ is lower-case.
 func ParseEntryType(typ, scope string) (EntryType, error) {
 	etyp := EntryType{}
-	switch typ {
+	switch strings.ToLower(typ) {
 	case "feat":
 		etyp.Typ = "feat"
 		etyp.Kind = EntryKindMinor
@@ -74,6 +78,9 @@ func ParseEntryType(typ, scope string) (EntryType, error) {
 		etyp.Kind = EntryKindPatch
 	case "revert":
 		etyp.Typ = "revert"
+		etyp.Kind = EntryKindPatch
+	case "build":
+		etyp.Typ = "build"
 		etyp.Kind = EntryKindPatch
 	case "ci":
 		etyp.Typ = "ci"

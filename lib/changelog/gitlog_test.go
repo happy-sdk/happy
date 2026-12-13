@@ -207,3 +207,26 @@ func TestFromCommitsBreakingHyphenSynonym(t *testing.T) {
 	testutils.Equal(t, "gone more detail", r.Breaking()[0].Subject, "continuation expected")
 	testutils.Equal(t, 1, len(r.Entries()), "feat entry must remain")
 }
+
+func TestFromCommitsBuildAndCapitalisedType(t *testing.T) {
+	tests := []struct {
+		msg     string
+		wantTyp string
+	}{
+		{"build: x", "build"},
+		{"Fix: y", "fix"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.msg, func(t *testing.T) {
+			r, err := FromCommits([]Commit{NewCommit("s", "l", "a", tt.msg)})
+			if !testutils.NoError(t, err) {
+				return
+			}
+			entries := r.Entries()
+			if !testutils.Equal(t, 1, len(entries)) {
+				return
+			}
+			testutils.Equal(t, tt.wantTyp, entries[0].Typ.Typ)
+		})
+	}
+}

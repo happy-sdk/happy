@@ -25,6 +25,7 @@ func TestParseEntryType(t *testing.T) {
 		{"test", EntryKindPatch},
 		{"chore", EntryKindPatch},
 		{"revert", EntryKindPatch},
+		{"build", EntryKindPatch},
 		{"ci", EntryKindPatch},
 		{"devops", EntryKindPatch},
 		{"dev", EntryKindPatch},
@@ -37,6 +38,28 @@ func TestParseEntryType(t *testing.T) {
 			testutils.Equal(t, tt.typ, et.Typ, "unexpected Typ")
 			testutils.Equal(t, "scope", et.Scope, "unexpected Scope")
 			testutils.Equal(t, tt.wantKind, et.Kind, "unexpected Kind")
+		})
+	}
+}
+
+func TestParseEntryTypeCaseInsensitive(t *testing.T) {
+	tests := []struct {
+		in       string
+		wantTyp  string
+		wantKind EntryKind
+	}{
+		{"Fix", "fix", EntryKindPatch},
+		{"FEAT", "feat", EntryKindMinor},
+		{"Build", "build", EntryKindPatch},
+	}
+	for _, tt := range tests {
+		t.Run(tt.in, func(t *testing.T) {
+			et, err := ParseEntryType(tt.in, "")
+			if !testutils.NoError(t, err) {
+				return
+			}
+			testutils.Equal(t, tt.wantTyp, et.Typ)
+			testutils.Equal(t, tt.wantKind, et.Kind)
 		})
 	}
 }
