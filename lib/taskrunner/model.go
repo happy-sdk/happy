@@ -6,11 +6,14 @@ package taskrunner
 
 import (
 	"fmt"
+	"io"
+	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/progress"
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type model struct {
@@ -36,6 +39,22 @@ type model struct {
 	progressCompletedSteps float64
 
 	longestTaskNameLength int
+
+	// plain, when not nil, receives all output as plain text. It is set when
+	// the program runs without a renderer, which drops tea.Println.
+	plain io.Writer
+}
+
+// println returns a command that prints line above the progress display, or,
+// without a renderer, writes it to the plain writer as text without ANSI
+// sequences and returns nil.
+func (m model) println(line string) tea.Cmd {
+	if m.plain == nil {
+		return tea.Println(line)
+	}
+	line = strings.TrimLeft(ansi.Strip(line), " \r")
+	_, _ = fmt.Fprintln(m.plain, line)
+	return nil
 }
 
 func (m model) Init() tea.Cmd {
@@ -76,9 +95,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.progressTotalSteps++
 		cmds = append(cmds, m.progress.SetPercent(float64(m.progressCompletedSteps)/float64(m.progressTotalSteps)))
 
-		cmds = append(cmds,
-			tea.Println("\033[2K\r", string(msg)),
-		)
+		cmds = append(cmds, m.println("\033[2K\r "+string(msg)))
 	case allTasksCompleteMsg:
 		cmds = append(cmds,
 			m.progress.SetPercent(float64(m.progressCompletedSteps)/float64(m.progressTotalSteps)),
@@ -90,7 +107,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Sequence(cmds...)
 	case finalExitMsg:
 		m.finished = true
-		cmds = append(cmds, tea.Println(m.getFinalRaport(msg.ExecDur)), tea.Quit)
+		cmds = append(cmds, m.println(m.getFinalRaport(msg.ExecDur)), tea.Quit)
 	case Result:
 		m.executedTasks++
 		if !msg.isSubtask {
@@ -140,7 +157,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		default:
 			mark = infoMark.String()
 		}
-		cmds = append(cmds, tea.Println(fmt.Sprintf("%s %s %s %s %s",
+		cmds = append(cmds, m.println(fmt.Sprintf("%s %s %s %s %s",
 			mark,
 			nameStyle.Width(m.longestTaskNameLength+4).Render(msg.name),
 			valueStyle.Render(msg.msg),

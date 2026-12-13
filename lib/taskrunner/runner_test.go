@@ -528,3 +528,44 @@ func TestRunnerSkipsSubtasksOfFailedOrSkippedParent(t *testing.T) {
 		})
 	}
 }
+
+// TestRunWithoutTTYPrintsOutput checks that, with stdout a plain file, Run
+// writes result lines, task output and the final report to it.
+func TestRunWithoutTTYPrintsOutput(t *testing.T) {
+	oldIn, oldTerm := hasInputTTY, isTerminal
+	hasInputTTY = func() bool { return false }
+	isTerminal = func(*os.File) bool { return false }
+	t.Cleanup(func() { hasInputTTY, isTerminal = oldIn, oldTerm })
+
+	f, err := os.CreateTemp(t.TempDir(), "stdout")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	oldStdout := os.Stdout
+	os.Stdout = f
+	t.Cleanup(func() { os.Stdout = oldStdout })
+
+	tr := New("root")
+	tr.Add("a", func(ex *Executor) (res Result) {
+		ex.Println("hello")
+		fmt.Println("world")
+		return Success("fine")
+	})
+	tr.Add("b", func(ex *Executor) (res Result) { return Failure("bad") })
+	runErr := tr.Run()
+	os.Stdout = oldStdout
+
+	testutils.Error(t, runErr)
+	testutils.Assert(t, errors.Is(runErr, ErrCompletedWithFailures), "got %v", runErr)
+
+	data, err := os.ReadFile(f.Name())
+	if !testutils.NoError(t, err) {
+		return
+	}
+	out := string(data)
+	for _, want := range []string{"root", "a", "b", "fine", "bad", "hello", "world", "FAILURES", "= 1"} {
+		testutils.Assert(t, strings.Contains(out, want), "output lacks %q:\n%s", want, out)
+	}
+	testutils.Assert(t, !strings.Contains(out, "\x1b"), "output has ANSI sequences:\n%q", out)
+}

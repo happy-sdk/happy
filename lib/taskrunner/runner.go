@@ -177,7 +177,12 @@ func (tr *Runner) Run() error {
 	// Start bubbletea program
 	tr.model.progressTotalSteps = float64(tr.model.totalTasks) * progressTaskSteps
 
-	tr.program = newProgram(tr.model, programOptions(hasInputTTY(), isTerminal(originalStdout))...)
+	outputTTY := isTerminal(originalStdout)
+	if !outputTTY {
+		// Without a renderer bubbletea drops tea.Println: print directly.
+		tr.model.plain = originalStdout
+	}
+	tr.program = newProgram(tr.model, programOptions(hasInputTTY(), outputTTY)...)
 
 	// Start output capture goroutine
 	os.Stdout = pw
