@@ -165,7 +165,7 @@ func Create(root string, cnf Config) (*Workspace, error) {
 			return nil, err
 		}
 	}
-	if err := ws.Save(); err != nil {
+	if err := ws.save(true); err != nil {
 		return nil, err
 	}
 	return ws, nil
@@ -178,8 +178,16 @@ type agentsOut struct {
 	Entrypoints  *[]string `yaml:"entrypoints,omitempty"`
 }
 
-// Save writes the marker back to disk.
+// Save writes the marker back to disk. The write is atomic: the data goes to a
+// temporary file in the same directory which is then renamed over the marker,
+// so a crash or a full disk leaves the previous marker intact.
 func (w *Workspace) Save() error {
+	return w.save(false)
+}
+
+// save marshals the marker and writes it atomically. With exclusive set it
+// fails with ErrExists instead of replacing a marker that is already there.
+func (w *Workspace) save(exclusive bool) error {
 	// Agents is marshalled through a pointer so that an explicitly empty
 	// Entrypoints list ("generate none") is written as "entrypoints: []"
 	// instead of the whole section being dropped as a zero value, which Load
@@ -206,7 +214,51 @@ func (w *Workspace) Save() error {
 	if err != nil {
 		return fmt.Errorf("%w: %s", ErrConfig, err.Error())
 	}
-	return os.WriteFile(w.MarkerPath(), data, 0o600)
+	return writeMarker(w.MarkerPath(), data, exclusive)
+}
+
+// writeMarker writes data to a temporary file next to path, then publishes it:
+// by rename when replacing, by hard link when exclusive (link fails if path
+// exists, so concurrent creators cannot overwrite each other). The temporary
+// file is removed on every path.
+func writeMarker(path string, data []byte, exclusive bool) (err error) {
+	f, err := os.CreateTemp(filepath.Dir(path), FileName+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer func() {
+		if err != nil {
+			_ = os.Remove(tmp)
+		}
+	}()
+	if err = f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if _, err = f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err = f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	if !exclusive {
+		return os.Rename(tmp, path)
+	}
+	if err = os.Link(tmp, path); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			err = fmt.Errorf("%w: %s already exists", ErrExists, path)
+		}
+		return err
+	}
+	// The marker is published; a leftover temp name is harmless to drop.
+	_ = os.Remove(tmp)
+	return nil
 }
 
 // MarkerPath is the absolute path to the workspace marker.

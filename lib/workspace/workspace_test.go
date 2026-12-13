@@ -1077,3 +1077,75 @@ func TestLoadAcceptsSiblingPrefixLayout(t *testing.T) {
 		testutils.NoError(t, err)
 	}
 }
+
+func tempLeftovers(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		if strings.Contains(e.Name(), ".tmp-") {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
+func TestSaveLeavesNoTempFiles(t *testing.T) {
+	root := marked(t, "version: \"1\"\n")
+	ws := &Workspace{Root: root, Config: Default()}
+	if !testutils.NoError(t, ws.Save()) {
+		return
+	}
+	testutils.Equal(t, 0, len(tempLeftovers(t, root)))
+}
+
+func TestSaveKeepsOldMarkerWhenWriteFails(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("read-only directories do not stop root")
+	}
+	const original = "version: \"1\"\n"
+	root := marked(t, original)
+	if err := os.Chmod(root, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(root, 0o700) })
+
+	ws := &Workspace{Root: root, Config: Default()}
+	testutils.Error(t, ws.Save())
+
+	got, err := os.ReadFile(filepath.Join(root, FileName))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, original, string(got))
+	testutils.Equal(t, 0, len(tempLeftovers(t, root)))
+}
+
+func TestCreateLeavesNoTempFiles(t *testing.T) {
+	root := t.TempDir()
+	if _, err := Create(root, Default()); !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, 0, len(tempLeftovers(t, root)))
+
+	_, err := Create(root, Default())
+	testutils.Assert(t, errors.Is(err, ErrExists), "expected ErrExists, got %v", err)
+	testutils.Equal(t, 0, len(tempLeftovers(t, root)))
+}
+
+// A marker that appears after Create's early check must not be overwritten.
+func TestExclusiveWriteRefusesExistingMarker(t *testing.T) {
+	root := marked(t, "keep")
+	ws := &Workspace{Root: root, Config: Default()}
+	err := ws.save(true)
+	testutils.Assert(t, errors.Is(err, ErrExists), "expected ErrExists, got %v", err)
+	got, rerr := os.ReadFile(ws.MarkerPath())
+	if !testutils.NoError(t, rerr) {
+		return
+	}
+	testutils.Equal(t, "keep", string(got))
+	testutils.Equal(t, 0, len(tempLeftovers(t, root)))
+}
