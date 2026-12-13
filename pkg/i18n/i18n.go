@@ -468,8 +468,16 @@ func RegisterTranslations(lang language.Tag, translations map[string]any) error 
 // immediately (see QueueTranslation to defer applying until a later
 // Reload). value must be a string, a *Message, or an
 // x/text/message/catalog.Message/[]catalog.Message; anything else returns
-// ErrUnsupportedType.
+// ErrUnsupportedType. language.Und is rejected with ErrLanguageNotSupported
+// and an empty key with ErrInvalidMessage, leaving the registered languages
+// unchanged.
 func RegisterTranslation(lang language.Tag, key string, value any) error {
+	if lang == language.Und {
+		return ErrLanguageNotSupported.WithArgs("lang", lang.String())
+	}
+	if key == "" {
+		return ErrInvalidMessage.WithArgs("name", key, "reason", "translation key must not be empty")
+	}
 	return registerTranslation(lang, "", key, value)
 }
 
