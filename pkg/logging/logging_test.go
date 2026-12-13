@@ -523,3 +523,17 @@ func TestSecretsRedactedWithPartialUserReplacer(t *testing.T) {
 	out := buf.String()
 	testutils.Assert(t, !strings.Contains(out, "sa") && !strings.Contains(out, "sb"), "secret leaked: %s", out)
 }
+
+func TestConfigLiteralNilTimeLocation(t *testing.T) {
+	var buf strings.Builder
+	cfg := logging.Config{Level: logging.LevelInfo, TimeFormat: "15:04:05"}
+	logger := logging.New(cfg, adapters.NewConsoleAdapter(&buf, adapters.ConsoleAdapterDefaultTheme()))
+	logger.Info("hello")
+	testutils.Assert(t, strings.Contains(buf.String(), "hello"), "record should be written")
+
+	opts := (&logging.Config{TimeFormat: "15:04:05"}).HandlerOptions()
+	a := opts.ReplaceAttr(nil, slog.Time(slog.TimeKey, time.Now()))
+	testutils.NotEqual(t, "", a.Value.String(), "time should be formatted")
+	f := logging.ReplaceAttrTime(nil, "15:04:05")
+	testutils.NotEqual(t, "", f(nil, slog.Time(slog.TimeKey, time.Now())).Value.String())
+}

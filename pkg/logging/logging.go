@@ -201,6 +201,9 @@ func (c *Config) seal() {
 		c.lvl = new(slog.LevelVar)
 	}
 	c.lvl.Set(c.Level.Level())
+	if c.TimeLocation == nil {
+		c.TimeLocation = time.Local
+	}
 	c.Adapter = c.Adapter.seal()
 	// Always chain the redaction replacers after any user replacer: probing
 	// the user replacer is unreliable, and the replacers are idempotent.
@@ -310,7 +313,11 @@ func ReplaceAttrSecrets(secrets []string) ReplaceAttrFunc {
 }
 
 // ReplaceAttrTime creates a ReplaceAttrFunc to format time attributes.
+// A nil timeLocation falls back to time.Local.
 func ReplaceAttrTime(timeLocation *time.Location, timeFormat string) ReplaceAttrFunc {
+	if timeLocation == nil {
+		timeLocation = time.Local
+	}
 	return func(groups []string, a slog.Attr) slog.Attr {
 		if isBuiltinTime(groups, a) {
 			if timeFormat == "" {
