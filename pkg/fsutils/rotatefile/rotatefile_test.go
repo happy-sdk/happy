@@ -74,14 +74,14 @@ func TestRotateBasic(t *testing.T) {
 	testutils.NoError(t, err, "expected no error writing after rotation")
 }
 
-// TestRotateArchiveDirFailureLeavesFileCleanlyClosed is a regression test for a
+// TestRotateArchiveDirFailureKeepsFileOpen is a regression test for a
 // bug where rotate() closed rf.file but didn't clear it before the archiveDir
 // MkdirAll/rename steps that can fail; on failure, subsequent writes would hit
 // a stale closed file descriptor instead of a clean "write on closed file"
 // error. Here we force the failure by replacing the configured archive
 // directory with a regular file, so rotate()'s own archiveDir MkdirAll call
 // fails after rf.file has already been closed.
-func TestRotateArchiveDirFailureLeavesFileCleanlyClosed(t *testing.T) {
+func TestRotateArchiveDirFailureKeepsFileOpen(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("permission/path semantics differ on windows")
 	}
@@ -105,12 +105,14 @@ func TestRotateArchiveDirFailureLeavesFileCleanlyClosed(t *testing.T) {
 	err = rf.Rotate()
 	testutils.Error(t, err, "expected rotation to fail when archive dir path is blocked")
 
-	// The bug: rf.file would still point at the already-closed handle here,
-	// causing Write to fail with a raw "file already closed" os error instead
-	// of the package's documented "write on closed file" error.
+	// The failed rotation must leave the original file open and writable.
 	_, err = rf.Write([]byte("more content"))
-	testutils.Error(t, err, "expected write to fail after failed rotation")
-	testutils.Assert(t, errors.Is(err, Error), "expected clean rotatefile.Error, not a stale closed-fd error")
+	testutils.NoError(t, err, "expected write to keep working after failed rotation")
+	data, err := os.ReadFile(fpath)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "some contentmore content", string(data))
 }
 
 // TestOpenReopenFailureLeavesFileNil is a regression test for a bug in open():
@@ -318,4 +320,40 @@ func TestRotateSeparateFilesWithPrefix(t *testing.T) {
 	}
 	_, err := os.Stat(filepath.Join(dir, day+".log"))
 	testutils.Assert(t, errors.Is(err, os.ErrNotExist), "unprefixed rotated file must not exist")
+}
+
+func TestRotateFailureKeepsFileWritable(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permission checks do not apply to root")
+	}
+	tmpDir := t.TempDir()
+	archive := filepath.Join(tmpDir, "archive")
+	if !testutils.NoError(t, os.Mkdir(archive, 0o755)) {
+		return
+	}
+	fpath := filepath.Join(tmpDir, "a.log")
+	rf, err := Open(fpath, ArchiveDir(archive, 0o755))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	defer func() { _ = rf.Close() }()
+
+	_, err = rf.Write([]byte("one\n"))
+	testutils.NoError(t, err)
+
+	if !testutils.NoError(t, os.Chmod(archive, 0o500)) {
+		return
+	}
+	defer func() { _ = os.Chmod(archive, 0o755) }()
+
+	testutils.Error(t, rf.Rotate(), "rotate into read-only archive must fail")
+
+	_, err = rf.Write([]byte("two\n"))
+	testutils.NoError(t, err, "write after failed rotate")
+
+	data, err := os.ReadFile(fpath)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "one\ntwo\n", string(data))
 }

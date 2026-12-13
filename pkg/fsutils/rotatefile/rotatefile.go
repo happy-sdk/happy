@@ -242,6 +242,8 @@ func (rf *File) rotate(force bool) (err error) {
 
 	currentFile := filepath.Join(rf.dir, rf.name)
 
+	wasOpen := rf.file != nil
+	prevRotation := rf.prevRotation
 	if rf.file != nil {
 		rf.prevRotation = rf.btime
 		closeErr := rf.file.Close()
@@ -253,14 +255,27 @@ func (rf *File) rotate(force bool) (err error) {
 		}
 	}
 
+	// reopen restores the original file after a failed rotation so that
+	// subsequent writes keep appending to it instead of failing.
+	reopen := func(cause error) error {
+		if !wasOpen {
+			return cause
+		}
+		rf.prevRotation = prevRotation
+		if _, oerr := rf.open(); oerr != nil {
+			return errors.Join(cause, oerr)
+		}
+		return cause
+	}
+
 	if rf.archiveDir != "" && !fsutils.IsDir(rf.archiveDir) {
 		if err := os.MkdirAll(rf.archiveDir, rf.archivePerm); err != nil {
-			return fmt.Errorf("%w: failed to create archive directory for %s: %w", Error, rf.name, err)
+			return reopen(fmt.Errorf("%w: failed to create archive directory for %s: %w", Error, rf.name, err))
 		}
 	}
 
 	if err := os.Rename(currentFile, rotatedPath); err != nil {
-		return fmt.Errorf("%w: failed to rotate file: %w", Error, err)
+		return reopen(fmt.Errorf("%w: failed to rotate file: %w", Error, err))
 	}
 
 	if _, err := rf.open(); err != nil {
