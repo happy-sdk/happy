@@ -8,6 +8,7 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
@@ -347,4 +349,34 @@ func TestBackupDirSkipReceivesAbsolutePaths(t *testing.T) {
 	_, err = os.Stat(filepath.Join(root, "src", "keep"))
 	testutils.NoError(t, err, "skipped file must remain")
 	assertGone(t, filepath.Join(root, "src", "a"))
+}
+
+func TestBackupDirRemoveSrcKeepsSkippedSilently(t *testing.T) {
+	src := t.TempDir()
+	out := filepath.Join(t.TempDir(), "out.tar")
+	writeFile(t, filepath.Join(src, "a", "keep"), "k", 0o644)
+	writeFile(t, filepath.Join(src, "a", "gone"), "g", 0o644)
+	skip := func(p string) bool { return filepath.Base(p) == "keep" }
+	start := time.Now()
+	if !testutils.NoError(t, BackupDir(context.Background(), src, out, true, skip)) {
+		return
+	}
+	testutils.Assert(t, time.Since(start) < 50*time.Millisecond, "must not retry")
+	_, err := os.Lstat(filepath.Join(src, "a", "keep"))
+	testutils.NoError(t, err, "skipped file must remain")
+	assertGone(t, filepath.Join(src, "a", "gone"))
+}
+
+func TestBackupDirRemoveSrcDeepTree(t *testing.T) {
+	src := t.TempDir()
+	out := filepath.Join(t.TempDir(), "out.tar")
+	for i := range 30 {
+		for j := range 30 {
+			writeFile(t, filepath.Join(src, fmt.Sprint(i), "s", fmt.Sprint(j), "f"), "x", 0o644)
+		}
+	}
+	if !testutils.NoError(t, BackupDir(context.Background(), src, out, true, nil)) {
+		return
+	}
+	assertGone(t, src)
 }

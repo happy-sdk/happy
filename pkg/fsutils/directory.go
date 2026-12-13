@@ -285,13 +285,41 @@ func BackupDir(ctx context.Context, srcDir, outArchive string, removeSrc bool, s
 }
 
 func removeSourceFiles(ctx context.Context, filesToRemove []string, srcDir string, sem chan struct{}) error {
-	var wg sync.WaitGroup
-	errChan := make(chan error, len(filesToRemove))
-
+	// Split into non-directories (removed concurrently) and directories
+	// (removed afterwards, sequentially, deepest first), so a directory is
+	// never removed before its contents.
+	var files, dirs []string
 	for _, path := range filesToRemove {
+		info, err := os.Lstat(path)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return fmt.Errorf("%w: stat %s: %w", Error, path, err)
+		}
+		if info.IsDir() {
+			dirs = append(dirs, path)
+		} else {
+			files = append(files, path)
+		}
+	}
+	// Deepest first: longer paths never precede their ancestors.
+	sort.SliceStable(dirs, func(i, j int) bool {
+		di, dj := strings.Count(dirs[i], string(filepath.Separator)), strings.Count(dirs[j], string(filepath.Separator))
+		if di != dj {
+			return di > dj
+		}
+		return dirs[i] > dirs[j]
+	})
+
+	var wg sync.WaitGroup
+	errChan := make(chan error, len(files))
+
+	for _, path := range files {
 
 		// Check context before each batch
 		if ctx.Err() != nil {
+			wg.Wait()
 			return fmt.Errorf("%w: context canceled before removal", Error)
 		}
 
@@ -300,6 +328,7 @@ func removeSourceFiles(ctx context.Context, filesToRemove []string, srcDir strin
 		select {
 		case sem <- struct{}{}:
 		case <-ctx.Done():
+			wg.Wait()
 			return fmt.Errorf("%w: context canceled during removal", Error)
 		}
 
@@ -321,8 +350,7 @@ func removeSourceFiles(ctx context.Context, filesToRemove []string, srcDir strin
 					return // Success or already removed
 				}
 
-				// Check if it's a transient error worth retrying
-				if (isTransientError(err) || isDirectoryNotEmpty(err)) && attempt < maxRetries-1 {
+				if isTransientError(err) && attempt < maxRetries-1 {
 					// Exponential backoff: 10ms, 100ms, 1s
 					backoff := time.Duration(10*math.Pow(10, float64(attempt))) * time.Millisecond
 
@@ -347,14 +375,27 @@ func removeSourceFiles(ctx context.Context, filesToRemove []string, srcDir strin
 	close(errChan)
 
 	// Collect any errors (but don't fail on the first one)
-	var errors []error
+	var errs []error
 	for err := range errChan {
-		errors = append(errors, err)
+		errs = append(errs, err)
 	}
 
-	if len(errors) > 0 {
+	if len(errs) > 0 {
 		// Return first error, but log others if you have logging
-		return errors[0]
+		return errs[0]
+	}
+
+	// Remove directories deepest first. A directory that still holds
+	// entries (skipped paths) is kept silently, as are its ancestors.
+	for _, path := range dirs {
+		if ctx.Err() != nil {
+			return fmt.Errorf("%w: context canceled during removal", Error)
+		}
+		err := os.Remove(path)
+		if err == nil || errors.Is(err, os.ErrNotExist) || isDirectoryNotEmpty(err) {
+			continue
+		}
+		return fmt.Errorf("%w: remove %s: %w", Error, path, err)
 	}
 
 	// Finally, try to remove the source directory itself
