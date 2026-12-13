@@ -187,31 +187,31 @@ func (spec *Spec) add(opt *OptionSpec) error {
 	return nil
 }
 
+// Extend merges others into spec under their names. It returns an error
+// wrapping ErrOptions if spec is extended with itself, with nil, with a sealed
+// spec, or if spec is sealed.
+//
+// Lock order: every other spec is snapshotted first, holding only that spec's
+// own locks, and spec.mu is taken only afterwards. No goroutine ever holds two
+// spec locks at once, so specs extending each other cannot deadlock.
 func (spec *Spec) Extend(others ...*Spec) error {
-	spec.mu.Lock()
-	defer spec.mu.Unlock()
-	if spec.sealed {
-		return fmt.Errorf("%w: %s already sealed", ErrOptions, spec.opts.name)
+	type snapshot struct {
+		name       string
+		db         map[string]*Option
+		parsers    map[string]ValueParser
+		validators map[string]ValueValidator
+		wildcards  []string
 	}
 
-	// Build the merge in scratch maps and commit only once every other
-	// spec merged cleanly, so a failed Extend leaves the receiver untouched.
-	newDB := make(map[string]*Option)
-	newParsers := make(map[string]ValueParser)
-	newValidators := make(map[string]ValueValidator)
-	var newWildcards []string
-
+	snaps := make([]snapshot, 0, len(others))
 	for _, other := range others {
 		if other == nil {
 			return fmt.Errorf("%w: attempt to extend %s with nil spec", ErrOptions, spec.opts.name)
 		}
+		if other == spec {
+			return fmt.Errorf("%w: %s cannot extend itself", ErrOptions, spec.opts.name)
+		}
 
-		// Snapshot everything needed from other while holding its own
-		// locks, rather than reading its fields directly: other is a
-		// different *Spec than the receiver, guarded by its own mu (and
-		// other.opts by its own, separate mu), so reading them without
-		// acquiring those locks raced with any concurrent call that
-		// mutates other (e.g. other.Set).
 		other.mu.RLock()
 		otherSealed := other.sealed
 		other.mu.RUnlock()
@@ -220,23 +220,47 @@ func (spec *Spec) Extend(others ...*Spec) error {
 		}
 
 		other.opts.mu.RLock()
-		otherName := other.opts.name
-		dbCopy := make(map[string]*Option, len(other.opts.db))
+		snap := snapshot{
+			name:       other.opts.name,
+			db:         make(map[string]*Option, len(other.opts.db)),
+			parsers:    make(map[string]ValueParser, len(other.opts.parsers)),
+			validators: make(map[string]ValueValidator, len(other.opts.validators)),
+			wildcards:  append([]string(nil), other.opts.wildcards...),
+		}
 		for k, v := range other.opts.db {
-			dbCopy[k] = v
+			snap.db[k] = v
 		}
-		parsersCopy := make(map[string]ValueParser, len(other.opts.parsers))
 		for k, v := range other.opts.parsers {
-			parsersCopy[k] = v
+			snap.parsers[k] = v
 		}
-		validatorsCopy := make(map[string]ValueValidator, len(other.opts.validators))
 		for k, v := range other.opts.validators {
-			validatorsCopy[k] = v
+			snap.validators[k] = v
 		}
-		wildcardsCopy := append([]string(nil), other.opts.wildcards...)
 		other.opts.mu.RUnlock()
+		snaps = append(snaps, snap)
+	}
 
-		for key, opt := range dbCopy {
+	spec.mu.Lock()
+	defer spec.mu.Unlock()
+	if spec.sealed {
+		return fmt.Errorf("%w: %s already sealed", ErrOptions, spec.opts.name)
+	}
+	// Order: spec.mu, then spec.opts.mu (as in Seal); readers of the maps
+	// hold opts.mu only.
+	spec.opts.mu.Lock()
+	defer spec.opts.mu.Unlock()
+
+	// Build the merge in scratch maps and commit only once every other
+	// spec merged cleanly, so a failed Extend leaves the receiver untouched.
+	newDB := make(map[string]*Option)
+	newParsers := make(map[string]ValueParser)
+	newValidators := make(map[string]ValueValidator)
+	var newWildcards []string
+
+	for _, snap := range snaps {
+		otherName := snap.name
+
+		for key, opt := range snap.db {
 			skey := strings.Join([]string{otherName, key}, ".")
 
 			_, inNew := newDB[skey]
@@ -247,7 +271,7 @@ func (spec *Spec) Extend(others ...*Spec) error {
 			newDB[skey] = opt.withKey(skey)
 		}
 
-		for key, parser := range parsersCopy {
+		for key, parser := range snap.parsers {
 			skey := strings.Join([]string{otherName, key}, ".")
 			_, inNew := newParsers[skey]
 			if _, ok := spec.opts.parsers[skey]; ok || inNew {
@@ -256,7 +280,7 @@ func (spec *Spec) Extend(others ...*Spec) error {
 			newParsers[skey] = parser
 		}
 
-		for key, validator := range validatorsCopy {
+		for key, validator := range snap.validators {
 			skey := strings.Join([]string{otherName, key}, ".")
 			_, inNew := newValidators[skey]
 			if _, ok := spec.opts.validators[skey]; ok || inNew {
@@ -265,9 +289,8 @@ func (spec *Spec) Extend(others ...*Spec) error {
 			newValidators[skey] = validator
 		}
 
-		for _, wildcard := range wildcardsCopy {
-			swildcard := strings.Join([]string{otherName, wildcard}, ".")
-			newWildcards = append(newWildcards, swildcard)
+		for _, wildcard := range snap.wildcards {
+			newWildcards = append(newWildcards, strings.Join([]string{otherName, wildcard}, "."))
 		}
 	}
 

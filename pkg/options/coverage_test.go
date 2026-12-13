@@ -7,7 +7,9 @@ package options
 import (
 	"errors"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/happy-sdk/happy/pkg/vars"
 
@@ -266,4 +268,39 @@ func TestBuiltinValidatorsWithSpec(t *testing.T) {
 	testutils.NoError(t, opts.Set("k", "x"))
 	testutils.ErrorIs(t, opts.Set("k", ""), ErrOption)
 	testutils.NoError(t, opts.Set("n", ""))
+}
+
+func TestExtendSelfAndMutualDoNotDeadlock(t *testing.T) {
+	within := func(t *testing.T, f func()) {
+		t.Helper()
+		done := make(chan struct{})
+		go func() { defer close(done); f() }()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Fatal("deadlock")
+		}
+	}
+
+	t.Run("self", func(t *testing.T) {
+		s, err := New("app", NewOption("a", "x"))
+		if !testutils.NoError(t, err) {
+			return
+		}
+		within(t, func() { testutils.ErrorIs(t, s.Extend(s), ErrOptions) })
+	})
+
+	t.Run("mutual", func(t *testing.T) {
+		within(t, func() {
+			for i := 0; i < 200; i++ {
+				a, _ := New("a", NewOption("k", "v"))
+				b, _ := New("b", NewOption("k", "v"))
+				var wg sync.WaitGroup
+				wg.Add(2)
+				go func() { defer wg.Done(); _ = a.Extend(b) }()
+				go func() { defer wg.Done(); _ = b.Extend(a) }()
+				wg.Wait()
+			}
+		})
+	})
 }
