@@ -75,6 +75,9 @@ func TestLoadRejectsBadConfig(t *testing.T) {
 			"version: \"1\"\nlayout:\n  repos: src\n  scratch: src\n",
 			"both",
 		},
+		{"scratch inside repos", "version: \"1\"\nlayout:\n  repos: src\n  scratch: src/tmp\n", "inside layout.repos"},
+		{"repos inside scratch", "version: \"1\"\nlayout:\n  repos: work/src\n  scratch: work\n", "inside layout.scratch"},
+		{"scratch inside repos unclean", "version: \"1\"\nlayout:\n  repos: ./src/\n  scratch: src/a/../tmp\n", "inside layout.repos"},
 		{
 			"org remote without placeholder",
 			"version: \"1\"\norg:\n  remote: git@github.com:acme/happy.git\n",
@@ -1062,5 +1065,15 @@ func TestValidRepoNameAndRemoteFor(t *testing.T) {
 	}
 	for _, name := range []string{"happy", ".github", "a-b", "a.b"} {
 		testutils.NoError(t, ValidRepoName("name", name))
+	}
+}
+
+func TestLoadAcceptsSiblingPrefixLayout(t *testing.T) {
+	for _, m := range []string{
+		"version: \"1\"\nlayout:\n  repos: src\n  scratch: src2\n",
+		"version: \"1\"\nlayout:\n  repos: src2\n  scratch: src\n",
+	} {
+		_, err := Load(marked(t, m))
+		testutils.NoError(t, err)
 	}
 }

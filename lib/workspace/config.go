@@ -6,6 +6,7 @@ package workspace
 
 import (
 	"fmt"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -258,8 +259,15 @@ func (c Config) Validate() error {
 		if err := validRelDir("layout.scratch", c.Layout.Scratch); err != nil {
 			return err
 		}
-		if filepath.Clean(c.Layout.Scratch) == filepath.Clean(c.Layout.Repos) {
+		repos := path.Clean(filepath.ToSlash(c.Layout.Repos))
+		scratch := path.Clean(filepath.ToSlash(c.Layout.Scratch))
+		switch {
+		case scratch == repos:
 			return fmt.Errorf("%w: layout.scratch and layout.repos are both %q", ErrConfig, c.Layout.Scratch)
+		case strings.HasPrefix(scratch, repos+"/"):
+			return fmt.Errorf("%w: layout.scratch %q must not be inside layout.repos %q", ErrConfig, c.Layout.Scratch, c.Layout.Repos)
+		case strings.HasPrefix(repos, scratch+"/"):
+			return fmt.Errorf("%w: layout.repos %q must not be inside layout.scratch %q", ErrConfig, c.Layout.Repos, c.Layout.Scratch)
 		}
 	}
 	if c.Org.Remote != "" && !strings.Contains(c.Org.Remote, RepoPlaceholder) {
