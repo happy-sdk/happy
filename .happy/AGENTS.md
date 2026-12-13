@@ -27,6 +27,11 @@ application built on Happy adds no transitive dependencies, and it decides which
 `i18n.Embed` variant a package uses. Never add a third-party import to `pkg/**` or
 `sdk/**`; if a feature needs one, it belongs in `lib/**` or `addons/**`.
 
+**Exemption: `golang.org/x/...` modules** (`x/mod`, `x/text`, `x/sys`, `x/term`, …) count as Go
+core dependencies, not third-party ones (owner decision, HAPPY-0194). `pkg/**` and `sdk/**`
+may require them; do not flag them as a violation of the zero-dependency rule. Every other
+module path is still third-party.
+
 ## Testing: the one thing that will fool you
 
 `go.work` spans every module, but **`./...` never crosses a nested `go.mod`
