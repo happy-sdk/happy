@@ -162,14 +162,14 @@ func TestAddWhileRunningWithDelay(t *testing.T) {
 	cron := newWithSeconds()
 	cron.Start()
 	defer cron.Stop()
-	time.Sleep(3 * time.Second)
+	// Let the idle runner go around its loop for several periods.
+	time.Sleep(300 * time.Millisecond)
 	var calls int64
-	_, err := cron.AddFunc("* * * * * *", func() { atomic.AddInt64(&calls, 1) })
-	testutils.NoError(t, err)
+	cron.Schedule(msEvery(200*time.Millisecond), JobFunc(func() { atomic.AddInt64(&calls, 1) }))
 
-	<-time.After(OneSecond)
+	<-time.After(300 * time.Millisecond)
 	if atomic.LoadInt64(&calls) != 1 {
-		t.Errorf("called %d times, expected 1\n", calls)
+		t.Errorf("called %d times, expected 1\n", atomic.LoadInt64(&calls))
 	}
 }
 
@@ -334,26 +334,27 @@ func TestLocalTimezone(t *testing.T) {
 	wg := &sync.WaitGroup{}
 	wg.Add(2)
 
+	// The spec is written in local time and fires at seconds 11 and 12 of the
+	// current local minute. The schedule runs on a clock 50 times faster than
+	// real time, starting at second 10, so both fires take ~40ms and no
+	// second 58/59 rollover (issue #205) can occur.
 	now := time.Now()
-	// FIX: Issue #205
-	// This calculation doesn't work in seconds 58 or 59.
-	// Take the easy way out and sleep.
-	if now.Second() >= 58 {
-		time.Sleep(2 * time.Second)
-		now = time.Now()
+	minute := now.Truncate(time.Minute)
+	spec := fmt.Sprintf("11,12 %d %d %d %d ?",
+		minute.Minute(), minute.Hour(), minute.Day(), minute.Month())
+	inner, err := secondParser.Parse(spec)
+	if !testutils.NoError(t, err) {
+		return
 	}
-	spec := fmt.Sprintf("%d,%d %d %d %d %d ?",
-		now.Second()+1, now.Second()+2, now.Minute(), now.Hour(), now.Day(), now.Month())
 
 	cron := newWithSeconds()
-	if _, err := cron.AddFunc(spec, func() { wg.Done() }); err != nil {
-		testutils.NoError(t, err)
-	}
+	cron.Schedule(&dilated{inner: inner, vstart: minute.Add(10 * time.Second), factor: 50},
+		JobFunc(func() { wg.Done() }))
 	cron.Start()
 	defer cron.Stop()
 
 	select {
-	case <-time.After(OneSecond * 2):
+	case <-time.After(time.Second / 2):
 		t.Error("expected job fires 2 times")
 	case <-wait(wg):
 	}
@@ -557,7 +558,7 @@ func TestScheduleAfterRemoval(t *testing.T) {
 
 	cron := newWithSeconds()
 	hourJob := cron.Schedule(Every(time.Hour), JobFunc(func() {}))
-	cron.Schedule(Every(time.Second), JobFunc(func() {
+	cron.Schedule(msEvery(200*time.Millisecond), JobFunc(func() {
 		mu.Lock()
 		defer mu.Unlock()
 		switch calls {
@@ -565,7 +566,7 @@ func TestScheduleAfterRemoval(t *testing.T) {
 			wg1.Done()
 			calls++
 		case 1:
-			time.Sleep(750 * time.Millisecond)
+			time.Sleep(150 * time.Millisecond)
 			cron.Remove(hourJob)
 			calls++
 		case 2:
@@ -579,12 +580,11 @@ func TestScheduleAfterRemoval(t *testing.T) {
 	cron.Start()
 	defer cron.Stop()
 
-	// the first run might be any length of time 0 - 1s, since the schedule
-	// rounds to the second. wait for the first run to true up.
+	// wait for the first run to true up.
 	wg1.Wait()
 
 	select {
-	case <-time.After(2 * OneSecond):
+	case <-time.After(500 * time.Millisecond):
 		t.Error("expected job fires 2 times")
 	case <-wait(&wg2):
 	}
@@ -647,22 +647,52 @@ func TestStopAndWait(t *testing.T) {
 		}
 	})
 
+	// fastJob returns a job and a channel closed once the job has run.
+	fastJob := func() (Job, <-chan struct{}) {
+		var once sync.Once
+		ch := make(chan struct{})
+		return JobFunc(func() { once.Do(func() { close(ch) }) }), ch
+	}
+	// slowJob returns a job that blocks until release is closed, and a
+	// channel closed once the job has started.
+	slowJob := func(release <-chan struct{}) (Job, <-chan struct{}) {
+		var once sync.Once
+		started := make(chan struct{})
+		return JobFunc(func() {
+			once.Do(func() { close(started) })
+			<-release
+		}), started
+	}
+	await := func(t *testing.T, ch <-chan struct{}, what string) bool {
+		t.Helper()
+		select {
+		case <-ch:
+			return true
+		case <-time.After(5 * time.Second):
+			t.Errorf("timed out waiting for %s", what)
+			return false
+		}
+	}
+	const period = 10 * time.Millisecond
+
 	t.Run("a couple fast jobs added, still returns immediately", func(t *testing.T) {
 		cron := newWithSeconds()
-		if _, err := cron.AddFunc("* * * * * *", func() {}); err != nil {
-			testutils.NoError(t, err)
+		var ran []<-chan struct{}
+		add := func() {
+			job, ch := fastJob()
+			cron.Schedule(msEvery(period), job)
+			ran = append(ran, ch)
 		}
+		add()
 		cron.Start()
-		if _, err := cron.AddFunc("* * * * * *", func() {}); err != nil {
-			testutils.NoError(t, err)
+		add()
+		add()
+		add()
+		for _, ch := range ran {
+			if !await(t, ch, "fast job") {
+				return
+			}
 		}
-		if _, err := cron.AddFunc("* * * * * *", func() {}); err != nil {
-			testutils.NoError(t, err)
-		}
-		if _, err := cron.AddFunc("* * * * * *", func() {}); err != nil {
-			testutils.NoError(t, err)
-		}
-		time.Sleep(time.Second)
 		ctx := cron.Stop()
 		select {
 		case <-ctx.Done():
@@ -673,68 +703,88 @@ func TestStopAndWait(t *testing.T) {
 
 	t.Run("a couple fast jobs and a slow job added, waits for slow job", func(t *testing.T) {
 		cron := newWithSeconds()
-		if _, err := cron.AddFunc("* * * * * *", func() {}); err != nil {
-			testutils.NoError(t, err)
-		}
+		release := make(chan struct{})
+		defer func() {
+			select {
+			case <-release:
+			default:
+				close(release)
+			}
+		}()
+		fast1, ran1 := fastJob()
+		cron.Schedule(msEvery(period), fast1)
 		cron.Start()
-		if _, err := cron.AddFunc("* * * * * *", func() { time.Sleep(2 * time.Second) }); err != nil {
-			testutils.NoError(t, err)
+		slow, started := slowJob(release)
+		cron.Schedule(msEvery(period), slow)
+		fast2, ran2 := fastJob()
+		cron.Schedule(msEvery(period), fast2)
+		for _, ch := range []<-chan struct{}{ran1, ran2, started} {
+			if !await(t, ch, "job to run") {
+				return
+			}
 		}
-		if _, err := cron.AddFunc("* * * * * *", func() {}); err != nil {
-			testutils.NoError(t, err)
-		}
-		time.Sleep(time.Second)
 
 		ctx := cron.Stop()
 
-		// Verify that it is not done for at least 750ms
+		// Verify that it is not done while the slow job is still running.
 		select {
 		case <-ctx.Done():
 			t.Error("context was done too quickly immediately")
-		case <-time.After(750 * time.Millisecond):
-			// expected, because the job sleeping for 1 second is still running
+		case <-time.After(50 * time.Millisecond):
+			// expected, because the slow job is still running
 		}
 
-		// Verify that it IS done in the next 500ms (giving 250ms buffer)
+		close(release)
+		// Verify that it IS done once the slow job has completed.
 		select {
 		case <-ctx.Done():
 			// expected
-		case <-time.After(1500 * time.Millisecond):
+		case <-time.After(5 * time.Second):
 			t.Error("context not done after job should have completed")
 		}
 	})
 
 	t.Run("repeated calls to stop, waiting for completion and after", func(t *testing.T) {
 		cron := newWithSeconds()
-		if _, err := cron.AddFunc("* * * * * *", func() {}); err != nil {
-			testutils.NoError(t, err)
-		}
-		if _, err := cron.AddFunc("* * * * * *", func() { time.Sleep(2 * time.Second) }); err != nil {
-			testutils.NoError(t, err)
-		}
+		release := make(chan struct{})
+		defer func() {
+			select {
+			case <-release:
+			default:
+				close(release)
+			}
+		}()
+		fast1, ran1 := fastJob()
+		cron.Schedule(msEvery(period), fast1)
+		slow, started := slowJob(release)
+		cron.Schedule(msEvery(period), slow)
 		cron.Start()
-		if _, err := cron.AddFunc("* * * * * *", func() {}); err != nil {
-			testutils.NoError(t, err)
+		fast2, ran2 := fastJob()
+		cron.Schedule(msEvery(period), fast2)
+		for _, ch := range []<-chan struct{}{ran1, ran2, started} {
+			if !await(t, ch, "job to run") {
+				return
+			}
 		}
-		time.Sleep(time.Second)
 		ctx := cron.Stop()
 		ctx2 := cron.Stop()
 
-		// Verify that it is not done for at least 1500ms
+		// Verify that it is not done while the slow job is still running.
 		select {
 		case <-ctx.Done():
 			t.Error("context was done too quickly immediately")
 		case <-ctx2.Done():
 			t.Error("context2 was done too quickly immediately")
-		case <-time.After(1500 * time.Millisecond):
-			// expected, because the job sleeping for 2 seconds is still running
+		case <-time.After(50 * time.Millisecond):
+			// expected, because the slow job is still running
 		}
 
-		// Verify that it IS done in the next 1s (giving 500ms buffer)
+		close(release)
+		// Verify that it IS done once the slow job has completed.
 		select {
 		case <-ctx.Done():
 			// expected
-		case <-time.After(time.Second):
+		case <-time.After(5 * time.Second):
 			t.Error("context not done after job should have completed")
 		}
 
@@ -764,6 +814,42 @@ func TestMultiThreadedStartAndStop(t *testing.T) {
 	time.Sleep(2 * time.Millisecond)
 	cron.Stop()
 }
+
+// msEvery is a test-only schedule firing every d, without the one second
+// granularity of Every, so that tests need milliseconds instead of seconds.
+type msEvery time.Duration
+
+func (d msEvery) Next(t time.Time) time.Time { return t.Add(time.Duration(d)) }
+func (d msEvery) IsDisabled() bool           { return false }
+func (d msEvery) Interval() time.Duration    { return time.Duration(d) }
+
+// dilated runs a schedule on a clock that is factor times faster than real
+// time, so that a schedule with one second granularity fires within
+// milliseconds. Virtual time starts at vstart when Next is first called.
+type dilated struct {
+	inner  Schedule
+	vstart time.Time
+	factor int64
+
+	once sync.Once
+	rt0  time.Time
+}
+
+func (d *dilated) virtual(t time.Time) time.Time {
+	return d.vstart.Add(t.Sub(d.rt0) * time.Duration(d.factor))
+}
+
+func (d *dilated) Next(t time.Time) time.Time {
+	d.once.Do(func() { d.rt0 = t })
+	n := d.inner.Next(d.virtual(t))
+	if n.IsZero() {
+		return n
+	}
+	return d.rt0.Add(n.Sub(d.vstart) / time.Duration(d.factor))
+}
+
+func (d *dilated) IsDisabled() bool        { return d.inner.IsDisabled() }
+func (d *dilated) Interval() time.Duration { return d.inner.Interval() }
 
 func wait(wg *sync.WaitGroup) chan bool {
 	ch := make(chan bool)
