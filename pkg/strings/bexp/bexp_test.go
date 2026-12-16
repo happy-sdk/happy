@@ -552,3 +552,10 @@ func TestMkdirAllEmpty(t *testing.T) {
 	}
 	testutils.Equal(t, 0, len(entries))
 }
+
+func TestParseAlphaSequenceBackslashIsEmpty(t *testing.T) {
+	want := []string{"Z", "[", "", "]", "^", "_", "`", "a"}
+	got := Parse("{Z..a}")
+	testutils.Equal(t, strings.Join(want, "|"), strings.Join(got, "|"))
+	testutils.Equal(t, len(want), len(got))
+}

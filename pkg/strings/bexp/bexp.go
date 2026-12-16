@@ -71,6 +71,14 @@ const (
 type BraceExpansion []string
 
 // Parse string expresion into BraceExpansion result.
+//
+// Deviation from bash brace expansion: in a character sequence such as
+// {Z..a} the element for code point 0x5C (a backslash) is the empty string.
+// Bash itself expands that element to a bare backslash, but it is an unquoted
+// escape character in the shell word, so quote removal drops it and the word
+// that the shell finally yields is empty (try printf '[%s]' {Z..a}). Parse
+// returns what the shell yields, so results stay equal to bash output and
+// never contain a lone escape character.
 func Parse(expr string) []string {
 	if expr == "" {
 		return []string{""}
