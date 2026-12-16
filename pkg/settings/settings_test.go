@@ -125,6 +125,13 @@ func TestToUndersCoreSeparated(t *testing.T) {
 		{"MultipleWords", "TestSettingValue", "test_setting_value"},
 		{"Single", "A", "a"},
 		{"Empty", "", ""},
+		{"LeadingAcronym", "HTTPPort", "http_port"},
+		{"TrailingAcronym", "UserID", "user_id"},
+		{"OnlyAcronym", "URL", "url"},
+		{"TwoWords", "ServerName", "server_name"},
+		{"MiddleAcronym", "ParseURLPath", "parse_url_path"},
+		{"Digits", "Level2Name", "level2_name"},
+		{"AcronymDigit", "HTTP2Port", "http2_port"},
 	}
 
 	for _, tt := range tests {

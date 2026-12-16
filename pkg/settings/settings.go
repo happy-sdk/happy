@@ -27,8 +27,10 @@
 // New reads these tags from exported fields of a settings struct:
 //
 //	key:"name[,save]"   setting key; defaults to the field name converted to
-//	                    underscore-separated form. ",save" persists the value
-//	                    in user preferences.
+//	                    snake_case: an underscore goes before each word start, and
+//	                    an acronym stays one word (ServerName -> server_name,
+//	                    HTTPPort -> http_port, UserID -> user_id, URL -> url).
+//	                    ",save" persists the value in user preferences.
 //	default:"value"     default value as string. Bool settings may only default to false.
 //	desc:"text"         English description.
 //	required:"bool"     required unless set to something other than "" or "true".
@@ -163,11 +165,20 @@ func New[S Settings](s S) (*Blueprint, error) {
 	return b, nil
 }
 
+// toUndersCoreSeparated converts a Go field name to a snake_case key.
+// A word boundary is a lower-case letter or digit followed by an upper-case
+// letter, or the last upper-case letter of an acronym that is followed by a
+// lower-case letter: HTTPPort -> http_port, UserID -> user_id.
 func toUndersCoreSeparated(s string) string {
-	var result []rune
-	for i, r := range s {
+	runes := []rune(s)
+	result := make([]rune, 0, len(runes)+4)
+	for i, r := range runes {
 		if unicode.IsUpper(r) && i > 0 {
-			result = append(result, '_')
+			prev := runes[i-1]
+			nextLower := i+1 < len(runes) && unicode.IsLower(runes[i+1])
+			if !unicode.IsUpper(prev) || nextLower {
+				result = append(result, '_')
+			}
 		}
 		result = append(result, unicode.ToLower(r))
 	}
