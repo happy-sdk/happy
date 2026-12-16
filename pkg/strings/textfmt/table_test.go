@@ -575,3 +575,15 @@ func TestTable_HeaderDividerNotDuplicated(t *testing.T) {
 	batched.Batch(op)
 	testutils.Equal(t, want, batched.String())
 }
+
+func TestTableColoredCellAligns(t *testing.T) {
+	render := func(a string) string {
+		tb := NewTable(TableWithHeader())
+		tb.AddRow("a", "b")
+		tb.AddRow(a, "x")
+		return tb.String()
+	}
+	plain := render("red")
+	colored := render("\x1b[31mred\x1b[0m")
+	testutils.Equal(t, plain, strings.NewReplacer("\x1b[31m", "", "\x1b[0m", "").Replace(colored))
+}

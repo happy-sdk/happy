@@ -6,6 +6,7 @@ package textfmt
 
 import (
 	"strings"
+	"unicode/utf8"
 )
 
 // WordWrap wraps text to lineWidth display columns. See
@@ -114,37 +115,29 @@ func wrapParagraph(text string, lineWidth int, firstPrefix, contPrefix string) (
 
 		// If word is too long to fit on a line, break it at character boundaries
 		if wordWidth > effectiveWidth {
-			// Break long word into chunks that fit (using runes to handle multi-byte characters)
-			runes := []rune(word)
-			remainingRunes := runes
+			// Break long word into chunks that fit. Escape sequences are
+			// atomic, zero width tokens, so a break never lands inside one.
+			remaining := splitTokens(word)
 
-			for len(remainingRunes) > 0 {
-				chunkRunes := []rune{}
+			for len(remaining) > 0 {
+				n := 0
 				chunkWidth := 0
 
-				// Build chunk rune by rune until it fits
-				for _, r := range remainingRunes {
-					rw := runeWidth(r)
+				// Build chunk token by token until it fits
+				for _, tk := range remaining {
+					tw := tokenWidth(tk)
 
-					if chunkWidth+rw > effectiveWidth && chunkWidth > 0 {
+					if chunkWidth+tw > effectiveWidth && chunkWidth > 0 {
 						// Current chunk is full, start new line
 						break
 					}
 
-					chunkRunes = append(chunkRunes, r)
-					chunkWidth += rw
+					n++
+					chunkWidth += tw
 				}
 
-				if len(chunkRunes) == 0 {
-					// Single rune is too wide, add it anyway
-					chunkRunes = []rune{remainingRunes[0]}
-					chunkWidth = displayWidth(string(chunkRunes))
-					remainingRunes = remainingRunes[1:]
-				} else {
-					remainingRunes = remainingRunes[len(chunkRunes):]
-				}
-
-				chunk := string(chunkRunes)
+				chunk := strings.Join(remaining[:n], "")
+				remaining = remaining[n:]
 
 				// Write current line if needed
 				if currentLineLength > 0 {
@@ -182,12 +175,64 @@ func wrapParagraph(text string, lineWidth int, firstPrefix, contPrefix string) (
 	return result.String(), true
 }
 
+// csiLen returns the byte length of the CSI sequence (ESC [, parameter bytes
+// 0x30-0x3F, intermediate bytes 0x20-0x2F, final byte 0x40-0x7E) at the start
+// of s, or 0 if s does not start with a complete one. Other escapes (OSC, ...)
+// are not recognized.
+func csiLen(s string) int {
+	if len(s) < 3 || s[0] != 0x1b || s[1] != '[' {
+		return 0
+	}
+	i := 2
+	for i < len(s) && s[i] >= 0x30 && s[i] <= 0x3F {
+		i++
+	}
+	for i < len(s) && s[i] >= 0x20 && s[i] <= 0x2F {
+		i++
+	}
+	if i < len(s) && s[i] >= 0x40 && s[i] <= 0x7E {
+		return i + 1
+	}
+	return 0
+}
+
+// splitTokens splits s into CSI sequences and single runes.
+func splitTokens(s string) []string {
+	var toks []string
+	for i := 0; i < len(s); {
+		if n := csiLen(s[i:]); n > 0 {
+			toks = append(toks, s[i:i+n])
+			i += n
+			continue
+		}
+		_, size := utf8.DecodeRuneInString(s[i:])
+		toks = append(toks, s[i:i+size])
+		i += size
+	}
+	return toks
+}
+
+// tokenWidth is the width of a token returned by splitTokens.
+func tokenWidth(tk string) int {
+	if csiLen(tk) > 0 {
+		return 0
+	}
+	return displayWidth(tk)
+}
+
 // displayWidth calculates the visual/print width of a string
 // accounting for tabs, wide characters (East Asian), and other special characters.
-// Wide characters (CJK, emoji, etc.) take 2 display columns.
+// Wide characters (CJK, emoji, etc.) take 2 display columns. CSI escape
+// sequences (such as SGR colors) take none.
 func displayWidth(s string) int {
 	width := 0
-	for _, r := range s {
+	for i := 0; i < len(s); {
+		if n := csiLen(s[i:]); n > 0 {
+			i += n
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		i += size
 		switch r {
 		case '\t':
 			width += 2

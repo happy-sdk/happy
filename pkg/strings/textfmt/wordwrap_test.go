@@ -322,3 +322,23 @@ func TestDisplayWidthUnicode(t *testing.T) {
 		})
 	}
 }
+
+func TestDisplayWidthIgnoresCSI(t *testing.T) {
+	testutils.Equal(t, 3, displayWidth("\x1b[31mred\x1b[0m"), "SGR color")
+	testutils.Equal(t, 2, displayWidth("\x1b[1;38;5;196mhi\x1b[m"), "SGR with parameters")
+	testutils.Equal(t, 1, displayWidth("\x1b[2K\x1b[10;5Hx"), "other CSI finals")
+}
+
+func TestWordWrapColoredWord(t *testing.T) {
+	got := WordWrap("\x1b[31mhello world foo\x1b[0m", 11)
+	testutils.Equal(t, "\x1b[31mhello world\nfoo\x1b[0m", got)
+
+	// a word that fits once escapes are ignored is not split
+	got = WordWrap("\x1b[31mhello\x1b[0m", 5)
+	testutils.Equal(t, "\x1b[31mhello\x1b[0m", got)
+}
+
+func TestWordWrapLongColoredWordKeepsEscapesWhole(t *testing.T) {
+	got := WordWrap("\x1b[31mabcdefgh\x1b[0m", 3)
+	testutils.Equal(t, "\x1b[31mabc\ndef\ngh\x1b[0m", got)
+}
