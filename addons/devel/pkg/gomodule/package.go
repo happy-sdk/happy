@@ -51,14 +51,22 @@ func Load(sess *session.Context, root, path string) (pkg *Package, err error) {
 
 	pkg = &Package{}
 
+	// Resolve both paths against the current directory so that relative
+	// input yields an absolute Dir and a correct TagPrefix.
+	path, err = filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	root, err = filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+
 	if filepath.Base(path) == "go.mod" {
 		pkg.ModFilePath = path
 		pkg.Dir = filepath.Dir(path)
 	} else {
-		pkg.Dir, err = filepath.Abs(path)
-		if err != nil {
-			return nil, err
-		}
+		pkg.Dir = path
 		pkg.ModFilePath = filepath.Join(path, "go.mod")
 	}
 

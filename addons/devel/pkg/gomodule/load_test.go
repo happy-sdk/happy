@@ -93,6 +93,15 @@ func TestLoad(t *testing.T) {
 		testutils.Equal(t, nested, p.Dir)
 		testutils.Equal(t, "sub/nested/", p.TagPrefix)
 	})
+	t.Run("relative go.mod path and root", func(t *testing.T) {
+		t.Chdir(root)
+		p, err := Load(nil, ".", filepath.Join("sub", "nested", "go.mod"))
+		if !testutils.NoError(t, err) {
+			return
+		}
+		testutils.Equal(t, nested, p.Dir)
+		testutils.Equal(t, "sub/nested/", p.TagPrefix)
+	})
 }
 
 func TestLoadAll(t *testing.T) {
@@ -127,6 +136,14 @@ func TestLoadAll(t *testing.T) {
 		check(t, pkgs)
 		// walk order is lexical: the root module comes first
 		testutils.Equal(t, "example.com/x", pkgs[0].Import)
+	})
+	t.Run("relative wd", func(t *testing.T) {
+		t.Chdir(root)
+		pkgs, err := LoadAll(nil, ".")
+		if !testutils.NoError(t, err) {
+			return
+		}
+		check(t, pkgs)
 	})
 	t.Run("invalid nested go.mod", func(t *testing.T) {
 		bad := t.TempDir()
