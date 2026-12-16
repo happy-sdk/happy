@@ -177,7 +177,8 @@ func (rt *Runtime) Start() {
 	err := rt.executeDoAction()
 	defer func() {
 		if r := recover(); r != nil {
-			rt.recover(r, "shutdown failed")
+			_ = rt.recover(r, "shutdown failed")
+			rt.Exit(1)
 		}
 	}()
 
@@ -316,7 +317,7 @@ func (rt *Runtime) boot() (err error) {
 
 	defer func() {
 		if r := recover(); r != nil {
-			rt.recover(r, "panic at application boot")
+			err = rt.recover(r, "panic at application boot")
 		}
 	}()
 	// Run setup action?
@@ -412,7 +413,11 @@ func (rt *Runtime) boot() (err error) {
 	return nil
 }
 
-func (rt *Runtime) recover(r any, msg string) {
+// recover logs a recovered panic with its stack and returns it as an error, so
+// that the caller ends its work the way a failure does. It does not exit: a
+// process that exits here would skip the remaining shutdown hooks, and under
+// test, where Exit returns, the interrupted flow would carry on and exit twice.
+func (rt *Runtime) recover(r any, msg string) error {
 	// Log the panic message
 	var errMessage string
 	if err, ok := r.(error); ok {
@@ -430,13 +435,13 @@ func (rt *Runtime) recover(r any, msg string) {
 		slog.String("msg", errMessage),
 	)
 	rt.Log(3, logging.LevelOut, stackTrace)
-	rt.Exit(1)
+	return fmt.Errorf("%w: %s: %s", Error, msg, errMessage)
 }
 
-func (rt *Runtime) executeBeforeActions() error {
+func (rt *Runtime) executeBeforeActions() (err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			rt.recover(r, "before actions failed")
+			err = rt.recover(r, "before actions failed")
 		}
 	}()
 	if rt.execlvl < logging.LevelQuiet {
@@ -596,16 +601,17 @@ func (rt *Runtime) showHelp() error {
 	return nil
 }
 
-func (rt *Runtime) executeDoAction() error {
+func (rt *Runtime) executeDoAction() (err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			rt.recover(r, fmt.Sprintf("command failed: %s", rt.cmd.Name()))
+			err = rt.recover(r, fmt.Sprintf("command failed: %s", rt.cmd.Name()))
 		}
 	}()
 	doTimer := time.Now()
 	rt.sess.Log().Log(rt.sess.Context(), logging.LevelHappy.Level(),
 		"executing command", slog.String("args", strings.Join(os.Args, " ")))
-	src, err := rt.cmd.ExecDo(rt.sess)
+	var src string
+	src, err = rt.cmd.ExecDo(rt.sess)
 	if err != nil {
 		if errors.Is(err, command.ErrNotImplemented) {
 			rt.sess.Log().Log(rt.sess.Context(), logging.LevelNotImpl.Level(), err.Error())
