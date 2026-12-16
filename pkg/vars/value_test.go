@@ -1926,3 +1926,17 @@ func toUint64(v any) uint64 {
 	}
 	return v.(uint64)
 }
+
+func TestParseValueAsDuration(t *testing.T) {
+	v, err := vars.ParseValueAs("1h30m", vars.KindDuration)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, vars.KindDuration, v.Kind())
+	d, err := v.Duration()
+	testutils.NoError(t, err)
+	testutils.Equal(t, 90*time.Minute, d)
+
+	_, err = vars.ParseValueAs("soon", vars.KindDuration)
+	testutils.Error(t, err)
+}

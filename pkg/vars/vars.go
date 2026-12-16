@@ -433,6 +433,10 @@ func ParseValueAs(val string, kind Kind) (Value, error) {
 		var rawd uint64
 		rawd, str, err = parseUint(val, 10, 64)
 		raw = uintptr(rawd)
+	case KindDuration:
+		var d time.Duration
+		d, err = time.ParseDuration(val)
+		raw, str = d, val
 	case KindSlice:
 		raw, str = val, val
 	default:
