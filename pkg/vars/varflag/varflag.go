@@ -238,7 +238,8 @@ func NewFlagSetAs[
 
 	n, err := vars.ParseKey(name)
 	if err != nil {
-		return flags.(FLAGS), fmt.Errorf("name %q is not valid for flag set", name)
+		var none FLAGS
+		return none, fmt.Errorf("name %q is not valid for flag set", name)
 	}
 	if len(os.Args) > 0 && n == filepath.Base(os.Args[0]) {
 		n = "/"
