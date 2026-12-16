@@ -395,3 +395,35 @@ func TestResolveServiceRejectsEscape(t *testing.T) {
 		testutils.Error(t, err, in)
 	}
 }
+
+func TestParseRejectsInstanceNotMatchingRegexp(t *testing.T) {
+	for _, in := range []string{
+		"happy://h/Inst_ance/x",
+		"happy://h/in st",
+		"happy://h/1inst",
+		"happy://h/inst-",
+		"happy://h/i",
+	} {
+		a, err := Parse(in)
+		if !testutils.Assert(t, errors.Is(err, ErrAddr), "Parse(%q): want ErrAddr, got %v (addr %v)", in, err, a) {
+			continue
+		}
+	}
+	a, err := Parse("happy://h/Valid-Inst/x")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "valid-inst", a.Instance())
+}
+
+func TestParseSchemeCaseInsensitive(t *testing.T) {
+	for _, in := range []string{"HAPPY://h/inst/x", "Happy://H/Inst/x"} {
+		a, err := Parse(in)
+		if !testutils.NoError(t, err, in) {
+			continue
+		}
+		testutils.Equal(t, "happy://h/inst/x", a.String())
+		testutils.Equal(t, "h", a.Host())
+		testutils.Equal(t, "inst", a.Instance())
+	}
+}

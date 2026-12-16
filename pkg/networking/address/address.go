@@ -167,7 +167,7 @@ func (a *Address) Parse(ref string) (*Address, error) {
 // If the address cannot be resolved, or belongs to a different host, it returns an error.
 func (a *Address) ResolveService(svc string) (*Address, error) {
 
-	if !strings.HasPrefix(svc, "happy://") {
+	if !hasHappyScheme(svc) {
 		svc = path.Join(a.instance, "service", svc)
 	}
 	svcaddr, err := a.Parse(svc)
@@ -378,13 +378,14 @@ func CurrentForDepth(d int) (*Address, error) {
 
 // Parse takes a string address and returns a new Address instance.
 // The host and the instance (first path element) are required and are
-// lower-cased. Addresses whose path holds "." or ".." segments are rejected
+// lower-cased; the instance must then match Regexp. The scheme is case
+// insensitive. Addresses whose path holds "." or ".." segments are rejected
 // with ErrAddr. If the address is not valid, an error is returned.
 func Parse(rawAddr string) (*Address, error) {
 	if rawAddr == "" {
 		return nil, fmt.Errorf("%w: empty address", ErrAddr)
 	}
-	if !strings.HasPrefix(rawAddr, "happy://") {
+	if !hasHappyScheme(rawAddr) {
 		host, err := Current()
 		if err != nil {
 			return nil, err
@@ -420,11 +421,21 @@ func Parse(rawAddr string) (*Address, error) {
 	url.Path = strings.Join(urlparts, "/")
 	url.RawPath = ""
 	instance := urlparts[1]
+	if !instanceRe.MatchString(instance) {
+		return nil, fmt.Errorf("%w: instance %q in address %s does not match %s", ErrAddr, instance, rawAddr, Regexp)
+	}
 	return &Address{
 		url:      url,
 		host:     url.Host,
 		instance: instance,
 	}, nil
+}
+
+// hasHappyScheme reports whether s starts with the "happy://" prefix,
+// ignoring case as URL schemes are case insensitive (RFC 3986).
+func hasHappyScheme(s string) bool {
+	const prefix = "happy://"
+	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
 }
 
 func ensure(in string) string {
