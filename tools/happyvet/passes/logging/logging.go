@@ -163,7 +163,7 @@ func shortName(fn *types.Func) string {
 func kvFuncSkipArgs(pass *analysis.Pass, call *ast.CallExpr, fn *types.Func) (int, bool) {
 	if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
 		if selection := pass.TypesInfo.Selections[sel]; selection != nil {
-			if pkgPath, recvName, ok := namedRecv(selection.Recv()); ok && isHappyLoggingPkg(pkgPath) {
+			if recvName, ok := loggingOnPath(selection); ok {
 				if skip, ok := kvFuncs[recvName][fn.Name()]; ok {
 					return skip, true
 				}
@@ -230,6 +230,30 @@ func pairMethodSkipArgs(fn *types.Func) (int, bool) {
 		}
 	}
 	return n - 1, true
+}
+
+// loggingOnPath reports the name of the pkg/logging type that the selection
+// goes through: the statically written receiver, or any struct embedded along
+// the promotion path (by value or pointer, at any depth).
+func loggingOnPath(sel *types.Selection) (string, bool) {
+	t := sel.Recv()
+	path := sel.Index()
+	for i := 0; ; i++ {
+		if pkgPath, name, ok := namedRecv(t); ok && isHappyLoggingPkg(pkgPath) {
+			return name, true
+		}
+		if i >= len(path)-1 {
+			return "", false
+		}
+		if ptr, ok := t.Underlying().(*types.Pointer); ok {
+			t = ptr.Elem()
+		}
+		st, ok := t.Underlying().(*types.Struct)
+		if !ok || path[i] >= st.NumFields() {
+			return "", false
+		}
+		t = st.Field(path[i]).Type()
+	}
 }
 
 // isHappyLoggingPkg accepts both the real package path and test module

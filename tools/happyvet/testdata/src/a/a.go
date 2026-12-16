@@ -43,3 +43,29 @@ func _() {
 	args := []any{"k1"}
 	l.Info("msg", args...)
 }
+
+type ptrEmbed struct{ *logging.Logger }
+type valEmbed struct{ logging.Logger }
+type deepEmbed struct{ valEmbed }
+type deepPtrEmbed struct{ *ptrEmbed }
+
+func _() {
+	var l logging.Logger
+	p := ptrEmbed{&l}
+	p.Info("msg", "k", "v")
+	p.Info("msg", "k")   // want `call to log/slog\.Logger\.Info missing a final value`
+	p.Notice("msg", "k") // want `call to happy/pkg/logging\.Logger\.Notice missing a final value`
+
+	var v valEmbed
+	v.Info("msg", "k", "v")
+	v.Warn("msg", 11, "k") // want `log/slog\.Logger\.Warn arg "\\"k\\"" should be a string \(previous arg "11" cannot be a key\)`
+	v.Notice("msg", "k")   // want `call to happy/pkg/logging\.Logger\.Notice missing a final value`
+
+	var d deepEmbed
+	d.Info("msg", "k")   // want `call to log/slog\.Logger\.Info missing a final value`
+	d.Notice("msg", "k") // want `call to happy/pkg/logging\.Logger\.Notice missing a final value`
+
+	dp := deepPtrEmbed{&p}
+	dp.Error("msg", "k") // want `call to log/slog\.Logger\.Error missing a final value`
+	dp.Trace("msg", "k") // want `call to happy/pkg/logging\.Logger\.Trace missing a final value`
+}
