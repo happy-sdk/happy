@@ -24,17 +24,17 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Lint all packages
         uses: ./.github/actions/golangci-lint-monorepo-action
         with:
           go-version: "1.27.x"
-          golangci-lint-version: v2.15.0
+          golangci-lint-version: v2.16.0
 
   l10n:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
@@ -46,7 +46,7 @@ jobs:
     outputs:
       modules: ${{ steps.modulelist.outputs.modules }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Get monorepo modules
         id: modulelist
         uses: ./.github/actions/go-test-monorepo-action
@@ -58,7 +58,7 @@ jobs:
     needs: list-modules
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Run happyvet across all modules
         uses: ./.github/actions/happyvet-monorepo-action
         with:
@@ -74,12 +74,11 @@ jobs:
     strategy:
       matrix:
         # https://github.com/actions/runner-images?tab=readme-ov-file
-        # platform: [ubuntu-latest, , windows-latest]
         platform: [ubuntu-latest, macos-26, windows-2025]
       fail-fast: false
     runs-on: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Run tests and generate coverage reports
         id: run-tests
         uses: ./.github/actions/go-test-monorepo-action
@@ -91,12 +90,6 @@ jobs:
 
       - name: Upload primary monorepo coverage file
         if: success() || github.event.inputs.loose == 'true'
-        # HOMEBREW_NO_REQUIRE_TAP_TRUST works around coverallsapp/github-action's
-        # macOS install path failing under Homebrew 6.0's tap-trust enforcement
-        # (https://github.com/coverallsapp/github-action/issues, fix pending in
-        # PR #265). Remove once that's released and this action picks it up.
-        env:
-          HOMEBREW_NO_REQUIRE_TAP_TRUST: "1"
         uses: coverallsapp/github-action@v2
         with:
           flag-name: happy-${{ matrix.platform }}
