@@ -10,7 +10,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -21,17 +23,24 @@ import (
 )
 
 // alive reports whether pid is a running process; zombies awaiting reaping
-// by init do not count.
+// by their parent do not count. A process that is being reaped, or that
+// disappears between the signal probe and the stat read, is gone, not running.
 func alive(pid int) bool {
 	if err := syscall.Kill(pid, 0); err != nil {
 		return false
 	}
-	if b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat"); err == nil {
-		if i := strings.LastIndexByte(string(b), ')'); i >= 0 && strings.HasPrefix(strings.TrimSpace(string(b)[i+1:]), "Z") {
-			return false
-		}
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	i := strings.LastIndexByte(string(b), ')')
+	if err != nil || i < 0 {
+		// No usable /proc entry: the process was reaped just now (the
+		// kernel drops the /proc entry slightly before the pid stops
+		// answering signals), or this system has no /proc at all.
+		_, perr := os.Stat("/proc/self")
+		return perr != nil
 	}
-	return true
+	// Z is a zombie awaiting its parent; X is the instant while it is reaped.
+	state := strings.TrimSpace(string(b)[i+1:])
+	return !strings.HasPrefix(state, "Z") && !strings.HasPrefix(state, "X")
 }
 
 func TestRunKillsCommandIgnoringTerm(t *testing.T) {
@@ -108,4 +117,34 @@ func TestRunCancelKillsCommandIgnoringTerm(t *testing.T) {
 		_ = syscall.Kill(pid, syscall.SIGKILL)
 	}
 	testutils.Assert(t, !stillAlive, "grandchild %d still running after cancel", pid)
+}
+
+// A process that was reported gone must never be reported running again. The
+// zombie's /proc entry vanishes when its parent reaps it, between the signal
+// probe and the stat read.
+func TestAliveNeverRevivesWhileReaping(t *testing.T) {
+	for i := 0; i < 1000; i++ {
+		cmd := osexec.Command("sleep", "30")
+		if !testutils.NoError(t, cmd.Start()) {
+			return
+		}
+		pid := cmd.Process.Pid
+		_ = cmd.Process.Kill()
+		for alive(pid) {
+			runtime.Gosched()
+		}
+		done := make(chan struct{})
+		go func() { _ = cmd.Wait(); close(done) }()
+		for reaped := false; !reaped; {
+			select {
+			case <-done:
+				reaped = true
+			default:
+			}
+			if !testutils.Assert(t, !alive(pid), "pid %d reported running after it was reported gone (iteration %d)", pid, i) {
+				<-done
+				return
+			}
+		}
+	}
 }
