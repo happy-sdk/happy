@@ -74,8 +74,9 @@ type LinterConfig struct {
 }
 
 func (c *LinterConfig) Blueprint() (*settings.Blueprint, error) {
-	_, err := settings.New(&c.GolangCILint)
-	if err != nil {
+	// Run the nested detection first: settings.New(c) below snapshots field
+	// values, so c.Enabled must be settled before it is called.
+	if _, err := c.GolangCILint.Blueprint(); err != nil {
 		return nil, err
 	}
 	if c.GolangCILint.Enabled {

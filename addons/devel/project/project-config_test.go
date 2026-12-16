@@ -5,6 +5,8 @@
 package project
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -91,4 +93,50 @@ func TestLinterAndTestsEnabledMutableAfterLoad(t *testing.T) {
 			testutils.Equal(t, false, profile.Get(key).Value().Bool())
 		})
 	}
+}
+
+// fakeGolangCILint puts an executable named golangci-lint alone on PATH.
+func fakeGolangCILint(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	if !testutils.NoError(t, os.WriteFile(filepath.Join(dir, "golangci-lint"), []byte("#!/bin/sh\n"), 0o755)) {
+		t.FailNow()
+	}
+	t.Setenv("PATH", dir)
+}
+
+func TestLinterEnabledWhenGolangCILintOnPath(t *testing.T) {
+	fakeGolangCILint(t)
+	t.Setenv("GITHUB_WORKSPACE", "")
+	_ = os.Unsetenv("GITHUB_WORKSPACE")
+
+	profile, err := configProfile(t, nil)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, true, profile.Get("linter.golangci-lint.enabled").Value().Bool())
+	testutils.Equal(t, true, profile.Get("linter.enabled").Value().Bool(),
+		"detecting golangci-lint must enable the linter")
+}
+
+func TestLinterExplicitDisableWinsOverDetection(t *testing.T) {
+	fakeGolangCILint(t)
+
+	profile, err := configProfile(t, map[string]string{"linter.enabled": "false"})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, false, profile.Get("linter.enabled").Value().Bool())
+}
+
+func TestLinterDisabledWithoutGolangCILint(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("GITHUB_WORKSPACE", "")
+	_ = os.Unsetenv("GITHUB_WORKSPACE")
+
+	profile, err := configProfile(t, nil)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, false, profile.Get("linter.enabled").Value().Bool())
 }
