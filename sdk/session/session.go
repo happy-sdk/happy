@@ -455,7 +455,7 @@ func AttachServiceInfo(c *Context, svcinfo *service.Info) error {
 
 	}
 	if _, ok := c.svss[svcinfo.Addr().String()]; ok {
-		c.Log().Log(c.ctx, logging.LevelNotImpl.Level(), "service info already attached", slog.String("service", svcinfo.Addr().String()))
+		c.logger.Log(c.ctx, logging.LevelNotImpl.Level(), "service info already attached", slog.String("service", svcinfo.Addr().String()))
 		return fmt.Errorf("%w: service info already attached (%s)", Error, svcinfo.Name())
 	}
 	c.svss[svcinfo.Addr().String()] = svcinfo
