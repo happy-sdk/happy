@@ -190,7 +190,7 @@ func (spec *Spec) add(opt *OptionSpec) error {
 	if hasDefault && opt.parser != nil {
 		value, err = opt.parser(*option, value)
 		if err != nil {
-			return err
+			return fmt.Errorf("%w(%s): parser failed for key %s: %w", ErrOption, spec.opts.name, key, err)
 		}
 		variable, err = vars.New(key, value, opt.flags&ReadOnly != 0)
 		if err != nil {
@@ -605,7 +605,7 @@ func (opts *Options) Set(key string, val any) error {
 	if parser, exists := opts.parsers[key]; exists {
 		value, err = parser(opt, value)
 		if err != nil {
-			return fmt.Errorf("%w: %s", err, key)
+			return fmt.Errorf("%w: parser failed for key %s: %w", ErrOption, key, err)
 		}
 		variable, err = vars.New(key, value, mut.flags&ReadOnly != 0)
 		if err != nil {
@@ -617,7 +617,7 @@ func (opts *Options) Set(key string, val any) error {
 
 	if validator, exists := opts.validators[key]; exists {
 		if err := validator(opt); err != nil {
-			return fmt.Errorf("%w: %s", err, key)
+			return fmt.Errorf("%w: %s: %w", ErrOptionValidation, key, err)
 		}
 	}
 	opt.set = true

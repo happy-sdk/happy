@@ -5,7 +5,9 @@
 package options
 
 import (
+	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -605,5 +607,43 @@ func TestWildcardKeyIsParsedLikeDeclaredKey(t *testing.T) {
 			testutils.Error(t, s.Set(key, 1), "key %q", key)
 			testutils.Equal(t, 0, s.opts.Len(), "key %q", key)
 		}
+	})
+}
+
+func TestErrorWrapping(t *testing.T) {
+	cause := errors.New("bad")
+
+	t.Run("set validator", func(t *testing.T) {
+		spec, err := New("test", NewOption("k", nil).Validator(func(Option) error { return cause }))
+		if !testutils.NoError(t, err) {
+			return
+		}
+		err = spec.Set("k", "x")
+		testutils.ErrorIs(t, err, ErrOptionValidation)
+		testutils.ErrorIs(t, err, ErrOption)
+		testutils.ErrorIs(t, err, ErrOptions)
+		testutils.ErrorIs(t, err, cause)
+		testutils.Assert(t, strings.Contains(err.Error(), "k"), "key missing from %q", err)
+	})
+
+	t.Run("set parser", func(t *testing.T) {
+		spec, err := New("test", NewOption("k", nil).Parser(func(Option, Value) (Value, error) {
+			return vars.EmptyValue, cause
+		}))
+		if !testutils.NoError(t, err) {
+			return
+		}
+		err = spec.Set("k", "x")
+		testutils.ErrorIs(t, err, ErrOption)
+		testutils.ErrorIs(t, err, cause)
+		testutils.Assert(t, strings.Contains(err.Error(), "k"), "key missing from %q", err)
+	})
+
+	t.Run("add parser", func(t *testing.T) {
+		_, err := New("test", NewOption("k", "1").Parser(func(Option, Value) (Value, error) {
+			return vars.EmptyValue, cause
+		}))
+		testutils.ErrorIs(t, err, ErrOption)
+		testutils.ErrorIs(t, err, cause)
 	})
 }
