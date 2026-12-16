@@ -85,6 +85,12 @@ var foldDiacritics = map[rune]string{
 // isn't a lowercase ASCII letter, digit, or hyphen, and trims leading or
 // trailing hyphens.
 //
+// Characters whose NFKC decomposition is ASCII letters or digits are
+// folded to that text rather than dropped (see foldCompat): superscript and
+// subscript digits ("m²" -> "m2"), circled digits ("Room ①" -> "room-1"),
+// circled letters, and the ordinal indicators ª and º ("1ª" -> "1a"). The
+// Latin turned e ǝ folds to "e" like Ə and ə.
+//
 // Letters outside the folded set, such as characters from scripts with no
 // Latin transliteration (e.g. CJK, Cyrillic, Arabic), are dropped; if input consists entirely of such
 // characters, Create returns "".
@@ -103,6 +109,10 @@ func Create(input string) string {
 			continue
 		}
 		if folded, ok := foldExtra[r]; ok {
+			b.WriteString(folded)
+			continue
+		}
+		if folded, ok := foldCompat[r]; ok {
 			b.WriteString(folded)
 			continue
 		}
