@@ -46,10 +46,13 @@ A cron expression represents a set of times, using 5 space-separated fields.
 	Hours        | Yes        | 0-23            | * / , -
 	Day of month | Yes        | 1-31            | * / , - ? L
 	Month        | Yes        | 1-12 or JAN-DEC | * / , -
-	Day of week  | Yes        | 0-6 or SUN-SAT  | * / , - ? L
+	Day of week  | Yes        | 0-7 or SUN-SAT  | * / , - ? L
 
 Month and Day-of-week field values are case insensitive.  "SUN", "Sun", and
 "sun" are equally accepted.
+
+In the Day-of-week field both 0 and 7 mean Sunday, as in crontab(5), so
+"0 0 * * 7" and "1-7" are valid. 7 is folded into 0 when parsing.
 
 The specific interpretation of the format is based on the Cron Wikipedia page:
 https://en.wikipedia.org/wiki/Cron

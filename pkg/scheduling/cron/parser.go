@@ -399,6 +399,9 @@ func getRange(expr string, r bounds, field ParseOption) (uint64, error) {
 		}
 		if singleDigit {
 			end = r.max
+			if field == Dow && start == dowSundayAlias {
+				end = dowSundayAlias
+			}
 		}
 		if step > 1 {
 			extra = 0
@@ -410,7 +413,11 @@ func getRange(expr string, r bounds, field ParseOption) (uint64, error) {
 	if start < r.min {
 		return 0, fmt.Errorf("beginning of range (%d) below minimum (%d): %s", start, r.min, expr)
 	}
-	if end > r.max {
+	max := r.max
+	if field == Dow {
+		max = dowSundayAlias // 7 is accepted as an alias of Sunday (0)
+	}
+	if end > max {
 		return 0, fmt.Errorf("end of range (%d) above maximum (%d): %s", end, r.max, expr)
 	}
 	if start > end {
@@ -420,8 +427,15 @@ func getRange(expr string, r bounds, field ParseOption) (uint64, error) {
 		return 0, fmt.Errorf("step of range should be a positive number: %s", expr)
 	}
 
-	return getBits(start, end, step) | extra, nil
+	bits := getBits(start, end, step)
+	if field == Dow && bits&(1<<dowSundayAlias) != 0 {
+		bits = bits&^(1<<dowSundayAlias) | 1<<r.min
+	}
+	return bits | extra, nil
 }
+
+// dowSundayAlias is the day-of-week value that crontab(5) accepts as Sunday.
+const dowSundayAlias = 7
 
 // parseIntOrName returns the (possibly-named) integer contained in expr.
 func parseIntOrName(expr string, names map[string]uint) (uint, error) {

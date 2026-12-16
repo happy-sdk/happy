@@ -472,3 +472,41 @@ func TestParseRejectsInvalidEveryAndEmptyListElements(t *testing.T) {
 	}
 	testutils.Equal(t, time.Second, s.(ConstantDelaySchedule).Delay)
 }
+
+func TestParseDowSevenIsSunday(t *testing.T) {
+	tests := []struct {
+		spec string
+		want uint64 // day-of-week bits, without the star bit
+	}{
+		{"0 0 * * 7", 1 << 0},
+		{"0 0 * * 0", 1 << 0},
+		{"0 0 * * 1-7", 0b1111111},
+		{"0 0 * * 0-7", 0b1111111},
+		{"0 0 * * 5-7/1", 1<<5 | 1<<6 | 1<<0},
+		{"0 0 * * 7/2", 1 << 0},
+		{"0 0 * * 1,7", 1<<1 | 1<<0},
+		{"0 0 * * 6-7", 1<<6 | 1<<0},
+		{"0 0 * * 7-7", 1 << 0},
+	}
+	for _, tt := range tests {
+		sched, err := ParseStandard(tt.spec)
+		if !testutils.NoError(t, err, tt.spec) {
+			continue
+		}
+		s := sched.(*ScheduleSpec)
+		testutils.Equal(t, tt.want, s.Dow&^starBit, tt.spec)
+	}
+
+	// 7 as Sunday really fires on Sunday, 2024-01-07.
+	sched, err := ParseStandard("0 0 * * 7")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	from := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	testutils.Equal(t, time.Date(2024, 1, 7, 0, 0, 0, 0, time.UTC), sched.Next(from))
+
+	for _, spec := range []string{"0 0 * * 8", "0 0 * * 0-8", "0 0 * * 8/1", "0 0 * * 1-9"} {
+		_, err := ParseStandard(spec)
+		testutils.Error(t, err, spec)
+	}
+}
