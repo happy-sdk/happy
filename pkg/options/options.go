@@ -150,6 +150,13 @@ func (spec *Spec) Add(opts ...*OptionSpec) error {
 		return fmt.Errorf("%w(%s): sealed, can not add options", ErrOption, spec.opts.name)
 	}
 
+	// Reject nil specs up front so a nil entry leaves the Spec unchanged.
+	for i, opt := range opts {
+		if opt == nil {
+			return fmt.Errorf("%w(%s): option spec at index %d is nil", ErrOption, spec.opts.name, i)
+		}
+	}
+
 	for _, opt := range opts {
 		if err := spec.add(opt); err != nil {
 			return err

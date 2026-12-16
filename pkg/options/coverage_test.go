@@ -304,3 +304,23 @@ func TestExtendSelfAndMutualDoNotDeadlock(t *testing.T) {
 		})
 	})
 }
+
+func TestNilOptionSpec(t *testing.T) {
+	t.Run("New", func(t *testing.T) {
+		spec, err := New("a", NewOption("x", "1"), nil)
+		testutils.Nil(t, spec)
+		testutils.ErrorIs(t, err, ErrOption)
+	})
+	t.Run("Add", func(t *testing.T) {
+		spec, err := New("a", NewOption("x", "1"))
+		if !testutils.NoError(t, err) {
+			return
+		}
+		err = spec.Add(NewOption("y", "2"), nil)
+		testutils.ErrorIs(t, err, ErrOption)
+		// the valid spec before the nil one must not have been added
+		if !testutils.NoError(t, spec.Add(NewOption("y", "2"))) {
+			return
+		}
+	})
+}
