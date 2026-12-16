@@ -5,6 +5,11 @@
 // Package varflag implements command-line flag parsing into compatible
 // with package https://github.com/happy-sdk/happy/pkg/vars.
 //
+// A bare "--" ends flag parsing. Every token after it is a positional
+// argument, even if it starts with "-" or matches a flag or subcommand name,
+// and the "--" itself is not part of the arguments. Both FlagSet.Parse and the
+// Parse method of a single flag honour it.
+//
 // Originally based of https://pkg.go.dev/github.com/mkungla/varflag/v5
 package varflag
 

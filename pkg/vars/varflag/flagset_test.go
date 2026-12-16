@@ -5,6 +5,8 @@
 package varflag
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -319,4 +321,79 @@ func TestShaddowFlags(t *testing.T) {
 	if f2.Value() != "val2" {
 		t.Error("f2 value should val2 got", f2.Value())
 	}
+}
+
+func newTerminatorSet(t *testing.T, argn int) (*FlagSet, *BoolFlag) {
+	t.Helper()
+	fs, err := NewFlagSet("/", argn)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
+	}
+	verbose, err := Bool("verbose", false, "verbose", "v")
+	if !testutils.NoError(t, err) {
+		t.FailNow()
+	}
+	if !testutils.NoError(t, fs.Add(verbose)) {
+		t.FailNow()
+	}
+	return fs, verbose
+}
+
+func argStrings(fs *FlagSet) string {
+	out := []string{}
+	for _, a := range fs.Args() {
+		out = append(out, a.String())
+	}
+	return strings.Join(out, "|")
+}
+
+func TestFlagSetTerminator(t *testing.T) {
+	t.Run("dash value after terminator is positional", func(t *testing.T) {
+		fs, _ := newTerminatorSet(t, -1)
+		testutils.NoError(t, fs.Parse([]string{"--", "-x", "file"}))
+		testutils.Equal(t, "-x|file", argStrings(fs))
+	})
+	t.Run("flag after terminator is not parsed", func(t *testing.T) {
+		fs, verbose := newTerminatorSet(t, -1)
+		testutils.NoError(t, fs.Parse([]string{"--", "--verbose"}))
+		testutils.Assert(t, !verbose.Present(), "verbose must not be present")
+		testutils.Equal(t, "--verbose", argStrings(fs))
+	})
+	t.Run("flags before terminator still work", func(t *testing.T) {
+		fs, verbose := newTerminatorSet(t, -1)
+		testutils.NoError(t, fs.Parse([]string{"-v", "a", "--", "-v", "b"}))
+		testutils.Assert(t, verbose.Present(), "verbose must be present")
+		testutils.Equal(t, "a|-v|b", argStrings(fs))
+	})
+	t.Run("second terminator is positional", func(t *testing.T) {
+		fs, _ := newTerminatorSet(t, -1)
+		testutils.NoError(t, fs.Parse([]string{"--", "--", "a"}))
+		testutils.Equal(t, "--|a", argStrings(fs))
+	})
+	t.Run("terminator alone", func(t *testing.T) {
+		fs, _ := newTerminatorSet(t, -1)
+		testutils.NoError(t, fs.Parse([]string{"--"}))
+		testutils.Equal(t, 0, len(fs.Args()))
+	})
+	t.Run("set without arguments rejects positional after terminator", func(t *testing.T) {
+		fs, _ := newTerminatorSet(t, 0)
+		err := fs.Parse([]string{"--", "-x"})
+		testutils.Assert(t, errors.Is(err, ErrInvalidArguments), "expected ErrInvalidArguments, got %v", err)
+	})
+	t.Run("subcommand name after terminator is positional", func(t *testing.T) {
+		fs, _ := newTerminatorSet(t, -1)
+		sub, err := NewFlagSet("sub", 0)
+		testutils.NoError(t, err)
+		testutils.NoError(t, fs.AddSet(sub))
+		testutils.NoError(t, fs.Parse([]string{"--", "sub"}))
+		testutils.Assert(t, !sub.Present(), "sub must not be present")
+		testutils.Equal(t, "sub", argStrings(fs))
+	})
+	t.Run("single flag parse stops at terminator", func(t *testing.T) {
+		b, err := Bool("verbose", false, "verbose")
+		testutils.NoError(t, err)
+		ok, err := b.Parse([]string{"--", "--verbose"})
+		testutils.NoError(t, err)
+		testutils.Assert(t, !ok && !b.Present(), "flag must not be parsed after --")
+	})
 }

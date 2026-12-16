@@ -286,6 +286,9 @@ func (f *Common) parse(args []string, read func([]vars.Variable) error) (bool, e
 		return f.isPresent, fmt.Errorf("%w: %s", ErrFlagAlreadyParsed, name)
 	}
 
+	// A bare "--" ends flag parsing; later tokens are positional.
+	args, _ = splitTerminator(args)
+
 	if len(args) == 0 {
 		// return false, fmt.Errorf("%s, %w: no arguments", name, ErrParse)
 		return false, nil

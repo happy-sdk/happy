@@ -197,7 +197,8 @@ func (s *FlagSet) Parse(args []string) error {
 
 	var currargs []string
 	if s.name != "*" && s.name != filepath.Base(os.Args[0]) {
-		for i, arg := range args {
+		head, _ := splitTerminator(args)
+		for i, arg := range head {
 			if arg == s.name {
 				s.pos = i
 				currargs = args[i:]
@@ -216,16 +217,25 @@ func (s *FlagSet) Parse(args []string) error {
 		return nil
 	}
 
+	// Everything after a bare "--" is positional: flags are parsed and
+	// consumed from the part before it only.
+	flagargs, tail := splitTerminator(currargs)
+
 	// first parse flags for current set
 	for _, gflag := range s.flags {
-		_, err := gflag.Parse(currargs)
+		_, err := gflag.Parse(flagargs)
 		if err != nil && !errors.Is(err, ErrFlagAlreadyParsed) {
 			return fmt.Errorf("%s %w", s.name, err)
 		}
 		// this flag need to be removed from sub command args
 		if gflag.Present() {
-			currargs = slicediff(currargs, gflag.Input())
+			flagargs = slicediff(flagargs, gflag.Input())
 		}
+	}
+	currargs = flagargs
+	if tail != nil {
+		currargs = append(append([]string{}, flagargs...), terminator)
+		currargs = append(currargs, tail...)
 	}
 
 	// Parse flags for sets. A command name can legitimately repeat
@@ -251,6 +261,7 @@ func (s *FlagSet) Parse(args []string) error {
 // (left-to-right) token match in args, or nil if none of the direct
 // children's names occur in args at all.
 func (s *FlagSet) firstMatchingSet(args []string) Flags {
+	args, _ = splitTerminator(args)
 	for _, arg := range args {
 		for _, set := range s.sets {
 			if arg == set.Name() {
@@ -263,6 +274,12 @@ func (s *FlagSet) firstMatchingSet(args []string) Flags {
 
 func (s *FlagSet) extractArgs(args []string) error {
 	if len(args) == 0 {
+		return nil
+	}
+
+	// Tokens after a bare "--" are positional, never flags or subcommands.
+	args, tail := splitTerminator(args)
+	if len(args) == 0 && tail == nil {
 		return nil
 	}
 
@@ -289,16 +306,20 @@ includessubset:
 	// os.Args[0]) must still be kept, not stripped as if it were another
 	// occurrence of the identifier.
 	sargs := args
-	if args[0] == s.name || args[0] == os.Args[0] {
+	if len(args) > 0 && (args[0] == s.name || args[0] == os.Args[0]) {
 		sargs = args[1:]
 	}
 
-	if s.argn == 0 && len(sargs) > 0 {
-		if looksLikeFlag(sargs[0]) {
-			return fmt.Errorf("%w: %s does not accept flag %s", ErrInvalidArguments, s.name, sargs[0])
+	if s.argn == 0 {
+		if len(sargs) > 0 {
+			if looksLikeFlag(sargs[0]) {
+				return fmt.Errorf("%w: %s does not accept flag %s", ErrInvalidArguments, s.name, sargs[0])
+			}
+			return errors.Join(ErrInvalidArguments, ErrInvalidCommandOrArgs.WithArgs("name", s.name, "arg", sargs[0]))
 		}
-
-		return errors.Join(ErrInvalidArguments, ErrInvalidCommandOrArgs.WithArgs("name", s.name, "arg", sargs[0]))
+		if len(tail) > 0 {
+			return errors.Join(ErrInvalidArguments, ErrInvalidCommandOrArgs.WithArgs("name", s.name, "arg", tail[0]))
+		}
 	}
 
 	for _, arg := range sargs {
@@ -311,17 +332,44 @@ includessubset:
 		if looksLikeFlag(arg) {
 			return fmt.Errorf("%w: %s does not accept flag %s", ErrInvalidArguments, s.name, arg)
 		}
-		a, err := vars.NewValue(arg)
-		if err != nil {
+		if ok, err := s.appendArg(arg); err != nil || !ok {
 			return err
 		}
-		if s.argn == -1 || len(s.args) <= s.argn {
-			s.args = append(s.args, a)
-		} else {
-			break
+	}
+	for _, arg := range tail {
+		if ok, err := s.appendArg(arg); err != nil || !ok {
+			return err
 		}
 	}
 	return nil
+}
+
+// appendArg stores arg as positional argument. It reports false when the
+// set accepts no more arguments.
+func (s *FlagSet) appendArg(arg string) (bool, error) {
+	if s.argn != -1 && len(s.args) > s.argn {
+		return false, nil
+	}
+	a, err := vars.NewValue(arg)
+	if err != nil {
+		return false, err
+	}
+	s.args = append(s.args, a)
+	return true, nil
+}
+
+// terminator ends flag parsing: every token after it is positional.
+const terminator = "--"
+
+// splitTerminator splits args at the first bare "--". tail is nil when there
+// is no terminator and non-nil (possibly empty) when there is one.
+func splitTerminator(args []string) (head, tail []string) {
+	for i, a := range args {
+		if a == terminator {
+			return args[:i], append([]string{}, args[i+1:]...)
+		}
+	}
+	return args, nil
 }
 
 // looksLikeFlag reports whether s is shaped like a CLI flag (e.g. "-v" or
