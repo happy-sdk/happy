@@ -208,6 +208,10 @@ func (addon *Addon) ProvideAPI(api api.Provider) *Addon {
 func (addon *Addon) ProvideCommands(cmds ...*command.Command) *Addon {
 	addon.mu.Lock()
 	defer addon.mu.Unlock()
+
+	if addon.tryConfigureAttached() {
+		return addon
+	}
 	for _, cmd := range cmds {
 		if cmd == nil {
 			addon.perr(fmt.Errorf("%w: %s provided <nil> command", Error, addon.info.Name))
@@ -223,6 +227,10 @@ func (addon *Addon) ProvideCommands(cmds ...*command.Command) *Addon {
 func (addon *Addon) ProvideServices(svcs ...*services.Service) *Addon {
 	addon.mu.Lock()
 	defer addon.mu.Unlock()
+
+	if addon.tryConfigureAttached() {
+		return addon
+	}
 	for _, svc := range svcs {
 		if svc == nil {
 			addon.perr(fmt.Errorf("%w: %s provided <nil> service", Error, addon.info.Name))
@@ -238,6 +246,10 @@ func (addon *Addon) ProvideServices(svcs ...*services.Service) *Addon {
 func (addon *Addon) OnRegister(action action.Register) *Addon {
 	addon.mu.Lock()
 	defer addon.mu.Unlock()
+
+	if addon.tryConfigureAttached() {
+		return addon
+	}
 	addon.registerAction = action
 	return addon
 }
@@ -246,6 +258,10 @@ func (addon *Addon) OnRegister(action action.Register) *Addon {
 func (addon *Addon) Deprecated(msg string) *Addon {
 	addon.mu.Lock()
 	defer addon.mu.Unlock()
+
+	if addon.tryConfigureAttached() {
+		return addon
+	}
 	addon.deprecations = append(addon.deprecations, msg)
 	return addon
 }

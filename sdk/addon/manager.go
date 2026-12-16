@@ -58,7 +58,7 @@ func (m *Manager) Add(addon *Addon) error {
 		return fmt.Errorf("%w: %q", ErrInvalidAddonName, addon.info.Slug)
 	}
 	if _, ok := m.addons[addon.info.Slug]; ok {
-		return fmt.Errorf("%w: %sq addon already attached", Error, addon.info.Slug)
+		return fmt.Errorf("%w: %q addon already attached", Error, addon.info.Slug)
 	}
 	addon.attached = true
 	m.addons[addon.info.Slug] = addon
