@@ -99,7 +99,7 @@ jobs:
           HOMEBREW_NO_REQUIRE_TAP_TRUST: "1"
         uses: coverallsapp/github-action@v2
         with:
-          flag-name: happy
+          flag-name: happy-${{ matrix.platform }}
           parallel: true
           github-token: ${{ secrets.GITHUB_TOKEN }}
           file: coverage.out
@@ -119,7 +119,7 @@ jobs:
             if [[ -f "$coverage_file" && $(wc -l < "$coverage_file") -gt 1 ]]; then
               clean_module_name="${module#./}"
               echo "Uploading coverage for module: $clean_module_name"
-              coveralls report "$coverage_file" --job-flag="$clean_module_name"
+              coveralls report "$coverage_file" --job-flag="${{ matrix.platform }}-$clean_module_name"
             else
               echo "::warning title=Coverage Missing::No coverage file found for module '$module' at path '$coverage_file'"
             fi
