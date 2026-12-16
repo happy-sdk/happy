@@ -130,27 +130,31 @@ func (e *Executor) skipSubtasks() (failedTasks []TaskID) {
 }
 
 func (e *Executor) runSubtasks(trFailedTasks []TaskID) (state State, failedTasks []TaskID) {
+	// The lock is held only to take the queue and seal the executor, never
+	// while actions run: an action may call methods of this executor.
 	e.mu.Lock()
-	defer e.mu.Unlock()
-
 	e.sealed = true
+	subtasks := e.subtasks
+	e.subtasks = nil
+	program, stdout := e.program, e.stdout
+	e.mu.Unlock()
 
 	defer func() {
-		e.program.Send(SetStatusMsg(e.taskName))
+		program.Send(SetStatusMsg(e.taskName))
 	}()
 
-	if len(e.subtasks) == 0 {
+	if len(subtasks) == 0 {
 		return SUCCESS, nil
 	}
 
 	state = SUCCESS
 
-	subtaskProgressTaskSteps := progressTaskSteps / float64(len(e.subtasks))
-	for _, task := range e.subtasks {
-		ex := newExecutor(task.name, e.program, e.stdout)
+	subtaskProgressTaskSteps := progressTaskSteps / float64(len(subtasks))
+	for _, task := range subtasks {
+		ex := newExecutor(task.name, program, stdout)
 		ex.sealed = true // subtasks do not nest
-		e.program.Send(SetStatusMsg(task.name))
-		e.program.Send(subTaskProgressStepsMsg{steps: subtaskProgressTaskSteps})
+		program.Send(SetStatusMsg(task.name))
+		program.Send(subTaskProgressStepsMsg{steps: subtaskProgressTaskSteps})
 
 		if task.dependsOn != uuid.Nil &&
 			(slices.Contains(trFailedTasks, task.dependsOn) ||
@@ -161,7 +165,7 @@ func (e *Executor) runSubtasks(trFailedTasks []TaskID) (state State, failedTasks
 			res.isSubtask = true
 			res.subtaskProgressTaskSteps = subtaskProgressTaskSteps
 			failedTasks = append(failedTasks, task.id)
-			e.program.Send(res)
+			program.Send(res)
 			if res.state > state {
 				state = res.state
 			}
@@ -179,23 +183,25 @@ func (e *Executor) runSubtasks(trFailedTasks []TaskID) (state State, failedTasks
 				case <-ctx.Done():
 					return
 				case <-ticker.C:
-					e.program.Send(addTickMsg{})
+					program.Send(addTickMsg{})
 				}
 			}
 		}()
 
 		res := runAction(task.action, ex)
 		cancel()
-		e.program.Send(addTickMsg{})
+		program.Send(addTickMsg{})
 
 		res.dur = time.Since(start)
+		e.mu.Lock()
 		e.dur += res.dur
+		e.mu.Unlock()
 
 		res.name = task.name
 		res.isSubtask = true
 		res.subtaskProgressTaskSteps = subtaskProgressTaskSteps
 
-		e.program.Send(res)
+		program.Send(res)
 
 		if res.state > state {
 			state = res.state
@@ -204,7 +210,6 @@ func (e *Executor) runSubtasks(trFailedTasks []TaskID) (state State, failedTasks
 			failedTasks = append(failedTasks, task.id)
 		}
 	}
-	e.subtasks = nil
 
 	return state, failedTasks
 }

@@ -244,3 +244,42 @@ func TestExecutorNestedSubtaskIsNoop(t *testing.T) {
 	testutils.Assert(t, !nestedRan, "nested subtask must not run")
 	testutils.Equal(t, 1, final.totalTasks, "expected totalTasks to count only the first-level subtask")
 }
+
+func TestExecutorSubtaskActionUsesParentExecutor(t *testing.T) {
+	var program *tea.Program
+	var stdout *os.File
+	var nested TaskID
+	var nestedD TaskID
+	var queued int
+	finished := make(chan struct{})
+
+	runHeadless(t, newTestProgressModel(), func(p *tea.Program) {
+		e := newExecutor("task", p, os.Stdout)
+		e.Subtask("sub", func(ex *Executor) Result {
+			e.AddTick()
+			program = e.Program()
+			stdout = e.Stdout()
+			nested = e.Subtask("nested", func(*Executor) Result { return Success("ok") })
+			nestedD = e.SubtaskD(nested, "nestedD", nil)
+			return Success("ok")
+		})
+		go func() {
+			defer close(finished)
+			e.runSubtasks(nil)
+			e.mu.RLock()
+			queued = len(e.subtasks)
+			e.mu.RUnlock()
+		}()
+		select {
+		case <-finished:
+		case <-time.After(5 * time.Second):
+			t.Error("runSubtasks deadlocked: subtask action called a parent executor method")
+		}
+	})
+
+	testutils.Assert(t, program != nil, "expected Program() to return the program")
+	testutils.Equal(t, os.Stdout, stdout, "Stdout() should work from a subtask action")
+	testutils.Equal(t, TaskID{}, nested, "Subtask on a sealed executor returns the zero TaskID")
+	testutils.Equal(t, TaskID{}, nestedD, "SubtaskD on a sealed executor returns the zero TaskID")
+	testutils.Equal(t, 0, queued, "nothing is queued on a sealed executor")
+}
