@@ -9,6 +9,8 @@ package vars
 import (
 	"errors"
 	"fmt"
+	"math"
+	"strconv"
 	"time"
 )
 
@@ -170,6 +172,9 @@ func NewValueAs(val any, kind Kind) (Value, error) {
 	str := string(p.buf)
 	p.free()
 
+	if v, ok, err := convertNumber(val, kind); ok {
+		return v, err
+	}
 	if v, err := convert(val, akind, kind); err == nil {
 		return v, nil
 	}
@@ -177,190 +182,65 @@ func NewValueAs(val any, kind Kind) (Value, error) {
 	return ParseValueAs(str, kind)
 }
 
-func convertInt64(val int64, to Kind) (Value, error) {
-	v := Value{
-		kind: to,
+// convertNumber converts a builtin numeric val to kind through its canonical
+// text, so the result carries its string form and the same range checks as
+// ParseValueAs. ok is false when val is not a builtin numeric type.
+func convertNumber(val any, to Kind) (v Value, ok bool, err error) {
+	var text string
+	var f float64
+	isFloat := false
+	switch n := val.(type) {
+	case int:
+		text = strconv.FormatInt(int64(n), 10)
+	case int8:
+		text = strconv.FormatInt(int64(n), 10)
+	case int16:
+		text = strconv.FormatInt(int64(n), 10)
+	case int32:
+		text = strconv.FormatInt(int64(n), 10)
+	case int64:
+		text = strconv.FormatInt(n, 10)
+	case uint:
+		text = strconv.FormatUint(uint64(n), 10)
+	case uint8:
+		text = strconv.FormatUint(uint64(n), 10)
+	case uint16:
+		text = strconv.FormatUint(uint64(n), 10)
+	case uint32:
+		text = strconv.FormatUint(uint64(n), 10)
+	case uint64:
+		text = strconv.FormatUint(n, 10)
+	case uintptr:
+		text = strconv.FormatUint(uint64(n), 10)
+	case float32:
+		f, isFloat = float64(n), true
+		text = strconv.FormatFloat(f, 'g', -1, 32)
+	case float64:
+		f, isFloat = n, true
+		text = strconv.FormatFloat(f, 'g', -1, 64)
+	default:
+		return EmptyValue, false, nil
 	}
-	switch to {
-	case KindBool:
-		switch val {
-		case 0:
-			v.raw = false
-		case 1:
-			v.raw = true
+	if isFloat {
+		switch to {
+		case KindInt, KindInt8, KindInt16, KindInt32, KindInt64,
+			KindUint, KindUint8, KindUint16, KindUint32, KindUint64, KindUintptr:
+			if math.IsNaN(f) || math.IsInf(f, 0) || f != math.Trunc(f) {
+				return EmptyValue, true, fmt.Errorf("%w: can not convert %s to %s", ErrRange, text, to.String())
+			}
+			text = strconv.FormatFloat(f, 'f', -1, 64)
 		}
-	case KindInt:
-		v.raw = int(val)
-	case KindInt8:
-		v.raw = int8(val)
-	case KindInt16:
-		v.raw = int16(val)
-	case KindInt32:
-		v.raw = int32(val)
-	case KindInt64:
-		v.raw = val
-	case KindUint:
-		v.raw = uint(val)
-	case KindUint8:
-		v.raw = uint8(val)
-	case KindUint16:
-		v.raw = uint16(val)
-	case KindUint32:
-		v.raw = uint32(val)
-	case KindUint64:
-		v.raw = uint64(val)
-	case KindUintptr:
-		v.raw = uintptr(val)
-	case KindFloat32:
-		v.raw = float32(val)
-	case KindFloat64:
-		v.raw = float64(val)
-	case KindComplex64:
-		v.raw = complex64(complex(float64(val), 0))
-	case KindComplex128:
-		v.raw = complex(float64(val), 0)
 	}
-	if v.raw != nil {
-		return v, nil
-	}
-	return EmptyValue, fmt.Errorf("%w: %d to %s", ErrValueConv, val, to.String())
-}
-
-func convertUint64(val uint64, to Kind) (Value, error) {
-	v := Value{
-		kind: to,
-	}
-	switch to {
-	case KindBool:
-		switch val {
-		case 0:
-			v.raw = false
-		case 1:
-			v.raw = true
-		}
-	case KindInt:
-		v.raw = int(val)
-	case KindInt8:
-		v.raw = int8(val)
-	case KindInt16:
-		v.raw = int16(val)
-	case KindInt32:
-		v.raw = int32(val)
-	case KindInt64:
-		v.raw = val
-	case KindUint:
-		v.raw = uint(val)
-	case KindUint8:
-		v.raw = uint8(val)
-	case KindUint16:
-		v.raw = uint16(val)
-	case KindUint32:
-		v.raw = uint32(val)
-	case KindUint64:
-		v.raw = uint64(val)
-	case KindUintptr:
-		v.raw = uintptr(val)
-	case KindFloat32:
-		v.raw = float32(val)
-	case KindFloat64:
-		v.raw = float64(val)
-	case KindComplex64:
-		v.raw = complex64(complex(float64(val), 0))
-	case KindComplex128:
-		v.raw = complex(float64(val), 0)
-	}
-	if v.raw != nil {
-		return v, nil
-	}
-	return EmptyValue, fmt.Errorf("%w: %d to %s", ErrValueConv, val, to.String())
-}
-
-func convertFloat64(val float64, to Kind) (Value, error) {
-	v := Value{
-		kind: to,
-	}
-	switch to {
-	case KindBool:
-		switch val {
-		case 0:
-			v.raw = false
-		case 1:
-			v.raw = true
-		}
-	case KindInt:
-		v.raw = int(val)
-	case KindInt8:
-		v.raw = int8(val)
-	case KindInt16:
-		v.raw = int16(val)
-	case KindInt32:
-		v.raw = int32(val)
-	case KindInt64:
-		v.raw = val
-	case KindUint:
-		v.raw = uint(val)
-	case KindUint8:
-		v.raw = uint8(val)
-	case KindUint16:
-		v.raw = uint16(val)
-	case KindUint32:
-		v.raw = uint32(val)
-	case KindUint64:
-		v.raw = uint64(val)
-	case KindUintptr:
-		v.raw = uintptr(val)
-	case KindFloat32:
-		v.raw = float32(val)
-	case KindFloat64:
-		v.raw = float64(val)
-	case KindComplex64:
-		v.raw = complex64(complex(float64(val), 0))
-	case KindComplex128:
-		v.raw = complex(float64(val), 0)
-	}
-	if v.raw != nil {
-		return v, nil
-	}
-	return EmptyValue, fmt.Errorf("%w: %f to %s", ErrValueConv, val, to.String())
+	v, err = ParseValueAs(text, to)
+	return v, true, err
 }
 
 func convert(raw any, from, to Kind) (Value, error) {
 	p := getParser()
 	defer p.free()
 
-	if from >= KindInt && from <= KindInt64 {
-		val, ok := raw.(int64)
-		if ok {
-			if v, err := convertInt64(val, to); err == nil {
-				if _, err := p.parseValue(v); err != nil {
-					return EmptyValue, err
-				}
-				v.str = string(p.buf)
-				return v, nil
-			}
-		}
-	} else if from >= KindUint && from <= KindUintptr {
-		val, ok := raw.(uint64)
-		if ok {
-			if v, err := convertUint64(val, to); err == nil {
-				if _, err := p.parseValue(v); err != nil {
-					return EmptyValue, err
-				}
-				v.str = string(p.buf)
-				return v, nil
-			}
-		}
-	} else if from == KindFloat32 || from == KindFloat64 {
-		val, ok := raw.(float64)
-		if ok {
-			if v, err := convertFloat64(val, to); err == nil {
-				if _, err := p.parseValue(v); err != nil {
-					return EmptyValue, err
-				}
-				v.str = string(p.buf)
-				return v, nil
-			}
-		}
+	if v, ok, err := convertNumber(raw, to); ok {
+		return v, err
 	} else if from == KindBool {
 		// Custom kinds wrapping bool (e.g. a named bool type) are converted
 		// to their canonical int64 form (1/0) and routed through
@@ -375,12 +255,8 @@ func convert(raw any, from, to Kind) (Value, error) {
 			if b {
 				i = 1
 			}
-			if v, err := convertInt64(i, to); err == nil {
-				if _, err := p.parseValue(v); err != nil {
-					return EmptyValue, err
-				}
-				v.str = string(p.buf)
-				return v, nil
+			if to != KindString {
+				return ParseValueAs(strconv.FormatInt(i, 10), to)
 			}
 		}
 	} else if to == KindDuration && from == KindString {
