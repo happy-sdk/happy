@@ -180,6 +180,25 @@ func (prj *Project) releaseFinalize(sess *session.Context, r *tr.Runner, prev tr
 	})
 }
 
+// releasableModules returns the project's Go modules without those listed
+// under "ignore" in .happy.yaml. Modules that require an ignored module keep
+// working: the ignored one is simply not part of the release set, so its
+// import path is treated as an external dependency.
+func (prj *Project) releasableModules(sess *session.Context) ([]*gomodule.Package, error) {
+	all, err := prj.GoModules(sess)
+	if err != nil {
+		return nil, err
+	}
+	mods := make([]*gomodule.Package, 0, len(all))
+	for _, pkg := range all {
+		if prj.isIgnoredModule(pkg.Dir) {
+			continue
+		}
+		mods = append(mods, pkg)
+	}
+	return mods, nil
+}
+
 func (prj *Project) releaseGomodules(sess *session.Context, r *tr.Runner, dep tr.TaskID, skipRemoteChecks bool) (tr.TaskID, error) {
 	var (
 		gomodules []*gomodule.Package
@@ -187,7 +206,7 @@ func (prj *Project) releaseGomodules(sess *session.Context, r *tr.Runner, dep tr
 		failed    bool
 	)
 
-	gomodules, err = prj.GoModules(sess)
+	gomodules, err = prj.releasableModules(sess)
 	if err != nil {
 		return dep, err
 	}
@@ -404,7 +423,7 @@ func (prj *Project) releaseGomodules(sess *session.Context, r *tr.Runner, dep tr
 
 func (prj *Project) releaseChangelog(sess *session.Context, r *tr.Runner, dep tr.TaskID) (tr.TaskID, error) {
 	t1 := r.AddD(dep, "changelog", func(exs *tr.Executor) (res tr.Result) {
-		gomodules, err := prj.GoModules(sess)
+		gomodules, err := prj.releasableModules(sess)
 		if err != nil {
 			return tr.Failure(err.Error())
 		}

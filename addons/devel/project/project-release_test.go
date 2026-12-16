@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/happy-sdk/happy/lib/changelog"
 	tr "github.com/happy-sdk/happy/lib/taskrunner"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
+	"github.com/happy-sdk/happy/sdk/session"
 )
 
 func changelogWith(entries, breaking []string) *changelog.Release {
@@ -274,4 +276,63 @@ func TestAddCommitTaskGatesDependants(t *testing.T) {
 		testutils.NoError(t, err)
 		testutils.Assert(t, ran, "dependant skipped on a clean tree")
 	})
+}
+
+func TestReleasableModulesSkipsIgnored(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, content string) {
+		dir := filepath.Join(root, filepath.FromSlash(rel))
+		if !testutils.NoError(t, os.MkdirAll(dir, 0o755)) {
+			t.FailNow()
+		}
+		if !testutils.NoError(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte(content), 0o600)) {
+			t.FailNow()
+		}
+	}
+	write("", "module example.com/x\n\ngo 1.24\n")
+	write("tool", "module example.com/x/tool\n\ngo 1.24\n\nrequire example.com/x/skipped v0.1.0\n")
+	write("skipped", "module example.com/x/skipped\n\ngo 1.24\n")
+
+	profile, err := configProfile(t, map[string]string{"ignore": "skipped"})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	sess, _, cleanup, err := session.CreateTestSession(nil)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	t.Cleanup(cleanup)
+
+	prj := &Project{cnf: profile, dir: DirInfo{Path: root}, dist: filepath.Join(t.TempDir(), "build")}
+	mods, err := prj.releasableModules(sess)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	var imports []string
+	for _, m := range mods {
+		imports = append(imports, m.Import)
+	}
+	testutils.Equal(t, 2, len(mods), "got %v", imports)
+	testutils.Assert(t, !slices.Contains(imports, "example.com/x/skipped"), "ignored module must not be releasable: %v", imports)
+	testutils.Assert(t, slices.Contains(imports, "example.com/x/tool"), "non-ignored module must stay: %v", imports)
+	testutils.Assert(t, slices.Contains(imports, "example.com/x"), "root module must stay: %v", imports)
+
+	// The module requiring the ignored one still resolves in the sort.
+	_, err = gomodule.TopologicalReleaseQueue(mods)
+	testutils.NoError(t, err)
+
+	// And the changelog has no section for the ignored module.
+	for _, m := range mods {
+		m.NeedsRelease = true
+		m.NextReleaseTag = m.TagPrefix + "v0.2.0"
+		m.Changelog = changelogWith([]string{"fix: thing"}, nil)
+	}
+	res := prj.writeChangelogs(mods)
+	testutils.Assert(t, strings.Contains(resultString(res), "changelog saved"), "got %s", resultString(res))
+	data, err := os.ReadFile(filepath.Join(prj.dist, "v0.2.0", "CHANGELOG.md"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Assert(t, strings.Contains(string(data), "example.com/x/tool"), "tool missing:\n%s", data)
+	testutils.Assert(t, !strings.Contains(string(data), "skipped"), "ignored module in changelog:\n%s", data)
 }
