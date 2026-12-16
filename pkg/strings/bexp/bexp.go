@@ -23,6 +23,7 @@ package bexp
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"regexp"
@@ -37,6 +38,9 @@ var (
 	// ErrUnchangedBraceExpansion for any incorrectly formed brace expansion
 	// where input string is left unchanged.
 	ErrUnchangedBraceExpansion = errors.New("brace expansion left unchanged")
+	// ErrEmptyElement is returned by MkdirAll when an expansion contains an
+	// empty path, in which case nothing is created.
+	ErrEmptyElement = errors.New("expansion has an empty path element")
 	// ErrSequenceTooLarge describes an expansion exceeding maxSequenceExpansion
 	// elements, either a single sequence or the cross product of several
 	// brace groups. The matching brace expansion is left unchanged,
@@ -125,14 +129,25 @@ func ParseValid(expr string) (res []string, err error) {
 	return res, err
 }
 
-// MkdirAll calls os.MkdirAll on each math from provided string
+// MkdirAll calls os.MkdirAll on each path from provided string
 // to create a directory tree from brace expansion.
-// Error can be ErrEmptyResult if parsing provided str results no paths
-// or first error of os.MkdirAll.
+// Error can be ErrEmptyResult if parsing provided str results no paths,
+// ErrEmptyElement or first error of os.MkdirAll.
+//
+// An empty path element, such as the backslash element of {Z..a}, is
+// rejected, not skipped: every element is checked before anything is
+// created, so an expression with an empty element creates nothing and the
+// error names the element by its position. An element that only ends in a
+// separator, such as "x/" from "x/{Z..a}", is not empty.
 func MkdirAll(expr string, perm os.FileMode) error {
 	p, err := ParseValid(expr)
 	if err != nil && !errors.Is(err, ErrUnchangedBraceExpansion) {
 		return err
+	}
+	for i, dir := range p {
+		if dir == "" {
+			return fmt.Errorf("%w: element %d of %d in %q", ErrEmptyElement, i+1, len(p), expr)
+		}
 	}
 	for _, dir := range p {
 		if err := os.MkdirAll(dir, perm); err != nil {

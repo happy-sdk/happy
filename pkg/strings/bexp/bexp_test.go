@@ -559,3 +559,31 @@ func TestParseAlphaSequenceBackslashIsEmpty(t *testing.T) {
 	testutils.Equal(t, strings.Join(want, "|"), strings.Join(got, "|"))
 	testutils.Equal(t, len(want), len(got))
 }
+
+func TestMkdirAllEmptyElementCreatesNothing(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	err := MkdirAll("{Z..a}", 0o750)
+	if !testutils.ErrorIs(t, err, ErrEmptyElement) {
+		return
+	}
+	testutils.Assert(t, strings.Contains(err.Error(), "element 3 of 8"), "error names the element: %v", err)
+	entries, rerr := os.ReadDir(dir)
+	if !testutils.NoError(t, rerr) {
+		return
+	}
+	testutils.Equal(t, 0, len(entries))
+}
+
+func TestMkdirAllSeparatorEndedElementIsNotEmpty(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if !testutils.NoError(t, MkdirAll("x/{Z..a}", 0o750)) {
+		return
+	}
+	entries, rerr := os.ReadDir("x")
+	if !testutils.NoError(t, rerr) {
+		return
+	}
+	testutils.Equal(t, 8-1, len(entries))
+}
