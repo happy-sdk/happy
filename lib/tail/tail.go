@@ -79,7 +79,8 @@ The iterators work seamlessly with Go's standard library functions:
 
 # Context Cancellation
 
-All functions respect context cancellation for graceful shutdown:
+All functions respect context cancellation for graceful shutdown, including
+TailReader on a reader that is blocked waiting for data (see TailReader):
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -580,6 +581,60 @@ func openAfterRotation(ctx context.Context, path string) (tailFile, error) {
 	}
 }
 
+// ctxReader makes a possibly blocking Read return when ctx is done. Each Read
+// runs r.Read in a goroutine into a buffer the goroutine owns, so nothing
+// writes to the caller's slice after Read has returned. When ctx ends first,
+// Read returns ctx.Err() and the goroutine stays blocked in r.Read until the
+// underlying reader produces data or is closed; the reader must not be used
+// by the caller afterwards. Once ctx is done every Read fails.
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+	buf []byte
+}
+
+type readResult struct {
+	n   int
+	err error
+}
+
+func newCtxReader(ctx context.Context, r io.Reader) *ctxReader {
+	return &ctxReader{ctx: ctx, r: r}
+}
+
+func (c *ctxReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if cap(c.buf) < len(p) {
+		c.buf = make([]byte, len(p))
+	}
+	buf := c.buf[:len(p)]
+	res := make(chan readResult, 1)
+	go func() {
+		n, err := c.r.Read(buf)
+		res <- readResult{n, err}
+	}()
+	select {
+	case rr := <-res:
+		n := copy(p, buf[:rr.n])
+		return n, rr.err
+	case <-c.ctx.Done():
+		// The goroutine keeps buf; never reuse it.
+		c.buf = nil
+		return 0, c.ctx.Err()
+	}
+}
+
+// scanErr reports whether a scanner error should be yielded: io.EOF and the
+// error caused by ctx being done end the iteration silently.
+func scanErr(ctx context.Context, err error) bool {
+	return err != nil && err != io.EOF && ctx.Err() == nil
+}
+
 // TailReader tails lines from an io.Reader and returns an iterator over lines.
 // If the reader implements io.ReadSeeker, it seeks to read the last n lines efficiently.
 // Otherwise, it buffers lines in memory. The parameter n specifies the number of most
@@ -589,6 +644,14 @@ func openAfterRotation(ctx context.Context, path string) (tailFile, error) {
 // to the end and yields only data that becomes readable after that point,
 // matching TailFile. A plain io.Reader cannot be seeked, so nothing is skipped:
 // every line it produces is streamed.
+//
+// A reader that blocks (a pipe, socket or stdin) does not delay cancellation:
+// the iteration ends as soon as ctx is done, without yielding an error. The
+// read in progress cannot be interrupted, so it remains blocked in the
+// reader's Read until that returns; close the reader to release it, and do
+// not read from it concurrently after TailReader has returned. For a
+// non-seekable reader with n >= 0 the lines are only yielded once the reader
+// reaches EOF, as before.
 func TailReader(ctx context.Context, r io.Reader, n int) iter.Seq2[string, error] {
 	return func(yield func(string, error) bool) {
 		if n == 0 {
@@ -624,7 +687,7 @@ func TailReader(ctx context.Context, r io.Reader, n int) iter.Seq2[string, error
 			}
 
 			// Stream new lines
-			scanner, cleanup := newScannerWithPooledBuffer(rs)
+			scanner, cleanup := newScannerWithPooledBuffer(newCtxReader(ctx, rs))
 			defer cleanup()
 			for scanner.Scan() {
 				if !yield(scanner.Text(), nil) {
@@ -636,14 +699,14 @@ func TailReader(ctx context.Context, r io.Reader, n int) iter.Seq2[string, error
 				default:
 				}
 			}
-			if err := scanner.Err(); err != nil && err != io.EOF {
+			if err := scanner.Err(); scanErr(ctx, err) {
 				yield("", err)
 			}
 			return
 		}
 
 		// Handle non-seekable io.Reader
-		scanner, cleanup := newScannerWithPooledBuffer(r)
+		scanner, cleanup := newScannerWithPooledBuffer(newCtxReader(ctx, r))
 		defer cleanup()
 		var lines []string
 		if n >= 0 {
@@ -655,8 +718,11 @@ func TailReader(ctx context.Context, r io.Reader, n int) iter.Seq2[string, error
 					lines = lines[1:]
 				}
 			}
-			if err := scanner.Err(); err != nil && err != io.EOF {
+			if err := scanner.Err(); scanErr(ctx, err) {
 				yield("", err)
+				return
+			}
+			if ctx.Err() != nil {
 				return
 			}
 			// Yield initial lines
@@ -682,7 +748,7 @@ func TailReader(ctx context.Context, r io.Reader, n int) iter.Seq2[string, error
 				default:
 				}
 			}
-			if err := scanner.Err(); err != nil && err != io.EOF {
+			if err := scanner.Err(); scanErr(ctx, err) {
 				yield("", err)
 			}
 		}
