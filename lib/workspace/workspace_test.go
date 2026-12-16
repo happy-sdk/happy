@@ -1165,3 +1165,43 @@ func TestLoadRejectsEntrypointsThatCannotBeFiles(t *testing.T) {
 		testutils.Assert(t, errors.Is(err, ErrConfig), "%s: entrypoint %q accepted: %v", name, ep, err)
 	}
 }
+
+func TestValidateEntrypointPlacement(t *testing.T) {
+	tests := []struct {
+		name    string
+		repos   string
+		entry   string
+		wantErr bool
+	}{
+		{"inside repos", "src", "src/x/AGENTS.md", true},
+		{"inside repos with dot prefix", "src", "./src/x/AGENTS.md", true},
+		{"inside repos unclean", "src", "a/../src/AGENTS.md", true},
+		{"inside nested repos", "code/repos", "code/repos/x/AGENTS.md", true},
+		{"is the marker", "src", FileName, true},
+		{"below the marker", "src", FileName + "/x", true},
+		{"below the marker with dot prefix", "src", "./" + FileName + "/x", true},
+		{"at the root", "src", "AGENTS.md", false},
+		{"sibling of repos with shared prefix", "src", "src2/AGENTS.md", false},
+		{"inside scratch", "src", "tmp/AGENTS.md", false},
+		{"in a plain subdirectory", "src", "docs/AGENTS.md", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := Default()
+			c.Layout.Repos = tt.repos
+			c.Agents.Entrypoints = []string{tt.entry}
+			err := c.Validate()
+			if tt.wantErr {
+				testutils.Assert(t, errors.Is(err, ErrConfig), "expected ErrConfig for %q, got %v", tt.entry, err)
+				return
+			}
+			testutils.NoError(t, err)
+		})
+	}
+}
+
+func TestValidateInstructionsInsideReposStaysValid(t *testing.T) {
+	c := Default()
+	c.Agents.Instructions = "src/org/AGENTS.md"
+	testutils.NoError(t, c.Validate())
+}

@@ -287,6 +287,14 @@ func (c Config) Validate() error {
 		if filepath.Clean(filepath.FromSlash(e)) == "." || strings.HasSuffix(e, "/") || strings.HasSuffix(e, string(filepath.Separator)) {
 			return fmt.Errorf("%w: %s %q must name a file, not a directory", ErrConfig, field, e)
 		}
+		clean := path.Clean(filepath.ToSlash(e))
+		repos := path.Clean(filepath.ToSlash(c.Layout.Repos))
+		if clean == repos || strings.HasPrefix(clean, repos+"/") {
+			return fmt.Errorf("%w: %s %q must not be inside layout.repos %q", ErrConfig, field, e, c.Layout.Repos)
+		}
+		if clean == FileName || strings.HasPrefix(clean, FileName+"/") {
+			return fmt.Errorf("%w: %s %q must not be the workspace marker %s or below it", ErrConfig, field, e, FileName)
+		}
 	}
 
 	if err := c.HQ.Validate(); err != nil {
