@@ -7,7 +7,9 @@ package services_test
 import (
 	"context"
 	"errors"
+	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -493,4 +495,35 @@ func TestServiceEvents(t *testing.T) {
 	testutils.Equal(t, "db", svc.StopEvent().Value().String())
 	testutils.Equal(t, "db", svc.Name())
 	testutils.Equal(t, "db", svc.Slug())
+}
+
+func TestContainerStopWaitsForFirstCronRun(t *testing.T) {
+	h := newHarness(t, opt{"app.services.cron_on_service_start", true})
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var finished atomic.Bool
+	svc := newService("cron").Cron(func(s services.CronScheduler) {
+		s.Job("first", "@every 1h", func(*session.Context) error {
+			close(started)
+			<-release
+			for range 10000 {
+				runtime.Gosched()
+			}
+			finished.Store(true)
+			return nil
+		})
+	})
+	c := h.container(svc)
+	testutils.NoError(t, c.Register(h.sess))
+	testutils.NoError(t, c.Start(h.sess.Context(), h.sess))
+	waitFor(t, started, "the first cron run")
+	// Release the job only once Stop has announced that it is waiting.
+	go func() {
+		for !strings.Contains(h.buf.String(), "waiting jobs to finish") {
+			runtime.Gosched()
+		}
+		close(release)
+	}()
+	testutils.NoError(t, c.Stop(h.sess, nil))
+	testutils.Assert(t, finished.Load(), "Stop returned while the first cron run was still running")
 }

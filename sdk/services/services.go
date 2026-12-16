@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -348,6 +349,9 @@ type serviceCron struct {
 	lib      *cron.Cron
 	jobIDs   []cron.EntryID
 	jobInfos map[cron.EntryID]cronInfo
+	// first tracks the first-run jobs started outside the scheduler so
+	// that Stop waits for them as well.
+	first sync.WaitGroup
 }
 type cronInfo struct {
 	Name string
@@ -396,7 +400,11 @@ func (cs *serviceCron) Start() error {
 			cs.sess.Log().Log(cs.sess.Context(), logging.LevelHappy.Level(), "executing cron first time", slog.Int("job-id", int(id)), slog.String("name", info.Name), slog.String("expr", info.Expr))
 			job := cs.lib.Entry(id)
 			if job.Job != nil {
-				go job.Job.Run()
+				cs.first.Add(1)
+				go func() {
+					defer cs.first.Done()
+					job.Job.Run()
+				}()
 			}
 		}
 	}
@@ -407,5 +415,6 @@ func (cs *serviceCron) Start() error {
 func (cs *serviceCron) Stop() error {
 	ctx := cs.lib.Stop()
 	<-ctx.Done()
+	cs.first.Wait()
 	return nil
 }
