@@ -285,3 +285,15 @@ func TestPIDOnClosedFile(t *testing.T) {
 	testutils.Assert(t, errors.Is(err, Error), "error must wrap Error")
 	testutils.Equal(t, 0, pid)
 }
+func TestRemoveAfterClose(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "x.pid")
+	pf, err := New(p, 0, 0600)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.NoError(t, pf.Close())
+	testutils.NoError(t, pf.Remove(), "Remove on a closed pidfile must still delete it")
+	_, err = os.Stat(p)
+	testutils.Assert(t, os.IsNotExist(err), "pidfile must be gone")
+}
+

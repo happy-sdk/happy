@@ -89,13 +89,12 @@ func (pf *File) Unlock() error {
 	return unlock(pf.Fd())
 }
 
+// Remove closes the pidfile, which releases its lock, and deletes it from disk.
+// It works on a pidfile that was already unlocked or closed.
 func (pf *File) Remove() error {
-	defer func() {
-		// This error is ignored
-		_ = pf.Close()
-	}()
-	if err := pf.Unlock(); err != nil {
-		return err
-	}
+	// A failing Unlock (for example on a closed file) is not fatal: closing the
+	// file releases the lock anyway and the file must still be deleted.
+	_ = pf.Unlock()
+	_ = pf.Close()
 	return os.Remove(pf.Name())
 }
