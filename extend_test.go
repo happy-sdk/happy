@@ -5,6 +5,7 @@
 package happy_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/happy-sdk/happy"
@@ -47,4 +48,37 @@ func TestNewExtendSettings(t *testing.T) {
 	}
 	testutils.Equal(t, "hi", greeting)
 	testutils.Equal(t, "x", other)
+}
+
+type extBroken struct{}
+
+func (extBroken) Blueprint() (*settings.Blueprint, error) { return nil, errors.New("broken blueprint") }
+
+// An extend settings group that cannot build stops the application before
+// any action runs.
+func TestNewExtendSettingsError(t *testing.T) {
+	isolate(t)
+	ran := false
+	app := happy.New(&happy.Settings{Name: "T", Slug: "ext-broken"}, extBroken{})
+	quiet(app)
+	app.Do(func(sess *session.Context, args action.Args) error {
+		ran = true
+		return nil
+	})
+	app.Run()
+	testutils.Assert(t, !ran, "action must not run when extend settings fail")
+}
+
+// An extend key that clashes with an existing application key is rejected.
+func TestNewExtendSettingsDuplicateKey(t *testing.T) {
+	isolate(t)
+	ran := false
+	app := happy.New(&happy.Settings{Name: "T", Slug: "ext-dup"}, extGreeting{}, extGreeting{})
+	quiet(app)
+	app.Do(func(sess *session.Context, args action.Args) error {
+		ran = true
+		return nil
+	})
+	app.Run()
+	testutils.Assert(t, !ran, "action must not run when extend settings clash")
 }
