@@ -192,6 +192,19 @@ func expand(str string, isTop bool) (res []string, ok bool) {
 		return []string{str}, true
 	}
 
+	isDollar := strings.HasSuffix(m.Pre, "$")
+	isNumericSequence := numericSequenceRegex.MatchString(m.Body)
+	isAlphaSequence := alphaSequenceRegex.MatchString(m.Body)
+	isSequence := isNumericSequence || isAlphaSequence
+	isOptions := strings.Contains(m.Body, ",")
+
+	if !isDollar && !isSequence && !isOptions {
+		if commaInBracesRegex.MatchString(m.Post) {
+			return expand(m.Pre+"{"+m.Body+escClose+m.Post, false)
+		}
+		return []string{str}, true
+	}
+
 	var post []string
 	if len(m.Post) > 0 {
 		post, ok = expand(m.Post, false)
@@ -202,24 +215,12 @@ func expand(str string, isTop bool) (res []string, ok bool) {
 		post = []string{""}
 	}
 
-	if strings.HasSuffix(m.Pre, "$") {
+	if isDollar {
 		var expansions []string
 		for _, p := range post {
 			expansions = append(expansions, m.Pre+"{"+m.Body+"}"+p)
 		}
 		return expansions, true
-	}
-
-	isNumericSequence := numericSequenceRegex.MatchString(m.Body)
-	isAlphaSequence := alphaSequenceRegex.MatchString(m.Body)
-	isSequence := isNumericSequence || isAlphaSequence
-	isOptions := strings.Contains(m.Body, ",")
-
-	if !isSequence && !isOptions {
-		if commaInBracesRegex.MatchString(m.Post) {
-			return expand(m.Pre+"{"+m.Body+escClose+m.Post, false)
-		}
-		return []string{str}, true
 	}
 
 	var n, n2 []string
