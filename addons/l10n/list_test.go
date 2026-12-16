@@ -5,7 +5,12 @@
 package l10n
 
 import (
+	"strings"
 	"testing"
+
+	json "encoding/json/v2"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 
 	"github.com/happy-sdk/happy/pkg/i18n"
 	"golang.org/x/text/language"
@@ -117,4 +122,89 @@ func TestIsDependencyKeyForEntry(t *testing.T) {
 			}
 		})
 	}
+}
+
+type listJSONOut struct {
+	Keys           []listJSONKey  `json:"keys"`
+	DependencyKeys *[]listJSONKey `json:"dependency_keys"`
+}
+
+func runListJSON(t *testing.T, module string, register func(prefix string), args ...string) listJSONOut {
+	t.Helper()
+	ensureI18nInitialized(t)
+	sess, cleanup := newTestSessionInModule(t, module, "github.com/other/dep v1.0.0")
+	t.Cleanup(cleanup)
+	prefix, err := getAppModulePrefix(sess)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
+	}
+	if register != nil {
+		register(prefix)
+	}
+	var rerr error
+	out := captureStdout(t, func() {
+		rerr = execL10n(t, sess, "list", append([]string{"--json"}, args...)...)
+	})
+	if !testutils.NoError(t, rerr) {
+		t.FailNow()
+	}
+	var got listJSONOut
+	if !testutils.NoError(t, json.Unmarshal([]byte(out), &got), "stdout is not JSON: %q", out) {
+		t.FailNow()
+	}
+	return got
+}
+
+func TestListJSONMissingNothingMissing(t *testing.T) {
+	// Keys other tests left in the process-global registry may lack English;
+	// complete them so that nothing is missing for en whatever ran before.
+	register := func(string) {
+		for _, e := range i18n.GetAllTranslations() {
+			if e.Fallback == "" {
+				if _, ok := e.Translations[language.English]; !ok {
+					if !testutils.NoError(t, i18n.RegisterTranslation(language.English, e.Key, "x")) {
+						t.FailNow()
+					}
+				}
+			}
+		}
+	}
+	got := runListJSON(t, "keys.test/listjsonempty", register, "--missing", "--lang", "en")
+	testutils.Assert(t, got.Keys != nil, "keys must be an empty array, not null")
+	testutils.Equal(t, 0, len(got.Keys), "%+v", got.Keys)
+	testutils.Assert(t, got.DependencyKeys == nil, "dependency_keys only with --with-deps")
+}
+
+func TestListJSONWithDeps(t *testing.T) {
+	const depKey = "com.github.other.dep.listjson.k"
+	register := func(prefix string) {
+		for key, val := range map[string]string{prefix + ".k": "A", depKey: "D"} {
+			if !testutils.NoError(t, i18n.RegisterTranslation(language.English, key, val)) {
+				t.FailNow()
+			}
+		}
+	}
+	has := func(keys []listJSONKey, key string) bool {
+		for _, k := range keys {
+			if k.Key == key {
+				return true
+			}
+		}
+		return false
+	}
+
+	got := runListJSON(t, "keys.test/listjsondeps", register, "--with-deps")
+	if !testutils.Assert(t, got.DependencyKeys != nil, "dependency_keys missing") {
+		return
+	}
+	testutils.Assert(t, has(*got.DependencyKeys, depKey), "dependency key not in dependency_keys")
+	testutils.Assert(t, !has(got.Keys, depKey), "dependency key leaked into keys")
+	appHas := false
+	for _, k := range got.Keys {
+		appHas = appHas || strings.HasSuffix(k.Key, ".k")
+	}
+	testutils.Assert(t, appHas, "app key not in keys")
+
+	got = runListJSON(t, "keys.test/listjsondeps", register)
+	testutils.Assert(t, got.DependencyKeys == nil, "dependency_keys must be absent without --with-deps")
 }

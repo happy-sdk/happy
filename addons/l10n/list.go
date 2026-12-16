@@ -29,6 +29,38 @@ type keyStatus struct {
 	Status          string // "ok" or "missing" (for single language mode)
 }
 
+// listJSONKey is one key in the output of `list --json`.
+type listJSONKey struct {
+	Key             string   `json:"key"`
+	TranslatedLangs []string `json:"translated_langs,omitempty"`
+	MissingLangs    []string `json:"missing_langs,omitempty"`
+	Status          string   `json:"status,omitempty"`
+	HasTranslation  bool     `json:"has_translation"`
+}
+
+// listJSON is the output of `list --json`. DependencyKeys is present only
+// with --with-deps.
+type listJSON struct {
+	Keys           []listJSONKey  `json:"keys"`
+	DependencyKeys *[]listJSONKey `json:"dependency_keys,omitempty"`
+}
+
+func toListJSONKeys(statuses []keyStatus, targetLang language.Tag) []listJSONKey {
+	keys := make([]listJSONKey, len(statuses))
+	for i, ks := range statuses {
+		keys[i] = listJSONKey{
+			Key:             ks.Key,
+			TranslatedLangs: ks.TranslatedLangs,
+			MissingLangs:    ks.MissingLangs,
+			HasTranslation:  ks.HasTranslation,
+		}
+		if targetLang != language.Und {
+			keys[i].Status = ks.Status
+		}
+	}
+	return keys
+}
+
 func l10nList() *command.Command {
 	cmd := command.New("list",
 		command.Config{
@@ -110,50 +142,18 @@ func l10nList() *command.Command {
 		// Process entries to determine translation status for each key
 		keyStatuses := processEntriesForDisplay(allEntries, translatableLangs, targetLang, fallbackLang, missingOnly)
 
-		// When --missing is used and there are no missing keys, show a friendly message
-		if missingOnly && len(keyStatuses) == 0 && !includeDeps {
-			if targetLang != language.Und {
-				fmt.Printf("All application translations are complete for %s.\n", targetLang.String())
-			} else {
-				fmt.Println("All application translations are complete for all configured languages.")
-			}
-			return nil
+		// With --with-deps the dependency entries are reported separately.
+		var depKeyStatuses []keyStatus
+		if includeDeps {
+			depKeyStatuses = processEntriesForDisplay(depEntries, translatableLangs, targetLang, fallbackLang, missingOnly)
 		}
 
-		// JSON output
+		// JSON output is always JSON, also when there is nothing to list.
 		if jsonOutput {
-			type jsonOutput struct {
-				Keys []struct {
-					Key             string   `json:"key"`
-					TranslatedLangs []string `json:"translated_langs,omitempty"`
-					MissingLangs    []string `json:"missing_langs,omitempty"`
-					Status          string   `json:"status,omitempty"`
-					HasTranslation  bool     `json:"has_translation"`
-				} `json:"keys"`
-			}
-
-			output := jsonOutput{
-				Keys: make([]struct {
-					Key             string   `json:"key"`
-					TranslatedLangs []string `json:"translated_langs,omitempty"`
-					MissingLangs    []string `json:"missing_langs,omitempty"`
-					Status          string   `json:"status,omitempty"`
-					HasTranslation  bool     `json:"has_translation"`
-				}, len(keyStatuses)),
-			}
-
-			for i, ks := range keyStatuses {
-				output.Keys[i].Key = ks.Key
-				output.Keys[i].HasTranslation = ks.HasTranslation
-				if len(ks.TranslatedLangs) > 0 {
-					output.Keys[i].TranslatedLangs = ks.TranslatedLangs
-				}
-				if len(ks.MissingLangs) > 0 {
-					output.Keys[i].MissingLangs = ks.MissingLangs
-				}
-				if targetLang != language.Und {
-					output.Keys[i].Status = ks.Status
-				}
+			output := listJSON{Keys: toListJSONKeys(keyStatuses, targetLang)}
+			if includeDeps {
+				deps := toListJSONKeys(depKeyStatuses, targetLang)
+				output.DependencyKeys = &deps
 			}
 
 			jsonData, err := json.Marshal(output, jsontext.WithIndent("  "))
@@ -161,6 +161,16 @@ func l10nList() *command.Command {
 				return fmt.Errorf("failed to marshal JSON: %w", err)
 			}
 			fmt.Println(string(jsonData))
+			return nil
+		}
+
+		// When --missing is used and there are no missing keys, show a friendly message
+		if missingOnly && len(keyStatuses) == 0 && !includeDeps {
+			if targetLang != language.Und {
+				fmt.Printf("All application translations are complete for %s.\n", targetLang.String())
+			} else {
+				fmt.Println("All application translations are complete for all configured languages.")
+			}
 			return nil
 		}
 
@@ -225,8 +235,7 @@ func l10nList() *command.Command {
 			// ever shows entries with something missing (regardless of
 			// --missing) would make a fully-translated dependency
 			// indistinguishable from one that was never checked.
-			appKeyStatuses := processEntriesForDisplay(appEntries, translatableLangs, targetLang, fallbackLang, missingOnly)
-			depKeyStatuses := processEntriesForDisplay(depEntries, translatableLangs, targetLang, fallbackLang, missingOnly)
+			appKeyStatuses := keyStatuses
 
 			// Create main table
 			mainTable := textfmt.NewTable(

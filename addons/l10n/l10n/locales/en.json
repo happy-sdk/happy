@@ -98,7 +98,7 @@
           },
           "flag_with_deps": {
             "$message": {
-              "msg": "Include dependency translations in the list (by default, only the current project's own translations are shown).",
+              "msg": "Include dependency translations in the list (by default, only the current project's own translations are shown). With --json they are listed in a separate \"dependency_keys\" array.",
               "description": {
                 "msg": "Help text for the list subcommand's --with-deps flag."
               }
