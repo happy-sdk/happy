@@ -9,6 +9,7 @@ require (
 	github.com/happy-sdk/happy/lib/workspace v0.1.0
 	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.0
 	github.com/happy-sdk/happy/pkg/logging v1.100.1
+	github.com/happy-sdk/happy/pkg/options v1.100.3
 	github.com/happy-sdk/happy/pkg/strings/textfmt v1.100.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 )
@@ -17,7 +18,6 @@ require (
 	github.com/happy-sdk/happy/pkg/bitutils v1.100.0 // indirect
 	github.com/happy-sdk/happy/pkg/i18n v1.200.3 // indirect
 	github.com/happy-sdk/happy/pkg/networking v1.100.0 // indirect
-	github.com/happy-sdk/happy/pkg/options v1.100.3 // indirect
 	github.com/happy-sdk/happy/pkg/scheduling/cron v1.100.0 // indirect
 	github.com/happy-sdk/happy/pkg/settings v1.100.5 // indirect
 	github.com/happy-sdk/happy/pkg/strings/bexp v1.100.0 // indirect
