@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/happy-sdk/happy/pkg/logging"
@@ -41,7 +42,8 @@ type Info interface {
 }
 
 type ServiceLoader struct {
-	loading  bool
+	started  atomic.Bool // Load was called
+	loading  atomic.Bool // Load was called and has not finished
 	loaderCh chan struct{}
 	errs     []error
 	sess     *session.Context
@@ -108,10 +110,10 @@ func NewLoader(sess *session.Context, svcs ...string) *ServiceLoader {
 //
 // Returns a receive-only channel that signals completion when closed.
 func (sl *ServiceLoader) Load() <-chan struct{} {
-	if sl.loading {
+	if !sl.started.CompareAndSwap(false, true) {
 		return sl.loaderCh
 	}
-	sl.loading = true
+	sl.loading.Store(true)
 	if len(sl.errs) > 0 {
 		sl.cancel(fmt.Errorf(
 			"%w: loader initializeton failed",
@@ -263,7 +265,7 @@ func (sl *ServiceLoader) loadTime(info *service.Info, fallback time.Duration, co
 //
 // Returns an error or nil if no errors occurred.
 func (sl *ServiceLoader) Err() error {
-	if sl.loading {
+	if sl.loading.Load() {
 		return fmt.Errorf("%w: service loader error checked before loader finished! did you wait for .Loaded?", Error)
 	}
 	return errors.Join(sl.errs...)
@@ -304,12 +306,12 @@ func resolveAddress(hostaddr *address.Address, s string) (string, error) {
 func (sl *ServiceLoader) cancel(reason error) {
 	sl.sess.Log().Info("service loader canceled", slog.String("reason", reason.Error()))
 	sl.addErr(reason)
-	sl.loading = false
+	sl.loading.Store(false)
 	close(sl.loaderCh)
 }
 
 func (sl *ServiceLoader) done() {
-	sl.loading = false
+	sl.loading.Store(false)
 	svcCount := len(sl.svcAddrs)
 	svcMessage := fmt.Sprintf("%d service", svcCount)
 	if svcCount > 1 {
