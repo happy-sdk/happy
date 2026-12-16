@@ -368,6 +368,14 @@ func (e *Engine) Stop(sess *session.Context) error {
 	return nil
 }
 
+// engineRunning reports whether the engine runs; services start and stop from
+// goroutines of their own while Start and Stop change the state.
+func (e *Engine) engineRunning() bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.state == engineRunning
+}
+
 func (e *Engine) Stats() *stats.Profiler {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
@@ -722,7 +730,8 @@ func (e *Engine) serviceStart(sess *session.Context, svcurl string) {
 		sess.Log().Warn("no such service to start", slog.String("service", svcaddr.String()))
 		return
 	}
-	if svcc.Info().Failed() {
+	// a service that failed to start and may retry is started again
+	if svcc.Info().Failed() && !(svcc.CanRetry() && svcc.Retries() > 0) {
 		sess.Log().Log(sess.Context(), logging.LevelNotImpl.Level(), "skip starting service due previous errors", slog.String("service", svcaddr.String()))
 		return
 	}
@@ -772,7 +781,7 @@ func (e *Engine) serviceStart(sess *session.Context, svcurl string) {
 			slog.String("err", err.Error()),
 			sarg,
 		)
-		if e.state == engineRunning && svcc.CanRetry() && sess.Err() == nil {
+		if e.engineRunning() && svcc.CanRetry() && sess.Err() == nil {
 			sess.Log().Log(sess.Context(), logging.LevelNotice.Level(), "retrying to start the service 1", sarg, slog.Int("retry", svcc.Retries()))
 			go e.serviceStart(sess, svcaddr.String())
 		}
@@ -864,7 +873,7 @@ func (e *Engine) serviceStop(sess *session.Context, svcurl string, err error) {
 	if stoperr := svcc.Stop(sess, serr); stoperr != nil {
 		sess.Log().Error("failed to stop service", slog.String("err", stoperr.Error()), sarg)
 	} else {
-		if err == nil && e.state == engineRunning && svcc.CanRetry() && sess.Err() == nil {
+		if err == nil && e.engineRunning() && svcc.CanRetry() && sess.Err() == nil {
 			sess.Log().Log(sess.Context(), logging.LevelNotice.Level(), "retrying to start the service 2", sarg, slog.Int("retry", svcc.Retries()))
 			go e.serviceStart(sess, svcurl)
 		}
