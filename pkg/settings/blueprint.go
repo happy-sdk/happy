@@ -124,7 +124,10 @@ func settingSpecFromField(field reflect.StructField, value reflect.Value) (Setti
 			return spec, err
 		}
 	} else if fieldImplementsSetting(field) {
-		spec.Required = field.Tag.Get("required") == "" || field.Tag.Get("required") == "true"
+		// Required only when the tag is present and empty or "true".
+		if req, ok := field.Tag.Lookup("required"); ok {
+			spec.Required = req == "" || req == "true"
+		}
 
 		mutation := field.Tag.Get("mutation")
 		switch mutation {

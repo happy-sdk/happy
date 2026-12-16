@@ -46,8 +46,8 @@ func TestSettingSpecFromField_Tags(t *testing.T) {
 		return spec
 	}
 
-	// required: empty and "true" are required, "false" is not.
-	testutils.Assert(t, get("plain").Required, "empty required tag means required")
+	// required: only an explicit empty or "true" tag is required.
+	testutils.Assert(t, !get("plain").Required, "absent required tag means not required")
 	testutils.Assert(t, get("req").Required)
 	testutils.Assert(t, !get("opt").Required, "required:false")
 

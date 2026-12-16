@@ -33,7 +33,10 @@
 //	                    ",save" persists the value in user preferences.
 //	default:"value"     default value as string. Bool settings may only default to false.
 //	desc:"text"         English description.
-//	required:"bool"     required unless set to something other than "" or "true".
+//	required:"bool"     the setting must not be empty once defaults and preferences
+//	                    are applied, otherwise the profile fails to load with
+//	                    ErrProfile. Required when the tag is present and "" or
+//	                    "true"; not required when absent or any other value.
 //	mutation:"mode"     "once" (settable once), "mutable" (changeable). Otherwise
 //	                    the setting is immutable, or "once" when persisted via ",save".
 //	secret:"true"       marks the value as secret.

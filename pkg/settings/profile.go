@@ -233,6 +233,9 @@ func (p *Profile) load(prefs *Preferences) (err error) {
 	}
 
 	if prefs == nil {
+		if err := p.checkRequired(); err != nil {
+			return err
+		}
 		p.loaded = true
 		return nil
 	}
@@ -268,6 +271,23 @@ func (p *Profile) load(prefs *Preferences) (err error) {
 			return fmt.Errorf("%w: preferences provided key(%s) not found", ErrProfile, lkey)
 		}
 	}
+	if err := p.checkRequired(); err != nil {
+		return err
+	}
 	p.loaded = true
+	return nil
+}
+
+// checkRequired fails when a required setting is empty after defaults and
+// preferences are applied. Callers must hold p.mu.
+func (p *Profile) checkRequired() error {
+	for _, spec := range p.schema.settings {
+		if !spec.Required {
+			continue
+		}
+		if s, ok := p.settings[spec.Key]; ok && s.vv.String() == "" {
+			return fmt.Errorf("%w: required setting %s is empty", ErrProfile, spec.Key)
+		}
+	}
 	return nil
 }
