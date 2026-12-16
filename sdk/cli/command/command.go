@@ -341,6 +341,11 @@ func (c *Command) withFlag(ffn varflag.FlagCreateFunc) *Command {
 	}
 	defer c.mu.Unlock()
 
+	if ffn == nil {
+		c.error(fmt.Errorf("%w: nil flag constructor", ErrFlags))
+		return c
+	}
+
 	f, cerr := ffn()
 	if cerr != nil {
 		c.error(fmt.Errorf("%w: %s", ErrFlags, cerr.Error()))
