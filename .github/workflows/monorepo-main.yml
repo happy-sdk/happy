@@ -101,16 +101,17 @@ jobs:
         with:
           flag-name: happy-${{ matrix.platform }}
           parallel: true
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.COVERALLS_REPO_TOKEN }}
           file: coverage.out
 
       - name: Upload per-module coverage using Coveralls CLI
         if: success() || github.event.inputs.loose == 'true'
         env:
-          COVERALLS_REPO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COVERALLS_REPO_TOKEN: ${{ secrets.COVERALLS_REPO_TOKEN }}
         run: |
           modules='${{ needs.list-modules.outputs.modules }}'
-          echo "$modules" | jq -r '.[]' | while read -r module; do
+          failed=0
+          while read -r module; do
             # Skip the main module (".") since we already uploaded its coverage
             if [[ "$module" == "." ]]; then
               continue
@@ -119,11 +120,15 @@ jobs:
             if [[ -f "$coverage_file" && $(wc -l < "$coverage_file") -gt 1 ]]; then
               clean_module_name="${module#./}"
               echo "Uploading coverage for module: $clean_module_name"
-              coveralls report "$coverage_file" --job-flag="${{ matrix.platform }}-$clean_module_name"
+              coveralls report "$coverage_file" \
+                --parallel \
+                --build-number "$GITHUB_RUN_ID" \
+                --job-flag="${{ matrix.platform }}-$clean_module_name" || failed=1
             else
               echo "::warning title=Coverage Missing::No coverage file found for module '$module' at path '$coverage_file'"
             fi
-          done
+          done < <(echo "$modules" | jq -r '.[]')
+          exit "$failed"
         shell: bash
 
   finish-coverage-report:
@@ -135,3 +140,4 @@ jobs:
         uses: coverallsapp/github-action@v2
         with:
           parallel-finished: true
+          github-token: ${{ secrets.COVERALLS_REPO_TOKEN }}
