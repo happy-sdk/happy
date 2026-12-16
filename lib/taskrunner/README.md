@@ -48,6 +48,8 @@ func main() {
 - A nil action, or one that panics, becomes a `Failure` result.
 - `Run` returns an error wrapping `ErrCompletedWithFailures` if any task
   failed, and `ErrInterrupted` if the user quit early.
+- `Run` may be called again: each call runs every task anew and starts with no
+  failures or durations from earlier calls.
 - A task depending (`AddD`, `SubtaskD`) on a failed or skipped task is skipped.
 - States are ordered `SUCCESS < SKIPPED < INFO < NOTICE < WARNING < FAILURE`.
   `SKIPPED` ranks above `SUCCESS`, so a skipped subtask elevates its parent's

@@ -658,3 +658,38 @@ func TestRunnerParentKeepsWorseOwnState(t *testing.T) {
 		})
 	}
 }
+
+func TestRunnerExecuteTasksTwiceForgetsEarlierFailures(t *testing.T) {
+	tr := New("root")
+	calls := 0
+	flaky := tr.Add("flaky", func(ex *Executor) (res Result) {
+		calls++
+		if calls == 1 {
+			return Failure("first time")
+		}
+		return Success("ok")
+	})
+	depRuns := 0
+	tr.AddD(flaky, "dep", func(ex *Executor) (res Result) {
+		depRuns++
+		return Success("ok")
+	})
+
+	newRunnerWithHeadlessProgram(t, tr, func(p *tea.Program) { tr.executeTasks(os.Stdout) })
+	testutils.Equal(t, 0, depRuns, "dependant must be skipped after the first failure")
+	testutils.Equal(t, 2, len(tr.failedTasks), "expected failing and skipped ids after the first pass")
+
+	newRunnerWithHeadlessProgram(t, tr, func(p *tea.Program) { tr.executeTasks(os.Stdout) })
+	testutils.Equal(t, 1, depRuns, "dependant must run once its dependency succeeds")
+	testutils.Equal(t, 0, len(tr.failedTasks), "failures of an earlier run must not carry over")
+}
+
+func TestRunnerExecuteTasksTwiceDoesNotSumDurations(t *testing.T) {
+	tr := New("root")
+	tr.Add("task", func(ex *Executor) (res Result) { return Success("ok") })
+
+	// Pretend an earlier run took an hour; a new run must not add to it.
+	tr.dur = time.Hour
+	newRunnerWithHeadlessProgram(t, tr, func(p *tea.Program) { tr.executeTasks(os.Stdout) })
+	testutils.Assert(t, tr.dur > 0 && tr.dur < time.Hour, "duration of an earlier run must not carry over, got %s", tr.dur)
+}

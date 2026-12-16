@@ -161,6 +161,9 @@ func (tr *Runner) AddD(dep TaskID, name string, action Action) TaskID {
 // A task whose action is nil or panics gets a Failure result. Run returns an
 // error wrapping ErrCompletedWithFailures if any task failed, ErrInterrupted
 // if the user quit early, and nil otherwise.
+//
+// Run may be called again: every call runs all tasks anew, and failures and
+// durations of earlier calls are not carried over.
 func (tr *Runner) Run() error {
 	ctx, done := context.WithCancel(context.Background())
 	tr.ctx = ctx
@@ -251,6 +254,9 @@ func (tr *Runner) captureOutput(pr *os.File) {
 }
 
 func (tr *Runner) executeTasks(originalStdout *os.File) {
+	// A Runner may run more than once: forget the previous run's results.
+	tr.failedTasks = nil
+	tr.dur = 0
 	if tr.ctx == nil {
 		tr.ctx = context.Background()
 	}
