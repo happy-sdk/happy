@@ -324,3 +324,39 @@ func TestNilOptionSpec(t *testing.T) {
 		}
 	})
 }
+
+func TestExtendSealConcurrent(t *testing.T) {
+	for i := 0; i < 50; i++ {
+		a, err := New("a")
+		if !testutils.NoError(t, err) {
+			return
+		}
+		b, err := New("b", NewOption("k1", "v1"), NewOption("k2", "v2"), NewOption("k3", "v3"))
+		if !testutils.NoError(t, err) {
+			return
+		}
+
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		var extendErr error
+		var sealErr error
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			extendErr = a.Extend(b)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			_, sealErr = b.Seal()
+		}()
+		close(start)
+		wg.Wait()
+
+		testutils.NoError(t, sealErr)
+		if extendErr != nil {
+			testutils.Assert(t, errors.Is(extendErr, ErrOptions), "extend error %v", extendErr)
+		}
+	}
+}

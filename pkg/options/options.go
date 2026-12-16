@@ -238,7 +238,7 @@ func (spec *Spec) add(opt *OptionSpec) error {
 func (spec *Spec) Extend(others ...*Spec) error {
 	type snapshot struct {
 		name       string
-		db         map[string]*Option
+		db         map[string]Option
 		parsers    map[string]ValueParser
 		validators map[string]ValueValidator
 		wildcards  []string
@@ -253,23 +253,25 @@ func (spec *Spec) Extend(others ...*Spec) error {
 			return fmt.Errorf("%w: %s cannot extend itself", ErrOptions, spec.opts.name)
 		}
 
+		// Hold other.mu while copying so that Seal, which rewrites the
+		// option values under other.mu, cannot run concurrently. Order:
+		// other.mu, then other.opts.mu.
 		other.mu.RLock()
-		otherSealed := other.sealed
-		other.mu.RUnlock()
-		if otherSealed {
+		if other.sealed {
+			other.mu.RUnlock()
 			return fmt.Errorf("%w: %s already sealed", ErrOptions, other.opts.name)
 		}
 
 		other.opts.mu.RLock()
 		snap := snapshot{
 			name:       other.opts.name,
-			db:         make(map[string]*Option, len(other.opts.db)),
+			db:         make(map[string]Option, len(other.opts.db)),
 			parsers:    make(map[string]ValueParser, len(other.opts.parsers)),
 			validators: make(map[string]ValueValidator, len(other.opts.validators)),
 			wildcards:  append([]string(nil), other.opts.wildcards...),
 		}
 		for k, v := range other.opts.db {
-			snap.db[k] = v
+			snap.db[k] = *v
 		}
 		for k, v := range other.opts.parsers {
 			snap.parsers[k] = v
@@ -278,6 +280,7 @@ func (spec *Spec) Extend(others ...*Spec) error {
 			snap.validators[k] = v
 		}
 		other.opts.mu.RUnlock()
+		other.mu.RUnlock()
 		snaps = append(snaps, snap)
 	}
 
@@ -301,7 +304,8 @@ func (spec *Spec) Extend(others ...*Spec) error {
 	for _, snap := range snaps {
 		otherName := snap.name
 
-		for key, opt := range snap.db {
+		for key, o := range snap.db {
+			opt := o
 			skey := strings.Join([]string{otherName, key}, ".")
 
 			_, inNew := newDB[skey]
@@ -404,6 +408,9 @@ func (spec *Spec) Seal() (*Options, error) {
 
 	spec.sealed = true
 
+	// Order: spec.mu, then spec.opts.mu (as in Extend).
+	spec.opts.mu.Lock()
+	defer spec.opts.mu.Unlock()
 	for _, opt := range spec.opts.db {
 		if opt.set {
 			continue
