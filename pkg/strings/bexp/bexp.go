@@ -69,6 +69,9 @@ const (
 	escClose  = tv + "CLOSE\u0000"
 	escComma  = tv + "COMMA\u0000"
 	escPeriod = tv + "PERIOD\u0000"
+	// escNul stands for a literal NUL of the input. No token starts with it,
+	// so a NUL in the input can never be read as the start of a token.
+	escNul = "\u0000Z"
 )
 
 // BraceExpansion represents bash style brace expansion.
@@ -489,6 +492,7 @@ func sequenceBound(str string, alpha bool) (int64, bool) {
 //
 // escapeBraces.Replace(str).
 func escapeBraces(str string) string {
+	str = sliceAndJoin(str, escNul, "\u0000")
 	return sliceAndJoin(
 		sliceAndJoin(
 			sliceAndJoin(
@@ -507,11 +511,12 @@ func escapeBraces(str string) string {
 //
 // ).
 func unescapeBraces(str string) string {
-	return sliceAndJoin(
+	str = sliceAndJoin(
 		sliceAndJoin(
 			sliceAndJoin(
 				sliceAndJoin(
 					sliceAndJoin(str, "\\", escSlash), "{", escOpen), "}", escClose), ",", escComma), ".", escPeriod)
+	return sliceAndJoin(str, "\u0000", escNul)
 }
 
 // sliceAndJoin replaces separators
