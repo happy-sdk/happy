@@ -1774,3 +1774,43 @@ func TestTailFileDebounceTrailingRead(t *testing.T) {
 	}
 	testutils.Equal(t, "A,B", strings.Join(got, ","), "both lines must arrive without a further write")
 }
+
+// A line appended between the initial read and watcher.Add produces no event,
+// so TailFile must read the file once after Add succeeds.
+func TestTailFileDeliversLineWrittenBeforeWatcherAttached(t *testing.T) {
+	tests := []struct {
+		name string
+		n    int
+		want []string
+	}{
+		{"initial lines", 1, []string{"one", "two"}},
+		{"seek to end", -1, []string{"two"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "race.log")
+			if !testutils.NoError(t, os.WriteFile(path, []byte("one\n"), 0o644)) {
+				return
+			}
+			fake := newFakeWatcher()
+			fake.onAdd = func(int) { appendToFileNoErr(path, "two\n") }
+			withFakeWatcher(t, fake)
+
+			// The timeout only bounds a failing run; no event is ever sent.
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			var got []string
+			for line, err := range TailFile(ctx, path, tt.n) {
+				if !testutils.NoError(t, err) {
+					return
+				}
+				got = append(got, line)
+				if len(got) == len(tt.want) {
+					cancel()
+				}
+			}
+			testutils.Equal(t, strings.Join(tt.want, ","), strings.Join(got, ","))
+		})
+	}
+}
