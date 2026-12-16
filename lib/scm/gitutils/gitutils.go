@@ -213,7 +213,7 @@ func TagExists(sess *session.Context, wd string, tag string) bool {
 // CheckTagExists is like TagExists but returns the git failure (wrapping
 // Error) instead of reporting a missing tag.
 func CheckTagExists(sess *session.Context, wd string, tag string) (bool, error) {
-	tagCmd := exec.Command("git", "tag", "-l", tag)
+	tagCmd := exec.Command("git", "tag", "-l", "--", tag)
 	tagCmd.Dir = wd
 	tagOutput, err := execRaw(sess, tagCmd)
 	if err != nil {

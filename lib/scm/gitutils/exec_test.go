@@ -463,6 +463,47 @@ func TestArgsEndOptions(t *testing.T) {
 	})
 }
 
+func TestCheckTagExistsArgs(t *testing.T) {
+	var ran string
+	withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) {
+		ran = strings.Join(cmd.Args[1:], " ")
+		return nil, nil
+	})
+	ok, err := CheckTagExists(nil, "/repo", "-x")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Assert(t, !ok, "-x should not exist")
+	testutils.Equal(t, "tag -l -- -x", ran)
+}
+
+func TestCheckTagExistsRealGit(t *testing.T) {
+	useRealGit(t)
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=n", "-c", "user.email=a@b", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	run("init", "-q")
+	run("commit", "-q", "--allow-empty", "-m", "x")
+	run("tag", "v1.0.0")
+
+	ok, err := CheckTagExists(nil, dir, "-x")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Assert(t, !ok, "-x should not exist")
+	ok, err = CheckTagExists(nil, dir, "v1.0.0")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Assert(t, ok, "v1.0.0 should exist")
+}
+
 func TestTagAndLsRemoteRealGit(t *testing.T) {
 	useRealGit(t)
 	dir := t.TempDir()
