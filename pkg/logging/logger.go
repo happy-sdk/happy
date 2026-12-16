@@ -80,11 +80,19 @@ func New(config Config, adapters ...Adapter) *Logger {
 // It must be called before the application exits or when the logger is no longer needed.
 // Idempotent, safe for concurrent use.
 func (l *Logger) Dispose() error {
-	if err := l.handler.Dispose(); err != nil {
-		return err
+	// The embedded slog.Logger is never reassigned: that would race with
+	// concurrent logging. The disposed handler already drops every record and
+	// Handler reports the discard handler once the logger is disposed.
+	return l.handler.Dispose()
+}
+
+// Handler returns the logger's slog.Handler, or the discard handler once the
+// logger is disposed.
+func (l *Logger) Handler() slog.Handler {
+	if l.handler.disposed.Load() {
+		return DiscardAdapter
 	}
-	l.Logger = slog.New(DiscardAdapter)
-	return nil
+	return l.Logger.Handler()
 }
 
 // SetLevel updates the logger's minimum log level dynamically,
