@@ -10,16 +10,26 @@ import (
 	"unicode"
 )
 
-// RemoveNonPrintableChars removes non-printable characters using Go's
-// unicode.IsPrint to determine printability. This includes control
-// characters such as tabs and newlines, which are stripped (not converted
-// to spaces) -- unlike wordwrap.go's word-wrapping logic, which treats tab
-// as meaningful whitespace for column alignment; the two functions serve
-// different purposes and intentionally disagree on tab handling.
+// RemoveNonPrintableChars removes characters that do not print.
+//
+//   - Unicode space separators (category Zs, e.g. NBSP U+00A0, U+2003,
+//     U+3000) are converted to a plain space (U+0020), so words separated by
+//     them stay separated.
+//   - Zero width joiner (U+200D) and non-joiner (U+200C) are kept, so
+//     multi-person emoji and scripts that depend on them are not altered.
+//     Variation selectors are marks and are kept as well.
+//   - Control characters such as tabs and newlines, line and paragraph
+//     separators (U+2028, U+2029) and all other runes for which
+//     unicode.IsPrint is false are stripped, not converted to spaces. This
+//     differs from wordwrap.go, which treats tab as meaningful whitespace
+//     for column alignment.
 func RemoveNonPrintableChars(s string) string {
 	var result strings.Builder
 	for _, r := range s {
-		if unicode.IsPrint(r) {
+		switch {
+		case unicode.Is(unicode.Zs, r):
+			result.WriteByte(' ')
+		case r == '\u200c' || r == '\u200d' || unicode.IsPrint(r):
 			result.WriteRune(r)
 		}
 	}
