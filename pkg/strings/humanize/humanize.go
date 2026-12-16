@@ -19,7 +19,10 @@ const (
 // Duration formats a time.Duration into a human-readable string.
 // It supports both full and short formats. Negative durations are
 // formatted using their absolute value, prefixed with "-" (e.g.
-// Duration(-90*time.Minute, false) is "-1 hour 30 minutes").
+// Duration(-90*time.Minute, false) is "-1 hour 30 minutes"). A negative
+// duration shorter than one millisecond has no sign: it is
+// "less than a millisecond" (or "now" in short format), like its positive
+// counterpart.
 //
 // The output is deliberately lossy; lower units are omitted, never rounded:
 //   - durations under one millisecond are "less than a millisecond"
@@ -33,6 +36,9 @@ const (
 // Zero-valued units inside the output are skipped.
 func Duration(d time.Duration, short bool) string {
 	if d < 0 {
+		if d > -time.Millisecond {
+			return Duration(0, short)
+		}
 		if d == math.MinInt64 {
 			// Negating math.MinInt64 overflows back to itself, which would
 			// recurse forever; losing 1ns of precision here is immaterial

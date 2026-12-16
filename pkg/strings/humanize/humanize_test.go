@@ -86,7 +86,9 @@ func TestDurationNegative(t *testing.T) {
 	}{
 		{"negative minutes", -90 * time.Minute, false, "-1 hour 30 minutes"},
 		{"negative minutes short", -90 * time.Minute, true, "-1h 30m"},
-		{"negative sub-millisecond", -500 * time.Microsecond, false, "-less than a millisecond"},
+		{"negative sub-millisecond", -500 * time.Microsecond, false, "less than a millisecond"},
+		{"negative sub-millisecond short", -time.Microsecond, true, "now"},
+		{"negative one millisecond", -time.Millisecond, false, "-1 millisecond"},
 		{"negative one second", -time.Second, false, "-1 second"},
 	}
 	for _, test := range tests {
