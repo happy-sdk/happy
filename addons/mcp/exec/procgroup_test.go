@@ -7,7 +7,10 @@
 package exec
 
 import (
+	"context"
+	"errors"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -60,4 +63,49 @@ func TestRunKillsCommandIgnoringTerm(t *testing.T) {
 		_ = syscall.Kill(pid, syscall.SIGKILL)
 	}
 	testutils.Assert(t, !stillAlive, "grandchild %d still running after timeout", pid)
+}
+
+func TestRunCancelKillsCommandIgnoringTerm(t *testing.T) {
+	dir := t.TempDir()
+	pidFile := filepath.Join(dir, "pid")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	// Cancel once the grandchild has published its pid.
+	go func() {
+		for ctx.Err() == nil {
+			if b, err := os.ReadFile(pidFile); err == nil && strings.HasSuffix(string(b), "\n") {
+				cancel()
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+
+	_, err := Run(ctx, Request{
+		RepoDir: dir,
+		Command: []string{"sh", "-c", "trap '' TERM; sleep 30 & echo $! > pid; wait"},
+		Timeout: time.Minute,
+	})
+	if !testutils.ErrorIs(t, err, context.Canceled) {
+		return
+	}
+	testutils.Assert(t, !errors.Is(err, ErrTimeout), "cancellation reported as timeout")
+	b, rerr := os.ReadFile(pidFile)
+	if !testutils.NoError(t, rerr) {
+		return
+	}
+	pid, perr := strconv.Atoi(strings.TrimSpace(string(b)))
+	if !testutils.NoError(t, perr, "bad pid %q", b) {
+		return
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for alive(pid) && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	stillAlive := alive(pid)
+	if stillAlive {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+	testutils.Assert(t, !stillAlive, "grandchild %d still running after cancel", pid)
 }

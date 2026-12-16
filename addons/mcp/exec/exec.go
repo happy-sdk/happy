@@ -153,7 +153,7 @@ func Run(ctx context.Context, req Request) (*Result, error) {
 	started := time.Now()
 	runErr := cmd.Run()
 	elapsed := time.Since(started)
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	if ctx.Err() != nil {
 		killGroup(cmd)
 	}
 
@@ -166,6 +166,8 @@ func Run(ctx context.Context, req Request) (*Result, error) {
 		switch {
 		case errors.Is(ctx.Err(), context.DeadlineExceeded):
 			return res, fmt.Errorf("%w after %s", ErrTimeout, timeout)
+		case ctx.Err() != nil:
+			return res, fmt.Errorf("%w: cancelled: %w", Error, ctx.Err())
 		case errors.As(runErr, &exitErr):
 			res.ExitCode = exitErr.ExitCode()
 		default:
