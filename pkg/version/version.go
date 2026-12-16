@@ -112,13 +112,28 @@ func IsDev(v string) bool {
 	return Prerelease(v) == PRE
 }
 
-// Current attempts to generate the closest realistic semantic version
-// without requiring -ldflags, using Go module build info and Git fallbacks.
-// When no build or VCS information is available it returns the fallback
-// version, which embeds the current time (see [OfDir]).
+// Current returns the version of the running binary. It uses only the Go
+// build info embedded in the binary and never the working directory or any git
+// repository, so it is the same wherever the program runs.
+//
+// A module version from the build info is returned as is, with "+dirty"
+// appended to a pseudo-version of a modified tree. Without one (a "(devel)"
+// main module version) the vcs.revision, vcs.time and vcs.modified build
+// settings give "v<major>.0.1-devel+git.<commit>[.<unix time>][.dirty]". When
+// there is no build info or no vcs.revision, it returns the fallback version,
+// which embeds the current time (see [OfDir]). To get the version of a
+// checkout use [OfDir].
 func Current() Version {
 	bi, ok := debug.ReadBuildInfo()
 	if !ok {
+		return fallbackVersion()
+	}
+	return fromBuildInfo(bi)
+}
+
+// fromBuildInfo derives the version of a binary from its build info only.
+func fromBuildInfo(bi *debug.BuildInfo) Version {
+	if bi == nil {
 		return fallbackVersion()
 	}
 
@@ -157,8 +172,6 @@ func Current() Version {
 		}
 	}
 
-	// Try to get VCS info from build info first
-	vcsInfoFound := false
 	for _, setting := range bi.Settings {
 		switch setting.Key {
 		case "vcs.revision":
@@ -166,7 +179,6 @@ func Current() Version {
 			if len(commit) > 7 {
 				commit = commit[:7] // Short commit hash
 			}
-			vcsInfoFound = true
 		case "vcs.modified":
 			modified = (setting.Value == "true")
 		case "vcs.time":
@@ -176,30 +188,10 @@ func Current() Version {
 		}
 	}
 
-	wd, err := os.Getwd()
-	if err != nil {
-		return fallbackVersion()
-	}
-
-	// If no VCS info from build info, try Git commands as fallback
-	if !vcsInfoFound || commit == "" {
-		if gitCommit, gitModified, gitDate := getGitInfo(wd); gitCommit != "" {
-			commit = gitCommit
-			modified = gitModified
-			date = gitDate
-		}
-	}
-
-	// If we still have no commit info, fallback to a basic devel version
 	if commit == "" {
 		return fallbackVersion()
 	}
 
-	if v, ok := gitVersion(wd, commit, modified, date); ok {
-		return v
-	}
-
-	// Fallback to original format if we can't get tag info
 	suffix := fmt.Sprintf("+git.%s", commit)
 	if date != "" {
 		suffix += "." + date

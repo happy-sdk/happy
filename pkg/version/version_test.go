@@ -6,7 +6,10 @@ package version
 
 import (
 	"errors"
+	"os"
+	"os/exec"
 	"regexp"
+	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -221,4 +224,42 @@ func TestOfDirUntaggedRepo(t *testing.T) {
 func TestErrorSentinel(t *testing.T) {
 	_, err := Parse("nope")
 	testutils.Assert(t, errors.Is(err, Error))
+}
+
+func TestFromBuildInfoIgnoresWorkingDirectory(t *testing.T) {
+	repo := t.TempDir()
+	run := func(args ...string) bool {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
+			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
+		out, err := cmd.CombinedOutput()
+		return testutils.NoError(t, err, string(out))
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	if !run("init", "-q") ||
+		!run("commit", "-q", "--allow-empty", "-m", "x") ||
+		!run("tag", "v9.9.9") {
+		return
+	}
+	t.Chdir(repo)
+
+	bi := &debug.BuildInfo{
+		Main: debug.Module{Path: "example.com/app", Version: "(devel)"},
+		Settings: []debug.BuildSetting{
+			{Key: "vcs.revision", Value: "0123456789abcdef"},
+			{Key: "vcs.time", Value: "2024-01-02T03:04:05Z"},
+			{Key: "vcs.modified", Value: "true"},
+		},
+	}
+	testutils.Equal(t, Version("v0.0.1-devel+git.0123456.1704164645.dirty"), fromBuildInfo(bi))
+
+	// No vcs settings: the fallback version, never the tag of the cwd.
+	bi.Settings = nil
+	v := fromBuildInfo(bi)
+	testutils.Assert(t, strings.HasPrefix(v.String(), "v0.0.1-devel+"), "got %s", v)
+	testutils.Assert(t, !strings.Contains(v.String(), "9.9.9"), "got %s", v)
 }
