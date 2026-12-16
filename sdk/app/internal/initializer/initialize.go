@@ -234,7 +234,7 @@ func (init *Initializer) initSettingsAndOpts() (err error) {
 	optSpecs := []*options.OptionSpec{
 		options.NewOption("app.is_devel", goutils.IsGoRun()).
 			Description("Is application in development mode").
-			Flags(options.ReadOnly),
+			Flags(options.Once),
 		options.NewOption("app.cli.binary_name", binaryName).
 			Description("Application binary name").
 			Flags(options.ReadOnly),
