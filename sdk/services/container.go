@@ -102,7 +102,7 @@ func (c *Container) HandleEvent(sess *session.Context, ev events.Event) {
 	for sk, listeners := range c.svc.listeners {
 		for _, listener := range listeners {
 			if sk == "any" || sk == lid {
-				if err := listener(sess, ev); err != nil {
+				if err := recovered("event listener", func() error { return listener(sess, ev) }); err != nil {
 					service.AddError(c.info, err)
 					sess.Log().Error(err.Error(), slog.String("service", c.info.Addr().String()))
 				}
@@ -138,7 +138,7 @@ func (c *Container) Register(sess *session.Context) error {
 		return fmt.Errorf("%w(%s): service failed to initialize: %w", Error, c.info.Name(), initerrs)
 	}
 	if c.svc.registerAction != nil {
-		if err := c.svc.registerAction(sess); err != nil {
+		if err := recovered("register action", func() error { return c.svc.registerAction(sess) }); err != nil {
 			service.AddError(c.info, err)
 			return err
 		}
@@ -204,7 +204,7 @@ func (c *Container) Start(ectx context.Context, sess *session.Context) (err erro
 
 	c.retries++
 	if c.svc.startAction != nil {
-		if err := c.svc.startAction(sess); err != nil {
+		if err := recovered("start action", func() error { return c.svc.startAction(sess) }); err != nil {
 			service.MarkStopped(c.info)
 			service.AddError(c.info, err)
 			return err
@@ -272,7 +272,7 @@ func (c *Container) Stop(sess *session.Context, e error) (err error) {
 		c.cancel(cancelErr)
 	}
 	if c.svc.stopAction != nil {
-		err = c.svc.stopAction(sess, e)
+		err = recovered("stop action", func() error { return c.svc.stopAction(sess, e) })
 	}
 
 	service.MarkStopped(c.info)
@@ -310,7 +310,7 @@ func (c *Container) Tick(sess *session.Context, ts time.Time, delta time.Duratio
 	if c.svc.tickAction == nil {
 		return nil
 	}
-	return c.svc.tickAction(sess, ts, delta)
+	return recovered("tick action", func() error { return c.svc.tickAction(sess, ts, delta) })
 }
 
 func (c *Container) Tock(sess *session.Context, delta time.Duration, tps int) error {
@@ -319,7 +319,7 @@ func (c *Container) Tock(sess *session.Context, delta time.Duration, tps int) er
 		c.mu.RUnlock()
 		return nil
 	}
-	if err := c.svc.tockAction(sess, delta, tps); err != nil {
+	if err := recovered("tock action", func() error { return c.svc.tockAction(sess, delta, tps) }); err != nil {
 		c.mu.RUnlock()
 		return err
 	}
@@ -356,4 +356,15 @@ func (c *Container) lock(lockInfo string) {
 func (c *Container) rlock(lockInfo string) {
 	c.mu.RLock()
 	c.lockInfo.Store(lockInfo)
+}
+
+// recovered calls a function a service author wrote, and turns its panic into
+// an error: one faulty service must not end the application.
+func recovered(what string, call func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%w: panic in %s: %v", Error, what, r)
+		}
+	}()
+	return call()
 }
