@@ -521,3 +521,22 @@ func TestParseAbsoluteRefModule(t *testing.T) {
 	testutils.Equal(t, a.Module(), same.Module())
 	testutils.Equal(t, a.ReverseDNS(), same.ReverseDNS())
 }
+
+func TestNilAndZeroAddressDoNotPanic(t *testing.T) {
+	var z Address
+	var np *Address
+	for name, a := range map[string]*Address{"zero": &z, "nil": np} {
+		t.Run(name, func(t *testing.T) {
+			testutils.Equal(t, "", a.String())
+			testutils.Equal(t, "", a.Path())
+			testutils.Equal(t, 0, len(a.Query()))
+			testutils.Nil(t, a.URL())
+			testutils.Equal(t, "", fmt.Sprintf("%s", a))
+		})
+	}
+	got, err := np.Parse("happy://example.com/foo")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "example.com", got.Host())
+}

@@ -76,7 +76,12 @@ type Address struct {
 //     the form host/path does not add its own /.
 //   - if u.RawQuery is empty, ?query is omitted.
 //   - if u.Fragment is empty, #fragment is omitted.
+//
+// String returns "" for a nil or zero-value Address, so it is safe to format.
 func (a *Address) String() string {
+	if a == nil || a.url == nil {
+		return ""
+	}
 	return a.url.String()
 }
 
@@ -84,7 +89,11 @@ func (a *Address) String() string {
 // Despite its name it is not just the path component: the scheme, host and
 // any fragment are kept (happy://h/inst/x?a=b#f becomes happy://h/inst/x#f).
 // The receiver is not modified.
+// Path returns "" for a nil or zero-value Address.
 func (a *Address) Path() string {
+	if a == nil || a.url == nil {
+		return ""
+	}
 	urlCopy := *a.url
 	urlCopy.RawQuery = ""
 	return urlCopy.String()
@@ -96,12 +105,20 @@ func (a *Address) Host() string {
 }
 
 // URL returns the underlying URL. It is not a copy; do not modify it.
+// URL returns nil for a nil or zero-value Address.
 func (a *Address) URL() *url.URL {
+	if a == nil {
+		return nil
+	}
 	return a.url
 }
 
 // Query returns the parsed query values of the address, without the fragment.
+// It returns empty url.Values for a nil or zero-value Address.
 func (a *Address) Query() url.Values {
+	if a == nil || a.url == nil {
+		return url.Values{}
+	}
 	return a.url.Query()
 }
 
@@ -127,7 +144,11 @@ func (a *Address) Module() string {
 // Module and ReverseDNS are kept only if the instance is unchanged. A ref that
 // resolves to an empty instance returns an ErrAddr error.
 // If the input string is not a valid representation of an address, an error is returned.
+// A nil or zero-value receiver has no base to resolve against, so ref is parsed on its own.
 func (a *Address) Parse(ref string) (*Address, error) {
+	if a == nil {
+		a = &Address{}
+	}
 	var (
 		refurl *url.URL
 		err    error
