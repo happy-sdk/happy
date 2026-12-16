@@ -12,5 +12,5 @@ import (
 )
 
 func Test(t *testing.T) {
-	analysistest.Run(t, internal.TestData(), logging.Analyzer, "a")
+	analysistest.Run(t, internal.TestData(), logging.Analyzer, "a", "b")
 }
