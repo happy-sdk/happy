@@ -110,15 +110,24 @@ func settingSpecFromField(field reflect.StructField, value reflect.Value) (Setti
 		spec.Kind = KindSettings
 
 		// Handle nested settings
-		var err error
+		var (
+			err    error
+			nested Settings
+		)
 		if value.Kind() == reflect.Pointer {
 			// If the value is a nil pointer, initialize it
 			if value.IsNil() {
 				value.Set(reflect.New(value.Type().Elem()))
 			}
-			spec.Settings, err = New(value.Interface().(Settings))
+			nested = value.Interface().(Settings)
 		} else {
-			spec.Settings, err = New(value.Addr().Interface().(Settings))
+			nested = value.Addr().Interface().(Settings)
+		}
+		// The group's own Blueprint defines its validators, migrations and
+		// defaults. A group whose Blueprint returns nothing is built from its fields.
+		spec.Settings, err = nested.Blueprint()
+		if err == nil && spec.Settings == nil {
+			spec.Settings, err = New(nested)
 		}
 
 		if err != nil {

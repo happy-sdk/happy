@@ -145,14 +145,11 @@ func New[S Settings](s S) (*Blueprint, error) {
 			if originalField.CanSet() {
 				// Assuming settingSpecFromField returns the updated value we want to set
 				// Use type assertion to ensure compatibility with the original field type
-				if setter, ok := originalField.Addr().Interface().(Value); ok {
+				if spec.Kind == KindSettings {
+					// nested group: its Blueprint was already built by settingSpecFromField
+				} else if setter, ok := originalField.Addr().Interface().(Value); ok {
 					if err := setter.UnmarshalSetting([]byte(spec.Value)); err != nil {
 						return nil, fmt.Errorf("failed to set field %s: %w", field.Name, err)
-					}
-				} else if nested, ok := originalField.Addr().Interface().(Settings); ok {
-					// Handle nested settings
-					if spec.Settings, err = nested.Blueprint(); err != nil {
-						return nil, fmt.Errorf("failed to set nested settings for field %s: %w", field.Name, err)
 					}
 				} else {
 					return nil, fmt.Errorf("field %s does not implement settings.Value interface", field.Name)
