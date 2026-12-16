@@ -537,9 +537,19 @@ func (t *Table) Batch(batch *TableBatchOp) {
 	t.addRows(batch.rows)
 
 	// Add dividers
+	// Divider positions count batch rows as added; rows dropped by
+	// skipEmptyRows are not stored, so they must not shift the divider.
 	for _, divPos := range batch.dividers {
-		adjustedPos := startRow + divPos
-		t.dividers[adjustedPos] = struct{}{}
+		stored := divPos
+		if t.skipEmptyRows {
+			stored = 0
+			for _, row := range batch.rows[:divPos] {
+				if len(row) > 0 {
+					stored++
+				}
+			}
+		}
+		t.dividers[startRow+stored] = struct{}{}
 	}
 
 }

@@ -476,3 +476,29 @@ func TestTable_LeadingDividerRendered(t *testing.T) {
 	testutils.Assert(t, len(lines) >= 3, tbl.String())
 	testutils.Assert(t, strings.HasPrefix(lines[1], "├"), tbl.String())
 }
+
+func TestTableBatchMatchesDirectAdd(t *testing.T) {
+	for _, skip := range []bool{false, true} {
+		a := NewTable(TableSkipEmptyRows(skip))
+		a.AddRow("a")
+		a.AddRow()
+		a.AddDivider()
+		a.AddRow("b")
+		a.AddRow()
+		a.AddRow("c")
+		a.AddDivider()
+
+		b := NewTable(TableSkipEmptyRows(skip))
+		bo := NewTableBatchOp()
+		bo.AddRow("a")
+		bo.AddRow()
+		bo.AddDivider()
+		bo.AddRow("b")
+		bo.AddRow()
+		bo.AddRow("c")
+		bo.AddDivider()
+		b.Batch(bo)
+
+		testutils.Equal(t, a.String(), b.String(), "skipEmptyRows=%v", skip)
+	}
+}
