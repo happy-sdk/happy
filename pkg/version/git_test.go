@@ -139,3 +139,27 @@ func TestPseudoBase(t *testing.T) {
 		testutils.Equal(t, tt.want, pseudoBase(tt.in), tt.in)
 	}
 }
+
+func TestOfDirSkipsInvalidSemverTags(t *testing.T) {
+	if !gitAvailable(t) {
+		return
+	}
+	dir := t.TempDir()
+	gitRun(t, dir, "init", "-q")
+	gitRun(t, dir, "commit", "-q", "--allow-empty", "-m", "a")
+	gitRun(t, dir, "tag", "v1.2.0")
+	gitRun(t, dir, "commit", "-q", "--allow-empty", "-m", "b")
+	gitRun(t, dir, "tag", "v1.2.3.4")
+	gitRun(t, dir, "tag", "v1.x.y")
+	gitRun(t, dir, "tag", "v01.2.3")
+	gitRun(t, dir, "commit", "-q", "--allow-empty", "-m", "c")
+
+	re := regexp.MustCompile(`^v1\.2\.1-0\.\d{14}-[0-9a-f]{12}$`)
+	got := OfDir(dir).String()
+	testutils.Assert(t, re.MatchString(got), got)
+
+	// HEAD exactly at an invalid tag still resolves to the earlier valid one.
+	gitRun(t, dir, "tag", "v1.2.3.4-foo")
+	got = OfDir(dir).String()
+	testutils.Assert(t, re.MatchString(got), got)
+}

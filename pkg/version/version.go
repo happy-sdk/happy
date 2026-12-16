@@ -356,22 +356,37 @@ func getLatestTag(wd string) (base string, atTag bool) {
 		return "", false
 	}
 
-	// Get the most recent tag that's an ancestor of HEAD
-	if cmd := exec.Command("git", "describe", "--tags", "--abbrev=0", "--match=v*.*.*"); cmd.Err == nil {
-		cmd.Dir = wd
-		if output, err := cmd.Output(); err == nil {
-			tag := strings.TrimSpace(string(output))
-			if semverIsValid(tag) {
-				// Check if we have commits after this tag
-				if hasCommitsAfterTag(wd, tag) {
-					return pseudoBase(tag), false
-				}
-				return tag, true
-			}
+	// Get the nearest tag that is an ancestor of HEAD and a valid semver.
+	// The glob also matches names such as v1.x.y or v1.2.3.4, so every
+	// invalid hit is excluded and describe asked again. One git call per
+	// invalid tag nearer than the first valid one.
+	excluded := map[string]struct{}{}
+	args := []string{"describe", "--tags", "--abbrev=0", "--match=v*.*.*"}
+	for {
+		cmd := exec.Command("git", args...)
+		if cmd.Err != nil {
+			return "", false
 		}
+		cmd.Dir = wd
+		output, err := cmd.Output()
+		if err != nil {
+			return "", false
+		}
+		tag := strings.TrimSpace(string(output))
+		if semverIsValid(tag) {
+			// Check if we have commits after this tag
+			if hasCommitsAfterTag(wd, tag) {
+				return pseudoBase(tag), false
+			}
+			return tag, true
+		}
+		if _, seen := excluded[tag]; seen || tag == "" {
+			// exclude pattern did not remove it (glob characters in name)
+			return "", false
+		}
+		excluded[tag] = struct{}{}
+		args = append(args, "--exclude="+tag)
 	}
-
-	return "", false
 }
 
 // hasCommitsAfterTag checks if there are commits after the given tag
