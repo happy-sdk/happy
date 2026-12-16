@@ -39,7 +39,7 @@ func (v Version) String() string {
 
 // Build returns the build metadata of the version, if any.
 func (v Version) Build() string {
-	return strings.Trim(semverBuild(v.String()), "+")
+	return strings.TrimPrefix(semverBuild(v.String()), "+")
 }
 
 // IsValid reports whether v is a valid semantic version. Shorthand such as
@@ -104,7 +104,7 @@ func IsValid(v string) bool {
 
 // Prerelease extracts the pre-release part of a semantic version.
 func Prerelease(v string) string {
-	return strings.Trim(semverPrerelease(v), "-")
+	return strings.TrimPrefix(semverPrerelease(v), "-")
 }
 
 // IsDev checks if the version is a development version.
