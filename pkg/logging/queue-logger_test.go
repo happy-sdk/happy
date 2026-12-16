@@ -109,3 +109,44 @@ func TestLoggerConsumeErrors(t *testing.T) {
 	_, err = l2.Consume(q2)
 	testutils.Assert(t, errors.Is(err, ErrLoggerDisposed))
 }
+
+func TestQueueLoggerConsumeDrainsSource(t *testing.T) {
+	a := NewQueueLogger(8)
+	defer func() { _ = a.Dispose() }()
+	b := NewQueueLogger(8)
+	defer func() { _ = b.Dispose() }()
+
+	b.Info("x")
+
+	n, err := a.Consume(b)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, 1, n)
+
+	n, err = a.Consume(b)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, 0, n)
+
+	testutils.Equal(t, 0, len(b.Records()))
+	got := a.Records()
+	if !testutils.Equal(t, 1, len(got)) {
+		return
+	}
+	testutils.Equal(t, "x", got[0].Record.Message)
+}
+
+func TestQueueLoggerConsumeSelf(t *testing.T) {
+	q := NewQueueLogger(8)
+	defer func() { _ = q.Dispose() }()
+	q.Info("x")
+
+	n, err := q.Consume(q)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, 0, n)
+	testutils.Equal(t, 1, len(q.Records()))
+}

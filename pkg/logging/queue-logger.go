@@ -15,7 +15,7 @@ import (
 
 // QueueLogger is a lightweight, slog-compatible logger that queues log records in a
 // ring buffer with a Block policy, ensuring no logs are lost. It collects records without
-// writing them until drained via Consume into a configured Logger. It can be set as
+// writing them until drained into a configured Logger with Logger.Consume. It can be set as
 // slog.Default and reused after consumption.
 //
 // Usage:
@@ -56,30 +56,27 @@ func NewQueueLogger(size int) *QueueLogger {
 	return ql
 }
 
-// Consume drains all queued records into the target Logger.
-// Call *QueueLogger Dispose dont want to use it anymore to release
-// intrnal BufferAdapter
+// Consume moves all records queued in queue into ql, leaving queue empty.
+// Consuming a queue into itself, or consuming an already drained queue,
+// is a no-op that returns 0.
 // It returns the number of records consumed and any error encountered.
 func (ql *QueueLogger) Consume(queue *QueueLogger) (int, error) {
 	if ql.queue.disposed.Load() {
 		return 0, fmt.Errorf("%w: QueueLogger disposed", ErrAdapter)
 	}
+	if queue == ql {
+		return 0, nil
+	}
 
 	if err := ql.adapter.Flush(); err != nil {
 		return 0, err
 	}
-	if err := queue.adapter.Flush(); err != nil {
-		return 0, err
-	}
+	// Records flushes and takes the source buffer; no two queue locks are held at once.
+	records := queue.Records()
 
 	ql.queue.mu.Lock()
-	defer ql.queue.mu.Unlock()
-
-	queue.queue.mu.Lock()
-	records := queue.queue.buf
-	queue.queue.mu.Unlock()
-
 	ql.queue.buf = append(ql.queue.buf, records...)
+	ql.queue.mu.Unlock()
 
 	return len(records), nil
 }
