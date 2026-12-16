@@ -292,3 +292,19 @@ func TestStrippedStringCSIAndOSC(t *testing.T) {
 		})
 	}
 }
+
+func TestHEXMultiByteErrorNamesCharacter(t *testing.T) {
+	for _, in := range []string{"#ééé", "#0é", "#ffffé"} {
+		err := HEX(in).Err()
+		if !testutils.Error(t, err) {
+			return
+		}
+		testutils.Assert(t, strings.Contains(err.Error(), "é found in "+in), "error %q should name é", err)
+		testutils.Assert(t, !strings.Contains(err.Error(), "Ã"), "error %q must not contain Ã", err)
+	}
+}
+
+func TestStringHEX(t *testing.T) {
+	testutils.Equal(t, "1b5b306d", StringHEX("\x1b[0m"))
+	testutils.Equal(t, "", StringHEX(""))
+}

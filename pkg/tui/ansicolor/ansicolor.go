@@ -17,6 +17,7 @@ import (
 	"image/color"
 	"regexp"
 	"sync"
+	"unicode/utf8"
 )
 
 var (
@@ -207,7 +208,8 @@ func HEX(hex string) (c Color) {
 		return
 	}
 
-	hex2b := func(b byte) byte {
+	hex2b := func(i int) byte {
+		b := hex[i]
 		if c.err != nil {
 			return 0
 		}
@@ -220,7 +222,9 @@ func HEX(hex string) (c Color) {
 			return b - 'A' + 10
 		}
 		c = InvalidColor
-		c.err = fmt.Errorf("%w: %c found in %s", ErrInvalidHex, b, hex)
+		// Report the whole character, not its first byte.
+		r, _ := utf8.DecodeRuneInString(hex[i:])
+		c.err = fmt.Errorf("%w: %c found in %s", ErrInvalidHex, r, hex)
 		return 0
 	}
 
@@ -229,11 +233,11 @@ func HEX(hex string) (c Color) {
 	switch len(hex) {
 	case 4:
 		for i := range 3 {
-			rgb[i] = hex2b(hex[i+1]) * 0x11
+			rgb[i] = hex2b(i+1) * 0x11
 		}
 	case 7:
 		for i := range 3 {
-			rgb[i] = hex2b(hex[i*2+1])<<4 + hex2b(hex[i*2+2])
+			rgb[i] = hex2b(i*2+1)<<4 + hex2b(i*2+2)
 		}
 	default:
 		c = InvalidColor
