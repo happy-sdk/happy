@@ -481,7 +481,12 @@ func (c *Config) Init() (*Context, error) {
 	}
 
 	// shared context
-	if c.Context != nil {
+	switch {
+	case c.Context == nil:
+		sess.ctx, sess.ctxCancel = context.WithCancel(context.Background())
+	case c.CancelFunc == nil:
+		sess.ctx, sess.ctxCancel = context.WithCancel(c.Context)
+	default:
 		sess.ctx, sess.ctxCancel = c.Context, c.CancelFunc
 	}
 
