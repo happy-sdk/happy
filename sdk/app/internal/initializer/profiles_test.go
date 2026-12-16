@@ -128,3 +128,19 @@ func TestProfileNameFollowsFlag(t *testing.T) {
 	testutils.Assert(t, res.did, "run with the additional profile must succeed: %s", res.logs)
 	testutils.Equal(t, "work", res.vals["app.profile.name"])
 }
+
+func TestProfileDefaultProfileFileSelectsProfile(t *testing.T) {
+	home := t.TempDir()
+	s := profileSettings(false, "work")
+	res := runIn(t, home, s, nil, nil)
+	testutils.Assert(t, res.did, "first run must succeed: %s", res.logs)
+
+	err := os.WriteFile(filepath.Join(res.vals["app.fs.path.config"], ".default.profile"), []byte("work\n"), 0600)
+	if !testutils.NoError(t, err) {
+		return
+	}
+
+	res = runIn(t, home, s, nil, nil)
+	testutils.Assert(t, res.did, "run with .default.profile must succeed: %s", res.logs)
+	testutils.Equal(t, "work", filepath.Base(res.vals["app.fs.path.profile.config"]))
+}

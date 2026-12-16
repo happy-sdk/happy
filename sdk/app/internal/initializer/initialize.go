@@ -551,7 +551,7 @@ func (init *Initializer) initBasePaths() error {
 			if len(profileName) == 0 {
 				return fmt.Errorf("default profile file is empty")
 			}
-			if err := init.settingsb.SetDefaultFromString("app.default_profile", profileName); err != nil {
+			if err := init.settingsb.SetDefaultFromString("app.profiles.default", profileName); err != nil {
 				return err
 			}
 			// app.profile.name is Once; it is set when the profile is
