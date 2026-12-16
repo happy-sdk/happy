@@ -44,6 +44,18 @@ func TestCreate(t *testing.T) {
 		{"breve letters", "Ŏ ŏ Ŭ ŭ", "o-o-u-u"},
 		{"thorn", "Þór", "thor"},
 		{"german eszett", "straße", "strasse"},
+		{"vietnamese", "Việt Nam", "viet-nam"},
+		{"vietnamese tone marks", "Nguyễn Thị Minh Khai, Đường Trường Sơn, Ấ ầ ẩ ẫ ậ ỳ ỷ ỹ ỵ", "nguyen-thi-minh-khai-duong-truong-son-a-a-a-a-a-y-y-y-y"},
+		{"latin extended-b carons", "ǎǐǒǔ", "aiou"},
+		{"digraph capital dz caron", "Ǆ", "dz"},
+		{"schwa and open e", "Əə Ɛɛ", "ee-ee"},
+		{"long s", "ſ", "s"},
+		{"capital eszett", "ẞ", "ss"},
+		{"fi ligature", "ﬁle", "file"},
+		{"ffl ligature", "ﬄe", "ffle"},
+		{"fullwidth latin", "Ａｂｃ", "abc"},
+		{"fullwidth digits stay dropped or folded", "Ａ１", "a1"},
+		{"combining marks decomposed input", "Vie\u0323\u0302t", "viet"},
 		{"non-latin script dropped entirely", "日本語のテスト", ""},
 		{"mixed latin and non-latin", "hello 日本語 world", "hello-world"},
 	}
@@ -67,6 +79,7 @@ func TestCreateOutputAlwaysValid(t *testing.T) {
 	inputs := []string{
 		"Hello World", "hello-world", "hello_world", "hello-_world",
 		"  spaced  ", "Tab\tSeparated", "MiXeD CaSe", "héllo wörld",
+		"Việt Nam", "ſ", "ẞ", "ﬁle", "Ａｂｃ", "ǎǐǒǔ",
 		"123", "a", "-", "_", "", "!!!", "日本語",
 	}
 	for _, in := range inputs {
