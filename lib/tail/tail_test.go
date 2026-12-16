@@ -13,6 +13,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -1728,27 +1729,29 @@ func TestTailFileHoldsBackUnterminatedInitialLine(t *testing.T) {
 	testutils.Equal(t, "one,two-partial", strings.Join(got, ","))
 }
 
+// TestReadLastLinesSingleHugeLine guards the linear-time backward read of a
+// line without newlines. The file is read in the same number of bytes either
+// way; what grew with the square of the line length was the copying of the
+// partial line for every chunk. So the test counts the bytes allocated
+// instead of measuring time: a linear read allocates a small multiple of the
+// file size, a quadratic one hundreds of times that.
 func TestReadLastLinesSingleHugeLine(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "big")
-	size := 64 << 20
-	if err := os.WriteFile(p, []byte(strings.Repeat("x", size)), 0o644); !testutils.NoError(t, err) {
-		return
-	}
-	f, err := os.Open(p)
-	if !testutils.NoError(t, err) {
-		return
-	}
-	defer func() { _ = f.Close() }()
-	start := time.Now()
+	size := 8 << 20
+	src := bytes.NewReader([]byte(strings.Repeat("x", size)))
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
 	var got []string
-	for line, err := range ReadLastLines(f, 1) {
+	for line, err := range ReadLastLines(src, 1) {
 		if !testutils.NoError(t, err) {
 			return
 		}
 		got = append(got, line)
 	}
 	testutils.Assert(t, len(got) == 1 && len(got[0]) == size, "expected one line of %d bytes, got %d lines", size, len(got))
-	testutils.Assert(t, time.Since(start) < 5*time.Second, "took %v", time.Since(start))
+	runtime.ReadMemStats(&after)
+	alloc := after.TotalAlloc - before.TotalAlloc
+	testutils.Assert(t, alloc <= uint64(8*size), "allocated %d bytes for a %d byte line, want at most 8x", alloc, size)
 }
 
 // TestTailFileDebounceTrailingRead verifies that a write landing shortly after
