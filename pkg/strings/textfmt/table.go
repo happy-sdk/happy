@@ -373,16 +373,21 @@ func (t *Table) writeContent(b *strings.Builder, globalWidth int, isSub bool, pa
 		}
 	}
 
+	// afterDivider is set when the last thing written was a divider, so
+	// that dividers at the same position render once.
+	afterDivider := false
 	for i, row := range t.rows {
 		if t.skipEmptyRows && len(row) == 0 {
 			continue
 		}
-		if _, ok := t.dividers[i]; ok {
+		if _, ok := t.dividers[i]; ok && !afterDivider {
 			b.WriteString(t.buildBorder('├', '┼', '┤', adjustedCw))
 		}
 		b.WriteString(t.formatRow(row, adjustedCw))
+		afterDivider = false
 		if i == 0 && t.withHeader {
 			b.WriteString(t.buildBorder('├', '┼', '┤', adjustedCw))
+			afterDivider = true
 		}
 	}
 

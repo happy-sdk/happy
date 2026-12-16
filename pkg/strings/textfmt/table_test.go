@@ -557,3 +557,21 @@ func TestTable_TitleIsSingleLine(t *testing.T) {
 		testutils.Equal(t, width, w, "line width of %q", line)
 	}
 }
+
+func TestTable_HeaderDividerNotDuplicated(t *testing.T) {
+	want := "┌───┐\n│ h │\n├───┤\n│ r │\n└───┘\n\n"
+
+	direct := NewTable(TableWithHeader())
+	direct.AddRow("h")
+	direct.AddDivider()
+	direct.AddRow("r")
+	testutils.Equal(t, want, direct.String())
+
+	batched := NewTable(TableWithHeader())
+	batched.AddRow("h")
+	op := NewTableBatchOp()
+	op.AddDivider()
+	op.AddRow("r")
+	batched.Batch(op)
+	testutils.Equal(t, want, batched.String())
+}
