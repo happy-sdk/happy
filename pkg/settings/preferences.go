@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"strings"
 
 	"github.com/happy-sdk/happy/pkg/vars"
@@ -123,7 +122,9 @@ func (p Preferences) GobEncode() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// UnmarshalJSON implements json.Unmarshaler.
+// UnmarshalJSON implements json.Unmarshaler. Numbers are kept as their literal
+// JSON text, so integers are never turned into floating point strings. A null
+// value is an error naming the key. On error p is left unchanged.
 func (p *Preferences) UnmarshalJSON(b []byte) error {
 	prefs := make(map[string]jsontext.Value)
 	if err := json.Unmarshal(b, &prefs); err != nil {
@@ -139,82 +140,80 @@ func (p *Preferences) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(versionStr, &ver); err != nil {
 		return err
 	}
-	p.version = ver
-	p.data = make(map[string]string)
+	data := make(map[string]string)
 
 	for rootKey, rootRawValue := range prefs {
 		if rootKey == "version" {
 			continue
 		}
-
-		var rootValueAny any
-		if err := json.Unmarshal(rootRawValue, &rootValueAny); err != nil {
+		if err := flattenJSON(data, rootKey, rootRawValue); err != nil {
 			return err
 		}
-
-		if obj, ok := rootValueAny.(map[string]any); ok {
-			data, err := parseNested(rootKey, obj)
-			if err != nil {
-				return err
-			}
-			maps.Copy(p.data, data)
-			continue
-		}
-		s, err := jsonValueToString(rootValueAny)
-		if err != nil {
-			return fmt.Errorf("%w: %s: %w", ErrPreferences, rootKey, err)
-		}
-		p.data[rootKey] = s
 	}
 
+	p.version = ver
+	p.data = data
 	return nil
 }
 
-func parseNested(key string, obj map[string]any) (map[string]string, error) {
-	data := make(map[string]string)
-	for k, v := range obj {
-		subKey := fmt.Sprintf("%s.%s", key, k)
-		if sub, ok := v.(map[string]any); ok {
-			// keys returned are already fully qualified with subKey.
-			sdata, err := parseNested(subKey, sub)
-			if err != nil {
-				return nil, err
+// flattenJSON stores raw under key in data; objects are flattened to dotted keys.
+func flattenJSON(data map[string]string, key string, raw jsontext.Value) error {
+	if raw.Kind() == '{' {
+		var obj map[string]jsontext.Value
+		if err := json.Unmarshal(raw, &obj); err != nil {
+			return err
+		}
+		for k, v := range obj {
+			if err := flattenJSON(data, key+"."+k, v); err != nil {
+				return err
 			}
-			maps.Copy(data, sdata)
-			continue
 		}
-		s, err := jsonValueToString(v)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %s: %w", ErrPreferences, subKey, err)
-		}
-		data[subKey] = s
+		return nil
 	}
-	return data, nil
+	s, err := jsonValueToString(raw)
+	if err != nil {
+		return fmt.Errorf("%w: %s: %w", ErrPreferences, key, err)
+	}
+	data[key] = s
+	return nil
 }
 
-// jsonValueToString converts a decoded JSON scalar or array of scalars to its
-// string form. Arrays use the StringSlice encoding (elements joined by "\x1f").
-func jsonValueToString(v any) (string, error) {
-	arr, ok := v.([]any)
-	if !ok {
-		val, err := vars.NewValue(v)
-		if err != nil {
+// jsonScalarToString converts a JSON scalar to its string form. Numbers keep
+// their literal text.
+func jsonScalarToString(raw jsontext.Value) (string, error) {
+	switch raw.Kind() {
+	case '"':
+		var s string
+		if err := json.Unmarshal(raw, &s); err != nil {
 			return "", err
 		}
-		return val.String(), nil
+		return s, nil
+	case '0', 't', 'f':
+		return string(raw), nil
+	case 'n':
+		return "", errors.New("null is not a valid value")
+	default:
+		return "", fmt.Errorf("unsupported value %q", raw.Kind())
+	}
+}
+
+// jsonValueToString converts a JSON scalar or array of scalars to its
+// string form. Arrays use the StringSlice encoding (elements joined by "\x1f").
+func jsonValueToString(raw jsontext.Value) (string, error) {
+	if raw.Kind() != '[' {
+		return jsonScalarToString(raw)
+	}
+	var arr []jsontext.Value
+	if err := json.Unmarshal(raw, &arr); err != nil {
+		return "", err
 	}
 	elems := make([]string, len(arr))
 	for i, e := range arr {
-		switch e.(type) {
-		case string, float64, bool:
-		default:
-			return "", fmt.Errorf("unsupported array element %d of type %T", i, e)
-		}
-		val, err := vars.NewValue(e)
+		s, err := jsonScalarToString(e)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("array element %d: %w", i, err)
 		}
-		elems[i] = val.String()
+		elems[i] = s
 	}
 	return strings.Join(elems, "\x1f"), nil
 }

@@ -6,9 +6,11 @@ package settings
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
+	"github.com/happy-sdk/happy/pkg/vars"
 	"github.com/happy-sdk/happy/pkg/version"
 )
 
@@ -93,21 +95,6 @@ func TestPreferences_UnmarshalJSON_InvalidVersion(t *testing.T) {
 	testutils.Error(t, err)
 }
 
-func TestParseNested(t *testing.T) {
-	obj := map[string]any{
-		"key1": "value1",
-		"key2": map[string]any{
-			"nested": "value",
-		},
-	}
-	result, err := parseNested("prefix", obj)
-	if !testutils.NoError(t, err) {
-		return
-	}
-	testutils.Assert(t, len(result) > 0, "expected non-empty result")
-	testutils.ContainsKey(t, result, "prefix.key1")
-}
-
 func TestPreferences_UnmarshalJSON_Values(t *testing.T) {
 	in := `{"version":"v1.0.0","a":{"l":["x","y"],"n":1.5,"t":true,"s":"str","b":{"c":{"d":["w","z"]}}},"t":["p","q"],"i":3,"e":[]}`
 	var p Preferences
@@ -143,14 +130,91 @@ func TestPreferences_UnmarshalJSON_Errors(t *testing.T) {
 	}
 }
 
-func TestParseNested_Error(t *testing.T) {
-	m, err := parseNested("p", map[string]any{"a": "b", "c": []any{map[string]any{}}})
-	testutils.Error(t, err)
-	testutils.Assert(t, m == nil, "expected nil map on error")
-}
-
 func TestPreferences_Set_ZeroValue(t *testing.T) {
 	var p Preferences
 	p.Set("a", "b")
 	testutils.Equal(t, "b", p.data["a"])
+}
+
+func TestPreferences_UnmarshalJSON_NumbersKeepLiteral(t *testing.T) {
+	in := `{"version":"v1.0.0","int":1000000,"big":100000000000000000000,"mid":123456789,` +
+		`"i64":9007199254740993,"neg":-42,"small":0.0000001,"f":1.50,"exp":1e3,` +
+		`"b":true,"bf":false,"s":"str","o":{"n":{"x":7},"arr":[1,2.50,"a",true]},"arr":[]}`
+	var p Preferences
+	if !testutils.NoError(t, json.Unmarshal([]byte(in), &p)) {
+		return
+	}
+	want := map[string]string{
+		"int":   "1000000",
+		"big":   "100000000000000000000",
+		"mid":   "123456789",
+		"i64":   "9007199254740993",
+		"neg":   "-42",
+		"small": "0.0000001",
+		"f":     "1.50",
+		"exp":   "1e3",
+		"b":     "true",
+		"bf":    "false",
+		"s":     "str",
+		"o.n.x": "7",
+		"o.arr": "1\x1f2.50\x1fa\x1ftrue",
+		"arr":   "",
+	}
+	testutils.Equal(t, len(want), len(p.data))
+	for k, v := range want {
+		testutils.Equal(t, v, p.data[k], k)
+	}
+}
+
+func TestPreferences_UnmarshalJSON_NullIsError(t *testing.T) {
+	for name, in := range map[string]string{
+		"root":   `{"version":"v1.0.0","a":"ok","b":null}`,
+		"nested": `{"version":"v1.0.0","a":"ok","o":{"p":{"q":null}}}`,
+	} {
+		p := NewPreferences(version.Version("v2.0.0"))
+		p.Set("keep", "me")
+		err := p.UnmarshalJSON([]byte(in))
+		if !testutils.ErrorIs(t, err, ErrPreferences, name) {
+			continue
+		}
+		testutils.Assert(t, strings.Contains(err.Error(), "b") || strings.Contains(err.Error(), "o.p.q"), name+": key not named: "+err.Error())
+		// p is unchanged.
+		testutils.Equal(t, version.Version("v2.0.0"), p.version, name)
+		testutils.Equal(t, 1, len(p.data), name)
+		testutils.Equal(t, "me", p.data["keep"], name)
+	}
+}
+
+func TestPreferences_UnmarshalJSON_ErrorLeavesUnchanged(t *testing.T) {
+	p := NewPreferences(version.Version("v2.0.0"))
+	p.Set("keep", "me")
+	testutils.Error(t, p.UnmarshalJSON([]byte(`{"version":"v1.0.0","a":"ok","t":[["x"]]}`)))
+	testutils.Equal(t, version.Version("v2.0.0"), p.version)
+	testutils.Equal(t, 1, len(p.data))
+	testutils.Equal(t, "me", p.data["keep"])
+}
+
+func TestPreferences_UnmarshalJSON_ProfileRoundTrip(t *testing.T) {
+	schema := Schema{
+		version: version.Version("v1.0.0"),
+		settings: map[string]SettingSpec{
+			"big":  {Key: "big", Kind: Kind(vars.KindInt64), Default: "0", Value: "0", Mutability: SettingMutable},
+			"port": {Key: "port", Kind: KindString, Default: "x", Value: "x", Mutability: SettingMutable},
+			"u":    {Key: "u", Kind: Kind(vars.KindUint64), Default: "0", Value: "0", Mutability: SettingMutable},
+		},
+	}
+	var prefs Preferences
+	in := `{"version":"v1.0.0","big":9007199254740993,"port":1000000,"u":18446744073709551615}`
+	if !testutils.NoError(t, json.Unmarshal([]byte(in), &prefs)) {
+		return
+	}
+	profile, err := schema.Profile("rt", &prefs)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "9007199254740993", profile.Get("big").String())
+	testutils.Equal(t, "1000000", profile.Get("port").String())
+	testutils.Equal(t, "18446744073709551615", profile.Get("u").String())
+	testutils.Equal(t, int64(9007199254740993), profile.Get("big").Value().Int64())
+	testutils.Equal(t, uint64(18446744073709551615), profile.Get("u").Value().Uint64())
 }
