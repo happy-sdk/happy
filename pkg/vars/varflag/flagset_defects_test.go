@@ -21,3 +21,15 @@ func TestNewFlagSetAsInvalidName(t *testing.T) {
 	_, err := NewFlagSetAs[set, set, Flag, vars.Variable, vars.Value]("", 0)
 	testutils.Error(t, err)
 }
+
+func TestFlagSetParseTwice(t *testing.T) {
+	set, err := NewFlagSet("cmd", -1)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.NoError(t, set.Parse([]string{"cmd", "a"}))
+	testutils.ErrorIs(t, set.Parse([]string{"cmd", "b"}), ErrFlagAlreadyParsed)
+	testutils.Equal(t, 1, len(set.Args()))
+	testutils.ErrorIs(t, SetArgcMax(set, 1), ErrFlagAlreadyParsed)
+	testutils.Equal(t, "a", set.Args()[0].String())
+}

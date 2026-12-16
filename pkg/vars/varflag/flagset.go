@@ -194,6 +194,7 @@ func (s *FlagSet) Parse(args []string) error {
 	if s.parsed {
 		return fmt.Errorf("%w: %s", ErrFlagAlreadyParsed, s.name)
 	}
+	s.parsed = true
 
 	var currargs []string
 	if s.name != "*" && s.name != filepath.Base(os.Args[0]) {
