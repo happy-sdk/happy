@@ -37,6 +37,10 @@ type ID string
 var (
 	issuedMu  sync.Mutex
 	issuedIDs = make(map[ID]struct{})
+
+	// newMu serializes counting and creating pid files so concurrent New
+	// calls in one process can not all pass the app.instance.max check.
+	newMu sync.Mutex
 )
 
 // NewID returns a random 8 character hex ID. IDs are unique within the
@@ -69,6 +73,9 @@ func New(sess *session.Context) (*Instance, error) {
 	if sess == nil {
 		return nil, fmt.Errorf("%w: session is nil", Error)
 	}
+
+	newMu.Lock()
+	defer newMu.Unlock()
 
 	pidsdir := sess.Opts().Get("app.fs.path.pids").String()
 	appInstanceMax := sess.Settings().Get("app.instance.max").Value().Int()
