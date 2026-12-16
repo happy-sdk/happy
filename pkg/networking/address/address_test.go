@@ -83,7 +83,7 @@ func TestParseKeepsModule(t *testing.T) {
 	if !testutils.NoError(t, err) {
 		return
 	}
-	p, err := a.Parse("x")
+	p, err := a.Parse("/" + a.Instance() + "/x")
 	if !testutils.NoError(t, err) {
 		return
 	}
@@ -300,10 +300,10 @@ func TestAddressParseRef(t *testing.T) {
 		{ref: "http://other/inst/x", wantErr: true},
 		{ref: "happy://other", wantErr: true},
 		{ref: "happy://other/", wantErr: true},
-		{ref: "svc", host: base.Host(), instance: base.Instance(), module: base.Module(), reversedns: base.ReverseDNS()},
-		{ref: "./svc", host: base.Host(), instance: base.Instance(), module: base.Module(), reversedns: base.ReverseDNS()},
-		{ref: "/svc", host: base.Host(), instance: base.Instance(), module: base.Module(), reversedns: base.ReverseDNS()},
-		{ref: "../svc", host: base.Host(), instance: base.Instance(), module: base.Module(), reversedns: base.ReverseDNS()},
+		{ref: "/" + base.Instance() + "/x", host: base.Host(), instance: base.Instance(), module: base.Module(), reversedns: base.ReverseDNS()},
+		{ref: "../" + base.Instance() + "/x", host: base.Host(), instance: base.Instance(), module: base.Module(), reversedns: base.ReverseDNS()},
+		{ref: "/svc", host: base.Host(), instance: "svc"},
+		{ref: "../svc", host: base.Host(), instance: "svc"},
 		{ref: "?q=1", host: base.Host(), instance: base.Instance(), module: base.Module(), reversedns: base.ReverseDNS()},
 		{ref: "#frag", host: base.Host(), instance: base.Instance(), module: base.Module(), reversedns: base.ReverseDNS()},
 		{ref: "/" + base.Instance() + "/svc", host: base.Host(), instance: base.Instance(), module: base.Module(), reversedns: base.ReverseDNS()},
@@ -426,4 +426,77 @@ func TestParseSchemeCaseInsensitive(t *testing.T) {
 		testutils.Equal(t, "h", a.Host())
 		testutils.Equal(t, "inst", a.Instance())
 	}
+}
+
+// A relative ref that resolves to a different first path element changes the
+// instance; it is derived from the resolved path, and module and reverse DNS
+// are kept only when the instance is unchanged.
+func TestAddressParseRelativeChangesInstance(t *testing.T) {
+	base, err := Parse("happy://h/inst/service/a")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	for _, ref := range []string{"../../other/x", "/other/x", "/Other/x"} {
+		got, err := base.Parse(ref)
+		if !testutils.NoError(t, err, ref) {
+			continue
+		}
+		testutils.Equal(t, "other", got.Instance(), ref)
+		testutils.Equal(t, "happy://h/other/x", strings.Replace(got.String(), "/Other/", "/other/", 1), ref)
+	}
+
+	mod, err := FromModule("h", "github.com/a/b")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	got, err := mod.Parse("/other/x")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "other", got.Instance())
+	testutils.Equal(t, "", got.Module())
+	testutils.Equal(t, "", got.ReverseDNS())
+
+	got, err = mod.Parse("?q=1")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "github.com/a/b", got.Module())
+
+	// Resolving to an empty instance is rejected.
+	for _, ref := range []string{"/", "../../.."} {
+		_, err = base.Parse(ref)
+		testutils.Assert(t, errors.Is(err, ErrAddr), ref)
+	}
+}
+
+func TestResolveServiceFromServiceAddress(t *testing.T) {
+	a, err := Parse("happy://h/inst/service/a")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	s, err := a.ResolveService("b")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "happy://h/inst/service/b", s.String())
+	for _, in := range []string{"../other/x", "a/../../x", "../../other/x"} {
+		_, err = a.ResolveService(in)
+		testutils.Assert(t, errors.Is(err, ErrAddr), in)
+	}
+}
+
+func TestResolveServiceRejectsForeignBase(t *testing.T) {
+	a, err := Parse("happy://h/inst/not-a-service")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	_, err = a.ResolveService("x")
+	testutils.Assert(t, errors.Is(err, ErrAddr))
+}
+
+func TestResolveServiceZeroValue(t *testing.T) {
+	var a Address
+	_, err := a.ResolveService("x")
+	testutils.Assert(t, errors.Is(err, ErrAddr))
 }

@@ -202,7 +202,9 @@ func (init *Initializer) initSettingsAndOpts() (err error) {
 			return err
 		}
 	} else {
-		if addr, err = addr.Parse(init.defaults.slug); err != nil {
+		// The slug only needs to be a valid address element; the module
+		// and reverse DNS of the application address are kept.
+		if _, err = addr.Parse(init.defaults.slug); err != nil {
 			return err
 		}
 	}

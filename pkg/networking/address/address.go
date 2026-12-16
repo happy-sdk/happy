@@ -122,6 +122,10 @@ func (a *Address) Module() string {
 }
 
 // Parse takes a string representation of an address and returns a pointer to a new Address struct.
+// A relative ref is resolved against the receiver; the instance of the result is
+// the first element of the resolved path, so a ref such as "/other/x" changes it.
+// Module and ReverseDNS are kept only if the instance is unchanged. A ref that
+// resolves to an empty instance returns an ErrAddr error.
 // If the input string is not a valid representation of an address, an error is returned.
 func (a *Address) Parse(ref string) (*Address, error) {
 	var (
@@ -139,14 +143,18 @@ func (a *Address) Parse(ref string) (*Address, error) {
 		return nil, err
 	}
 	if given, perr := url.Parse(ref); perr == nil && a.url != nil && given.Scheme == "" && given.Host == "" {
-		// Relative ref: keep instance, module and reverse DNS of the base.
-		return &Address{
-			url:        refurl,
-			instance:   a.instance,
-			module:     a.module,
-			host:       refurl.Host,
-			reversedns: a.reversedns,
-		}, nil
+		// Relative ref: validate the resolved URL like any address, so the
+		// instance is the first element of the resolved path. Module and
+		// reverse DNS of the base are kept only if the instance is unchanged.
+		parsed, err := Parse(refurl.String())
+		if err != nil {
+			return nil, err
+		}
+		if parsed.instance == a.instance {
+			parsed.module = a.module
+			parsed.reversedns = a.reversedns
+		}
+		return parsed, nil
 	}
 	if refurl.Scheme != "happy" {
 		return nil, fmt.Errorf("%w: unsupported scheme in address %s", ErrAddr, refurl)
@@ -167,8 +175,17 @@ func (a *Address) Parse(ref string) (*Address, error) {
 // If the address cannot be resolved, or belongs to a different host, it returns an error.
 func (a *Address) ResolveService(svc string) (*Address, error) {
 
+	// The receiver must be an instance address or a service address of it;
+	// anything else (including a zero value) cannot be a base for service refs.
+	if a == nil || a.url == nil {
+		return nil, fmt.Errorf("%w: cannot resolve service on an empty address", ErrAddr)
+	}
+	root := "/" + a.instance + "/service"
+	if bp := a.url.Path; bp != "/"+a.instance && bp != root && !strings.HasPrefix(bp, root+"/") {
+		return nil, fmt.Errorf("%w: %s is not an instance or service address", ErrAddr, a.String())
+	}
 	if !hasHappyScheme(svc) {
-		svc = path.Join(a.instance, "service", svc)
+		svc = "/" + path.Join(a.instance, "service", svc)
 	}
 	svcaddr, err := a.Parse(svc)
 	if err != nil {
@@ -179,7 +196,6 @@ func (a *Address) ResolveService(svc string) (*Address, error) {
 		return nil, fmt.Errorf("%w: service %s is not on host %s", ErrAddr, svcaddr.String(), a.host)
 	}
 
-	root := "/" + a.instance + "/service"
 	p := svcaddr.url.Path
 	if p != root && !strings.HasPrefix(p, root+"/") {
 		if first, _, _ := strings.Cut(strings.TrimPrefix(p, "/"), "/"); first != a.instance {
