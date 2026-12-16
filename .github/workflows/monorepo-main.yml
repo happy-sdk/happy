@@ -126,7 +126,7 @@ jobs:
 
   finish-coverage-report:
     needs: test-and-coverage
-    if: success() || github.event.inputs.loose == 'true'
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Coveralls Finish
