@@ -5,12 +5,14 @@
 package main
 
 import (
-	"errors"
 	"fmt"
+	"io"
+	"iter"
+	"os"
 
 	"github.com/happy-sdk/happy"
 	"github.com/happy-sdk/happy/addons/devel"
-	"github.com/happy-sdk/happy/addons/devel/projects"
+	"github.com/happy-sdk/happy/addons/devel/project"
 	"github.com/happy-sdk/happy/pkg/strings/textfmt"
 	"github.com/happy-sdk/happy/sdk/action"
 	"github.com/happy-sdk/happy/sdk/cli"
@@ -52,27 +54,33 @@ func cmdProjectsLs() *command.Command {
 				args.Flag("fresh").Var().Bool(),
 			)
 			if err != nil {
-				if errors.Is(err, projects.ErrNoProjectsFound) {
-					sess.Log().Warn("no projects found")
-					return nil
-				}
 				return err
 			}
-
-			table := textfmt.NewTable(
-				textfmt.TableTitle("Projects"),
-				textfmt.TableWithHeader(),
-			)
-			table.AddRow("Path", "Version", "Happy Version")
-			for prj := range prjs {
-				var ver string
-				if prj.DependsOnHappy {
-					ver = prj.HappyVersion.String()
-				}
-				table.AddRow(prj.Path, prj.Version.String(), ver)
-			}
-			fmt.Println(table.String())
-
-			return nil
+			return printProjects(os.Stdout, prjs)
 		})
+}
+
+// printProjects writes the project table to w, or a short notice when
+// there is nothing to list, instead of an empty table.
+func printProjects(w io.Writer, prjs iter.Seq[project.DirInfo]) error {
+	table := textfmt.NewTable(
+		textfmt.TableTitle("Projects"),
+		textfmt.TableWithHeader(),
+	)
+	table.AddRow("Path", "Version", "Happy Version")
+	rows := 0
+	for prj := range prjs {
+		var ver string
+		if prj.DependsOnHappy {
+			ver = prj.HappyVersion.String()
+		}
+		table.AddRow(prj.Path, prj.Version.String(), ver)
+		rows++
+	}
+	if rows == 0 {
+		_, err := fmt.Fprintln(w, "no projects found")
+		return err
+	}
+	_, err := fmt.Fprintln(w, table.String())
+	return err
 }
