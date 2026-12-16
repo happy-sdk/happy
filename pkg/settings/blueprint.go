@@ -7,6 +7,7 @@ package settings
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"runtime"
 	"strings"
@@ -482,8 +483,9 @@ func (b *Blueprint) Schema(module string, version version.Version) (Schema, erro
 		pkgSettingsStructName: b.pkgSettingsStructName,
 		module:                module,
 		settings:              make(map[string]SettingSpec),
-		migrations:            b.migrations,
+		migrations:            make(map[string]string, len(b.migrations)),
 	}
+	maps.Copy(s.migrations, b.migrations)
 	s.setID()
 
 	for k, v := range b.specs {
@@ -499,6 +501,7 @@ func (b *Blueprint) Schema(module string, version version.Version) (Schema, erro
 					return s, err
 				}
 			}
+			s.addMigrations(k, sschema.migrations)
 
 		} else {
 			if err := s.set(k, v); err != nil {
@@ -520,9 +523,23 @@ func (b *Blueprint) Schema(module string, version version.Version) (Schema, erro
 					return s, err
 				}
 			}
+			s.addMigrations(gname, gshema.migrations)
 		}
 	}
 	return s, nil
+}
+
+// addMigrations adds the migrations of a group or nested settings under its
+// prefix, on both the old and the new key. Migrations declared on the
+// blueprint itself take precedence.
+func (s *Schema) addMigrations(prefix string, migrations map[string]string) {
+	for from, to := range migrations {
+		from = prefix + "." + from
+		if _, ok := s.migrations[from]; ok {
+			continue
+		}
+		s.migrations[from] = prefix + "." + to
+	}
 }
 
 func setPKG(mode ExecutionMode) string {

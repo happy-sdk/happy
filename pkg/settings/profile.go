@@ -240,11 +240,21 @@ func (p *Profile) load(prefs *Preferences) (err error) {
 		p.loaded = true
 		return nil
 	}
-	for key, val := range prefs.data {
+	keys := make([]string, 0, len(prefs.data))
+	for key := range prefs.data {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		val := prefs.data[key]
 		lkey := key
 		s, ok := p.settings[lkey]
 		if !ok && p.schema.migrations != nil {
 			if to, has := p.schema.migrations[lkey]; has {
+				if _, newSet := prefs.data[to]; newSet {
+					// the file holds both keys: the new key wins
+					continue
+				}
 				lkey = to
 				s, ok = p.settings[lkey]
 			}
