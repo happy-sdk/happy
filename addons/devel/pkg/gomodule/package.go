@@ -869,7 +869,11 @@ func (p *Package) addMissing(sess *session.Context) error {
 		if !isModuleInModfile(p.Modfile, modulePath) {
 			// Handle empty version by getting latest
 			if ver == "" {
-				ver, _ = GetLatestVersion(modulePath, p.Dir)
+				var err error
+				ver, err = GetLatestVersion(modulePath, p.Dir)
+				if err != nil {
+					return err
+				}
 			}
 			if err := p.SetDep(modulePath, version.Version(ver)); err != nil {
 				return err

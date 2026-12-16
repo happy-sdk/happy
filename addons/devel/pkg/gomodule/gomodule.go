@@ -182,34 +182,42 @@ func GetCommonDeps(pkgs []*Package) ([]Dependency, error) {
 	return commonDeps, nil
 }
 
-// GetLatestVersion gets the latest version for a module with multiple fallback strategies
+// GetLatestVersion returns the latest version of a module, falling back to
+// whatever version is available when @latest can not be resolved. It returns
+// an error carrying the go list output when neither query succeeds.
 func GetLatestVersion(modulePath, workDir string) (string, error) {
-	// Try @latest
-	if version := tryGetVersion(modulePath+"@latest", workDir); version != "" {
-		return version, nil
+	latest, errLatest := queryVersion(modulePath+"@latest", workDir)
+	if errLatest == nil {
+		return latest, nil
 	}
 
-	//  Try without version specifier (use whatever is available)
-	if version := tryGetVersion(modulePath, workDir); version != "" {
-		return version, nil
+	// Try without version specifier (use whatever is available)
+	available, err := queryVersion(modulePath, workDir)
+	if err == nil {
+		return available, nil
 	}
 
-	// Strategy 5: Generate a pseudo-version fallback
-	return "v0.0.0-00010101000000-000000000000", nil
+	return "", fmt.Errorf("get latest version of %s: %w", modulePath, errLatest)
 }
 
-func tryGetVersion(moduleQuery, workDir string) string {
+func queryVersion(moduleQuery, workDir string) (string, error) {
 	cmd := exec.Command("go", "list", "-m", "-json", moduleQuery)
 	cmd.Dir = workDir
 	output, err := cmd.Output()
 	if err != nil {
-		return ""
+		if ee, ok := err.(*exec.ExitError); ok && len(ee.Stderr) > 0 {
+			return "", fmt.Errorf("go list -m %s: %w: %s", moduleQuery, err, strings.TrimSpace(string(ee.Stderr)))
+		}
+		return "", fmt.Errorf("go list -m %s: %w", moduleQuery, err)
 	}
 
 	var mod ModuleInfo
 	if err := json.Unmarshal(output, &mod); err != nil {
-		return ""
+		return "", fmt.Errorf("go list -m %s: decode output: %w", moduleQuery, err)
+	}
+	if mod.Version == "" {
+		return "", fmt.Errorf("go list -m %s: no version reported", moduleQuery)
 	}
 
-	return mod.Version
+	return mod.Version, nil
 }
