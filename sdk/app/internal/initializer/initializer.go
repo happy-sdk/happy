@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -516,6 +517,9 @@ func (init *Initializer) configureProfile() (err error) {
 	if init.defaultProfileFile != "" {
 		currentProfileName = init.defaultProfileFile
 	}
+	if err := validProfileName(currentProfileName); err != nil {
+		return err
+	}
 
 	var profileExists = func(slug string) bool {
 		if _, err := os.Stat(filepath.Join(profilesDir, slug, prefFilename)); err == nil {
@@ -540,6 +544,9 @@ func (init *Initializer) configureProfile() (err error) {
 			currentProfileName = init.cmd.Flag("profile").String()
 			if len(currentProfileName) == 0 {
 				return fmt.Errorf("%w: profile name is empty", Error)
+			}
+			if err := validProfileName(currentProfileName); err != nil {
+				return err
 			}
 
 			// Check if loading other than default profile
@@ -991,4 +998,16 @@ func (init *Initializer) errAllowedOnceDepth(depth int, msg string, prevcaller s
 		slog.String("previous", prevcaller),
 		slog.String("current", current),
 	)
+}
+
+// validProfileName reports an error when name could not be a single directory
+// name directly under the profiles directory.
+func validProfileName(name string) error {
+	if name == "" {
+		return nil
+	}
+	if !filepath.IsLocal(name) || strings.ContainsAny(name, `/\`) || name == "." {
+		return fmt.Errorf("%w: invalid profile name %q", Error, name)
+	}
+	return nil
 }

@@ -144,3 +144,21 @@ func TestProfileDefaultProfileFileSelectsProfile(t *testing.T) {
 	testutils.Assert(t, res.did, "run with .default.profile must succeed: %s", res.logs)
 	testutils.Equal(t, "work", filepath.Base(res.vals["app.fs.path.profile.config"]))
 }
+
+func TestProfileNameCannotLeaveProfilesDir(t *testing.T) {
+	home := t.TempDir()
+	s := profileSettings(true, "work")
+	first := runIn(t, home, s, nil, nil)
+	testutils.Assert(t, first.did, "first run must succeed: %s", first.logs)
+
+	// a directory next to profiles/ that looks like a profile
+	outside := filepath.Join(first.vals["app.fs.path.config"], "outside")
+	testutils.NoError(t, os.MkdirAll(outside, 0o700))
+	testutils.NoError(t, os.WriteFile(filepath.Join(outside, "profile.preferences"), nil, 0o600))
+
+	for _, name := range []string{"../outside", "work/../../outside", "/etc"} {
+		res := runIn(t, home, s, []string{"--profile=" + name}, nil)
+		testutils.Assert(t, !res.did, "profile %q must not run", name)
+		testutils.ContainsString(t, res.logs, "invalid profile name")
+	}
+}
