@@ -40,6 +40,7 @@
 //	defer logger.Dispose()
 //	logger.Info("message", "key", "value")
 //	// Swap stdout for every adapter currently writing to it (e.g., for log rotation)
+//	// Name a file that receives JSON records with the .jsonl extension.
 //	ReplaceAdaptersStdout(logger, newLogFile)
 //	logger.Flush()
 //

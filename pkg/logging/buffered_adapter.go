@@ -80,6 +80,9 @@ func NewBufferedTextAdapter(w io.Writer, dropped *expvar.Int) *AdapterComposer[*
 }
 
 // NewBufferedJSONAdapter creates an AdapterComposer for a buffered JSON adapter.
+//
+// The adapter writes one JSON object per line. When w is a file, name it with
+// the .jsonl extension, the convention for files of JSON records.
 func NewBufferedJSONAdapter(w io.Writer, dropped *expvar.Int) *AdapterComposer[*BufferedAdapter[Adapter]] {
 	return NewAdapter(w, func(ww *Writer, config Config) *BufferedAdapter[Adapter] {
 		return NewBufferedAdapter(NewAdapterWithHandler(ww, slog.NewJSONHandler).Compose(config), config.Adapter, dropped)

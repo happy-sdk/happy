@@ -39,6 +39,9 @@ func NewTextAdapter(w io.Writer) *AdapterComposer[*DefaultAdapter] {
 }
 
 // NewJSONAdapter creates an AdapterComposer for a slog.JSONHandler.
+//
+// The adapter writes one JSON object per line. When w is a file, name it with
+// the .jsonl extension, the convention for files of JSON records.
 func NewJSONAdapter(w io.Writer) *AdapterComposer[*DefaultAdapter] {
 	return NewAdapterWithHandler(w, slog.NewJSONHandler)
 }
