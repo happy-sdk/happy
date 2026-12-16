@@ -169,6 +169,14 @@ func (sl *ServiceLoader) Load() <-chan struct{} {
 		require = append(require, svcaddr)
 	}
 
+	if len(queue) == 0 {
+		// Nothing to start: every requested service is already running or
+		// none was requested. Waiting on a timeout derived from no services
+		// would expire at once and report a deadline error.
+		sl.done()
+		return sl.loaderCh
+	}
+
 	sl.sess.Dispatch(startEvent(require...))
 
 	ctx, cancel := context.WithTimeout(sl.sess, timeout)
