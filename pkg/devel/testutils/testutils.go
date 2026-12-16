@@ -276,10 +276,10 @@ func Len(tt TestingIface, value any, expected int, msgAndArgs ...any) bool {
 		}
 		got = v.Len()
 	default:
-		// Use reflection to check if value is a slice, map, string, or array
+		// Use reflection to check if value is a slice, map, string, array, or channel
 		val := reflect.ValueOf(v)
 		switch val.Kind() {
-		case reflect.Slice, reflect.Map, reflect.String, reflect.Array:
+		case reflect.Slice, reflect.Map, reflect.String, reflect.Array, reflect.Chan:
 			got = val.Len()
 		default:
 			return fail(tt, fmt.Sprintf("Type %T does not support length checking", value), msgAndArgs...)
@@ -484,10 +484,39 @@ func buildErrorChainString(err error) string {
 
 	var builder strings.Builder
 	fmt.Fprintf(&builder, "%q", err.Error())
-	for e := errors.Unwrap(err); e != nil; e = errors.Unwrap(e) {
-		fmt.Fprintf(&builder, "\n\t%q", e.Error())
-	}
+	writeErrorChain(&builder, err)
 	return builder.String()
+}
+
+// writeErrorChain lists every error reachable from err through Unwrap() error
+// and Unwrap() []error, depth first, one per line.
+func writeErrorChain(builder *strings.Builder, err error) {
+	switch u := err.(type) {
+	case interface{ Unwrap() []error }:
+		for _, e := range u.Unwrap() {
+			if e != nil {
+				fmt.Fprintf(builder, "\n\t%q", e.Error())
+				writeErrorChain(builder, e)
+			}
+		}
+	case interface{ Unwrap() error }:
+		if e := u.Unwrap(); e != nil {
+			fmt.Fprintf(builder, "\n\t%q", e.Error())
+			writeErrorChain(builder, e)
+		}
+	}
+}
+
+// cutRunes returns the longest prefix of s of at most max bytes that does not
+// split a UTF-8 sequence.
+func cutRunes(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	for max > 0 && !utf8.RuneStart(s[max]) {
+		max--
+	}
+	return s[:max]
 }
 
 // validateEqualArgs checks whether provided arguments can be safely used in the
@@ -555,7 +584,7 @@ func formatUnequalValues(expected, actual any) (e string, a string) {
 func truncateStr(s string) string {
 	max := bufio.MaxScanTokenSize - 100
 	if len(s) > max {
-		return s[:max] + "<... truncated>"
+		return cutRunes(s, max) + "<... truncated>"
 	}
 	return s
 }
@@ -573,7 +602,7 @@ func truncatingFormat(data any) string {
 	value := fmt.Sprintf("%#v", data)
 	max := bufio.MaxScanTokenSize - 100 // Give us some space the type info too if needed.
 	if len(value) > max {
-		value = value[0:max] + "<... truncated>"
+		value = cutRunes(value, max) + "<... truncated>"
 	}
 	return value
 }

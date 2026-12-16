@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // recorder is a TestingIface that records failures instead of failing.
@@ -457,4 +458,51 @@ func TestContainsSliceMarksHelper(t *testing.T) {
 	if h.helpers == 0 {
 		t.Error("ContainsSlice did not call Helper")
 	}
+}
+
+func TestFailureMessageIsValidUTF8WhenTruncated(t *testing.T) {
+	long := "a" + strings.Repeat("é", 40000)
+	other := long + "x"
+	for _, tc := range []struct {
+		name string
+		run  func(r *recorder) bool
+	}{
+		{"Equal", func(r *recorder) bool { return Equal(r, long, other) }},
+		{"EqualAny", func(r *recorder) bool { return EqualAny(r, long, other) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &recorder{}
+			expectFail(t, r, tc.run(r), "<... truncated>")
+			if !utf8.ValidString(r.msg()) {
+				t.Error("failure message is not valid UTF-8")
+			}
+		})
+	}
+}
+
+func TestContainsStringTruncatesOnRuneBoundary(t *testing.T) {
+	// The ASCII prefix makes the byte cut land in the middle of a rune.
+	long := "a" + strings.Repeat("é", 40000)
+	r := &recorder{}
+	expectFail(t, r, ContainsString(r, long, "zzz"), "<... truncated>")
+	// %q escapes invalid bytes as \x.., so a split rune shows up as an escape.
+	if strings.Contains(r.msg(), `\x`) {
+		t.Error("failure message contains a split rune")
+	}
+}
+
+func TestErrorIsListsJoinedMembers(t *testing.T) {
+	a, b, c := errors.New("member-a"), errors.New("member-b"), errors.New("member-c")
+	err := fmt.Errorf("w: %w", errors.Join(a, fmt.Errorf("wrap: %w", b)))
+	r := &recorder{}
+	expectFail(t, r, ErrorIs(r, err, c), `"member-a"`, `"member-b"`, `"wrap: member-b"`)
+}
+
+func TestLenChan(t *testing.T) {
+	ch := make(chan int, 3)
+	ch <- 1
+	r := &recorder{}
+	expectPass(t, r, Len(r, ch, 1))
+	r = &recorder{}
+	expectFail(t, r, Len(r, ch, 0), "Expected length 0, got 1")
 }
