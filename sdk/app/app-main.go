@@ -244,6 +244,8 @@ func (m *Main) WithBrand(b *branding.Builder) *Main {
 	if !m.canConfigure("set brand") {
 		return m
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.init.WithBrand(b)
 	return m
 }
