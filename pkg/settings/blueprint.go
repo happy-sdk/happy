@@ -419,6 +419,10 @@ func (b *Blueprint) Extend(group string, ext Settings) (err error) {
 		return fmt.Errorf("%w: Blueprint returned a nil value for group %s", ErrBlueprint, group)
 	}
 
+	if group == "" {
+		return b.merge(exptbp)
+	}
+
 	exptbp.name = group
 	if b.groups == nil {
 		b.groups = make(map[string]*Blueprint)
@@ -428,6 +432,41 @@ func (b *Blueprint) Extend(group string, ext Settings) (err error) {
 	}
 	b.groups[group] = exptbp
 
+	return nil
+}
+
+// merge adds the settings, groups and migrations of other to b under their
+// own keys. A key or group b already has is an error and leaves b unchanged.
+func (b *Blueprint) merge(other *Blueprint) error {
+	for k := range other.specs {
+		if _, ok := b.specs[k]; ok {
+			return fmt.Errorf("%w: setting %s already exists, cannot extend with %s", ErrBlueprint, k, other.pkgSettingsStructName)
+		}
+	}
+	for g := range other.groups {
+		if _, ok := b.groups[g]; ok {
+			return fmt.Errorf("%w: group %s already exists, cannot extend with %s", ErrBlueprint, g, other.pkgSettingsStructName)
+		}
+	}
+	if b.specs == nil {
+		b.specs = make(map[string]SettingSpec, len(other.specs))
+	}
+	if b.groups == nil {
+		b.groups = make(map[string]*Blueprint, len(other.groups))
+	}
+	if b.migrations == nil && len(other.migrations) > 0 {
+		b.migrations = make(map[string]string, len(other.migrations))
+	}
+	for k, spec := range other.specs {
+		b.specs[k] = spec
+	}
+	for g, group := range other.groups {
+		b.groups[g] = group
+	}
+	for from, to := range other.migrations {
+		b.migrations[from] = to
+	}
+	b.errs = append(b.errs, other.errs...)
 	return nil
 }
 
