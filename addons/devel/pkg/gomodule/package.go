@@ -334,7 +334,7 @@ func (p *Package) LoadReleaseInfo(sess *session.Context, rootPath, remoteName st
 		p.NeedsRelease = true
 		p.NextReleaseTag = fmt.Sprintf("%s%s", p.TagPrefix, nextVersion)
 		p.LastReleaseTag = fmt.Sprintf("%s%s", p.TagPrefix, "v0.0.0")
-		if strings.Contains(p.Import, "internal") {
+		if hasInternalElement(p.Import) {
 			p.FirstRelease = false
 			p.NeedsRelease = false
 			p.IsInternal = true
@@ -870,6 +870,13 @@ func (p *Package) addMissing(sess *session.Context) error {
 	}
 
 	return nil
+}
+
+// hasInternalElement reports whether importPath has a path element equal to
+// "internal", the Go convention for packages that can not be imported from
+// outside their parent tree.
+func hasInternalElement(importPath string) bool {
+	return slices.Contains(strings.Split(importPath, "/"), "internal")
 }
 
 func isStandardLibrary(pkg string) bool {
