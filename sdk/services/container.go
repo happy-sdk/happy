@@ -54,7 +54,9 @@ func NewContainer(sess *session.Context, addr *address.Address, svc *Service) (*
 func (c *Container) Cancel(err error) {
 	c.rlock("cancel service")
 	defer c.mu.RUnlock()
-	c.cancel(err)
+	if c.cancel != nil {
+		c.cancel(err)
+	}
 }
 
 func (c *Container) CanRetry() bool {
