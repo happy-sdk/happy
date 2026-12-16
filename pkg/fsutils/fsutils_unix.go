@@ -56,19 +56,21 @@ func fileStat(f *os.File) (FileInfo, error) {
 	}
 
 	return FileInfo{
-		Name:    filepath.Base(f.Name()),
-		Atime:   time.Unix(int64(statx.Atime.Sec), int64(statx.Atime.Nsec)),
-		Btime:   time.Unix(int64(statx.Btime.Sec), int64(statx.Btime.Nsec)),
-		Ctime:   time.Unix(int64(statx.Ctime.Sec), int64(statx.Ctime.Nsec)),
-		Mtime:   time.Unix(int64(statx.Mtime.Sec), int64(statx.Mtime.Nsec)),
-		Blksize: statx.Blksize,
-		Nlink:   statx.Nlink,
-		Size:    statx.Size,
-		Blocks:  statx.Blocks,
-		Ino:     statx.Ino,
-		Mode:    statx.Mode,
-		Uid:     statx.Uid,
-		Gid:     statx.Gid,
+		Name:     filepath.Base(f.Name()),
+		Atime:    time.Unix(int64(statx.Atime.Sec), int64(statx.Atime.Nsec)),
+		Btime:    time.Unix(int64(statx.Btime.Sec), int64(statx.Btime.Nsec)),
+		Ctime:    time.Unix(int64(statx.Ctime.Sec), int64(statx.Ctime.Nsec)),
+		Mtime:    time.Unix(int64(statx.Mtime.Sec), int64(statx.Mtime.Nsec)),
+		Blksize:  statx.Blksize,
+		Nlink:    statx.Nlink,
+		Size:     statx.Size,
+		Blocks:   statx.Blocks,
+		Ino:      statx.Ino,
+		Mode:     statx.Mode,
+		Uid:      statx.Uid,
+		Gid:      statx.Gid,
+		DevMajor: statx.Dev_major,
+		DevMinor: statx.Dev_minor,
 	}, nil
 }
 

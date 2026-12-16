@@ -6,6 +6,7 @@ package fsutils
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -257,8 +258,67 @@ func TestDirBtimeSpan(t *testing.T) {
 	testutils.Error(t, err, "expected error for empty directory")
 }
 
+func TestStatAndFileStatAgree(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "f.txt")
+	if !testutils.NoError(t, os.WriteFile(p, []byte("x"), 0o600)) {
+		return
+	}
+	a, err := Stat(p)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	f, err := os.Open(p)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	defer func() { _ = f.Close() }()
+	b, err := FileStat(f)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, a.Ino, b.Ino)
+	testutils.Equal(t, a.DevMajor, b.DevMajor)
+	testutils.Equal(t, a.DevMinor, b.DevMinor)
+}
+
+const stdoutStderrChildEnv = "FSUTILS_TEST_STDOUT_STDERR_CHILD"
+
 func TestIsStdoutStderrFile(t *testing.T) {
-	result, err := IsStdoutStderrFile("/dev/stdout")
-	_ = result
-	_ = err
+	if target := os.Getenv(stdoutStderrChildEnv); target != "" {
+		// Child: report the result on the exit code.
+		other := os.Getenv(stdoutStderrChildEnv + "_OTHER")
+		yes, err := IsStdoutStderrFile(target)
+		no, err2 := IsStdoutStderrFile(other)
+		if err != nil || err2 != nil || !yes || no {
+			os.Exit(3)
+		}
+		os.Exit(0)
+	}
+
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out.log")
+	other := filepath.Join(dir, "other.log")
+	if !testutils.NoError(t, os.WriteFile(other, nil, 0o600)) {
+		return
+	}
+	f, err := os.Create(out)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	defer func() { _ = f.Close() }()
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestIsStdoutStderrFile$")
+	cmd.Env = append(os.Environ(), stdoutStderrChildEnv+"="+out, stdoutStderrChildEnv+"_OTHER="+other)
+	cmd.Stdout = f
+	cmd.Stderr = f
+	err = cmd.Run()
+	testutils.NoError(t, err, "child: stdout/stderr file must match, other file must not")
+
+	// The parent's stdout is not the temp file.
+	ok, err := IsStdoutStderrFile(out)
+	testutils.NoError(t, err)
+	testutils.Assert(t, !ok, "test process stdout must not be the temp file")
+
+	_, err = IsStdoutStderrFile(filepath.Join(dir, "missing"))
+	testutils.Error(t, err)
 }
