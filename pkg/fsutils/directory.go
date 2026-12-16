@@ -178,6 +178,7 @@ func BackupDir(ctx context.Context, srcDir, outArchive string, removeSrc bool, s
 	for _, path := range filesToArchive {
 		// Check original context before starting goroutine
 		if ctx.Err() != nil {
+			wg.Wait() // in-flight writers must finish before the writers are closed
 			return deferAll(fmt.Errorf("%w: context canceled before archiving", Error))
 		}
 
@@ -186,6 +187,7 @@ func BackupDir(ctx context.Context, srcDir, outArchive string, removeSrc bool, s
 		select {
 		case sem <- struct{}{}:
 		case <-ctx.Done():
+			wg.Wait() // in-flight writers must finish before the writers are closed
 			return deferAll(fmt.Errorf("%w: context canceled during archiving", Error))
 		}
 
