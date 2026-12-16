@@ -668,3 +668,31 @@ func TestBlueprint_GetSpec_GroupMissingKey(t *testing.T) {
 		testutils.Assert(t, !strings.Contains(msg, " in  "), msg)
 	}
 }
+
+type unsetNumericSettings struct {
+	N Int
+	U Uint
+	D Duration
+}
+
+func (s *unsetNumericSettings) Blueprint() (*Blueprint, error) { return New(s) }
+
+func TestUnsetNumericFieldsProfile(t *testing.T) {
+	b, err := New(&unsetNumericSettings{})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	schema, err := b.Schema("m", version.Version("v1.0.0"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	profile, err := schema.Profile("x", nil)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	for key, want := range map[string]string{"n": "0", "u": "0", "d": "0s"} {
+		s := profile.Get(key)
+		testutils.Equal(t, want, s.String(), key)
+		testutils.Assert(t, !s.IsSet(), key+" must not be set")
+	}
+}

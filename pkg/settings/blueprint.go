@@ -184,6 +184,21 @@ func settingSpecFromField(field reflect.StructField, value reflect.Value) (Setti
 			spec.Value = spec.Default
 		}
 
+		// A zero value is a legitimate unset state: numeric kinds cannot parse
+		// the empty string, so store the marshalled zero value instead.
+		if spec.Value == "" && value.CanAddr() &&
+			(spec.Kind == KindInt || spec.Kind == KindUint || spec.Kind == KindDuration) {
+			if m, ok := value.Addr().Interface().(Marshaller); ok {
+				zero, err := m.MarshalSetting()
+				if err != nil {
+					return spec, fmt.Errorf("field %q: marshal zero value: %w", spec.Key, err)
+				}
+				spec.Value = string(zero)
+				spec.Default = spec.Value
+				spec.IsSet = false
+			}
+		}
+
 		// Determine i18n key if this field uses i18n
 		if spec.isI18n {
 			// If value/default is explicitly set and non-empty, use it as i18n key
