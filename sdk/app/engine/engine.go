@@ -572,7 +572,8 @@ func (e *Engine) startEventDispatcher(sess *session.Context) {
 				}
 			case ev, ok := <-e.evch:
 				if !ok {
-					continue
+					// the session ended and closed the channel
+					break evLoop
 				}
 				e.handleEvent(sess, ev)
 			}

@@ -50,7 +50,7 @@ func newHarness(t *testing.T, opts ...opt) *harness {
 	buf := logging.NewBuffer()
 	cfg := logging.DefaultConfig()
 	cfg.SetSlogOutput = false
-	cfg.Level = logging.LevelInfo
+	cfg.Level = logging.LevelHappy
 	logger := logging.New(cfg, logging.NewTextAdapter(buf))
 
 	bp, err := (&noSettings{}).Blueprint()
