@@ -140,3 +140,38 @@ func TestLineBufferLargeBuffer(t *testing.T) {
 	testutils.Assert(t, cap(*b2) <= 16<<10, "new buffer should not exceed max capacity")
 	b2.Free()
 }
+
+// Reading the buffer returns a copy: it does not consume what was written.
+func TestBufferReadAllKeepsContents(t *testing.T) {
+	buf := NewBuffer()
+	_, err := buf.Write([]byte("hello"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "hello", buf.String())
+	testutils.Equal(t, "hello", buf.String())
+	data, err := buf.ReadAll()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "hello", string(data))
+	testutils.Equal(t, 5, buf.Len())
+	_, err = buf.Write([]byte(" world"))
+	testutils.NoError(t, err)
+	testutils.Equal(t, "hello world", buf.String())
+}
+
+// String and ReadAll hold only a read lock, so they must not modify the buffer.
+func TestBufferReadWhileWriting(t *testing.T) {
+	buf := NewBuffer()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			_, _ = buf.Write([]byte("x"))
+			_ = buf.String()
+		})
+		wg.Go(func() { _ = buf.String() })
+	}
+	wg.Wait()
+	testutils.Equal(t, 8, len(buf.String()))
+}

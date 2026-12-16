@@ -5,7 +5,6 @@ package logging
 
 import (
 	"bytes"
-	"io"
 	"sync"
 )
 
@@ -51,7 +50,7 @@ func (b *Buffer) Read(p []byte) (n int, err error) {
 func (b *Buffer) ReadAll() ([]byte, error) {
 	b.RLock()
 	defer b.RUnlock()
-	return io.ReadAll(&b.buf)
+	return bytes.Clone(b.buf.Bytes()), nil
 }
 
 // Reset clears the buffer's contents, thread-safe.
@@ -74,8 +73,9 @@ func (b *Buffer) Cap() int {
 }
 
 func (b *Buffer) String() string {
-	strb, _ := b.ReadAll()
-	return string(strb)
+	b.RLock()
+	defer b.RUnlock()
+	return b.buf.String()
 }
 
 // LineBuffer is a pooled byte buffer for adapter developers to efficiently build
