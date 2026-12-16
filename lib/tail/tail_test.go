@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1818,5 +1819,22 @@ func TestTailFileDeliversLineWrittenBeforeWatcherAttached(t *testing.T) {
 			}
 			testutils.Equal(t, strings.Join(tt.want, ","), strings.Join(got, ","))
 		})
+	}
+}
+
+type readOnly struct{ r io.Reader }
+
+func (o readOnly) Read(p []byte) (int, error) { return o.r.Read(p) }
+
+func TestTailReaderHugeNOnPlainReader(t *testing.T) {
+	for _, n := range []int{math.MaxInt, 1 << 40} {
+		var got []string
+		for l, err := range TailReader(context.Background(), readOnly{strings.NewReader("a\nb\n")}, n) {
+			if !testutils.NoError(t, err) {
+				return
+			}
+			got = append(got, l)
+		}
+		testutils.Assert(t, slices.Equal(got, []string{"a", "b"}), "got %q", got)
 	}
 }

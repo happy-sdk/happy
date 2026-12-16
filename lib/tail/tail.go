@@ -711,7 +711,7 @@ func TailReader(ctx context.Context, r io.Reader, n int) iter.Seq2[string, error
 		var lines []string
 		if n >= 0 {
 			// Buffer last n lines in memory
-			lines = slices.Grow(lines, n) // Pre-allocate for efficiency
+			lines = slices.Grow(lines, min(n, 1024)) // capped: n is the caller's request, not the input size
 			for scanner.Scan() {
 				lines = append(lines, scanner.Text())
 				if len(lines) > n {
