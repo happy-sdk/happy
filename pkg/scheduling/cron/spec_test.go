@@ -328,3 +328,25 @@ func TestScheduleSpecNilLocation(t *testing.T) {
 	testutils.Assert(t, got.Equal(want), "Next = %v, want %v", got, want)
 	testutils.Assert(t, got.Location() == zone, "Next location = %v, want %v", got.Location(), zone)
 }
+
+func TestNextHalfHourDST(t *testing.T) {
+	loc, err := time.LoadLocation("Australia/Lord_Howe")
+	if err != nil {
+		t.Skip("tzdata for Australia/Lord_Howe not available")
+	}
+	runs := []struct {
+		spec       string
+		from, want time.Time
+	}{
+		{"*/15 3 * 10 0", time.Date(2026, 9, 17, 21, 1, 0, 0, loc), time.Date(2026, 10, 4, 3, 0, 0, 0, loc)},
+		{"0 3 15 10 0", time.Date(2026, 10, 3, 19, 45, 0, 0, loc), time.Date(2026, 10, 4, 3, 0, 0, 0, loc)},
+	}
+	for _, c := range runs {
+		sched, err := ParseStandard("CRON_TZ=Australia/Lord_Howe " + c.spec)
+		if !testutils.NoError(t, err) {
+			return
+		}
+		got := sched.Next(c.from)
+		testutils.Assert(t, got.Equal(c.want), "%s from %v: got %v, want %v", c.spec, c.from, got, c.want)
+	}
+}

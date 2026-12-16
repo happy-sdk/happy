@@ -195,7 +195,7 @@ WRAP:
 			added = true
 			t = time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), 0, 0, 0, loc)
 		}
-		t = t.Add(1 * time.Hour)
+		t = stepTo(t, time.Hour, time.Hour)
 		if t.Hour() == 0 {
 			t = s.snapSpecialDay(t, loc)
 			goto WRAP
@@ -208,7 +208,7 @@ WRAP:
 			added = true
 			t = t.Truncate(time.Minute)
 		}
-		t = t.Add(1 * time.Minute)
+		t = stepTo(t, time.Minute, time.Minute)
 		if t.Minute() == 0 {
 			t = s.snapSpecialDay(t, loc)
 			goto WRAP
@@ -588,4 +588,27 @@ func (s *ScheduleSpec) snapSpecialDay(t time.Time, loc *time.Location) time.Time
 		return time.Date(year, month, firstDowOfMonth(year, month, s.Dow&^firstDowBit, loc), 0, 0, 0, 0, loc)
 	}
 	return t
+}
+
+// stepTo advances t by one unit and re-anchors the result to the start of that
+// unit (unit is time.Hour or time.Minute). In zones whose DST change is not a
+// whole hour the step lands off the boundary, and continuing from there would
+// step over the boundary of the following unit. When re-anchoring would not
+// move forward (the start of the unit lies before t) the result is rounded up
+// instead.
+func stepTo(t time.Time, step, unit time.Duration) time.Time {
+	n := t.Add(step)
+	var off time.Duration
+	if unit == time.Hour {
+		off = time.Duration(n.Minute())*time.Minute + time.Duration(n.Second())*time.Second + time.Duration(n.Nanosecond())
+	} else {
+		off = time.Duration(n.Second())*time.Second + time.Duration(n.Nanosecond())
+	}
+	if off == 0 {
+		return n
+	}
+	if a := n.Add(-off); a.After(t) {
+		return a
+	}
+	return n.Add(unit - off)
 }
