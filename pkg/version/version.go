@@ -213,8 +213,13 @@ func Current() Version {
 
 // OfDir returns the version of the git checkout in dir; an empty dir or "."
 // means the working directory. At an exact tag it is the tag, after a tag a
-// Go style pseudo-version based on the next patch version, and with
-// uncommitted changes "+dirty" is appended. A repository without a usable tag
+// Go style pseudo-version, and with uncommitted changes "+dirty" is appended.
+// After a release tag the pseudo-version is based on the next patch version
+// (v1.2.3 gives v1.2.4-0.<time>-<hash>); after a pre-release tag it extends
+// the tag (v1.2.3-rc.1 gives v1.2.3-rc.1.0.<time>-<hash>). Build metadata of
+// the tag is dropped after the tag; at the tag it is kept and a dirty tree adds
+// ".dirty" to it (v1.2.3+meta gives v1.2.3+meta.dirty), so the result stays a
+// valid version. A repository without a usable tag
 // gives "v0.0.1-devel+git.<commit>[.<unix time>][.dirty]". Outside a git
 // repository (or when git is unavailable) it returns the fallback version
 // "v0.0.1-devel+<unix milliseconds>", which embeds the current time and so
@@ -311,7 +316,11 @@ func gitVersion(wd, commit string, modified bool, date string) (v Version, ok bo
 	}
 	if atTag {
 		if modified {
-			baseVersion += "+dirty"
+			if strings.Contains(baseVersion, "+") {
+				baseVersion += ".dirty"
+			} else {
+				baseVersion += "+dirty"
+			}
 		}
 		return Version(baseVersion), true
 	}
@@ -334,7 +343,7 @@ func gitVersion(wd, commit string, modified bool, date string) (v Version, ok bo
 		return "", false
 	}
 
-	s := fmt.Sprintf("%s-0.%s-%s", baseVersion, timestamp, commit12)
+	s := fmt.Sprintf("%s.%s-%s", baseVersion, timestamp, commit12)
 	if modified {
 		s += "+dirty"
 	}
@@ -342,8 +351,8 @@ func gitVersion(wd, commit string, modified bool, date string) (v Version, ok bo
 }
 
 // getLatestTag attempts to get the base version for pseudo-version (matching Go's logic)
-// atTag reports that HEAD is the tag itself, so base is the tag, not an
-// incremented one.
+// atTag reports that HEAD is the tag itself, so base is the tag; otherwise
+// base is the [pseudoBase] of the tag.
 func getLatestTag(wd string) (base string, atTag bool) {
 	if !isGitRepo(wd) {
 		return "", false
@@ -357,8 +366,7 @@ func getLatestTag(wd string) (base string, atTag bool) {
 			if semverIsValid(tag) {
 				// Check if we have commits after this tag
 				if hasCommitsAfterTag(wd, tag) {
-					// Increment patch version (Go's pseudo-version behavior)
-					return incrementPatchVersion(tag), false
+					return pseudoBase(tag), false
 				}
 				return tag, true
 			}
@@ -385,6 +393,20 @@ func hasCommitsAfterTag(wd, tag string) bool {
 	}
 
 	return false
+}
+
+// pseudoBase returns the part of a pseudo-version before ".<time>-<hash>".
+// Build metadata of the tag is dropped. For a release tag it is the next patch
+// version with "-0" (v1.2.3 gives v1.2.4-0); for a pre-release tag it is the tag
+// with ".0" (v1.2.3-rc.1 gives v1.2.3-rc.1.0), as Go's pseudo-versions do.
+func pseudoBase(tag string) string {
+	if i := strings.IndexByte(tag, '+'); i >= 0 {
+		tag = tag[:i]
+	}
+	if semverPrerelease(tag) != "" {
+		return tag + ".0"
+	}
+	return incrementPatchVersion(tag) + "-0"
 }
 
 // incrementPatchVersion increments the patch version of a semver tag
