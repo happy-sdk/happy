@@ -17,6 +17,12 @@
 // prefix: a.log and b.log both rotate into 20261211.log, 20261211.00001.log
 // and so on, and their sequences interleave. Use a distinct [RotatedFilePrefix]
 // per file, e.g. "a." and "b.", to keep them apart.
+//
+// # Rotating on open
+//
+// With [RotateOnOpen] an existing file is rotated when it is opened. Empty
+// files are skipped, as they are by [File.Rotate], so an application that
+// starts and stops without logging does not consume rotated names.
 package rotatefile
 
 import (
@@ -63,6 +69,9 @@ type File struct {
 	filePerm      fs.FileMode
 }
 
+// RotateOnOpen rotates the existing file when it is opened, so that every
+// start of the application begins with a fresh file. An empty file is not
+// rotated, so starts that write nothing leave no rotated files behind.
 func RotateOnOpen() Option {
 	return func(rf *File) error {
 		rf.rotateOnOpen = true
@@ -145,7 +154,7 @@ func Open(name string, opts ...Option) (*File, error) {
 	}
 
 	if file.rotateOnOpen {
-		if err := file.rotate(true); err != nil {
+		if err := file.rotate(); err != nil {
 			return nil, err
 		}
 	}
@@ -217,17 +226,14 @@ func (rf *File) Stat() (fsutils.FileInfo, error) {
 func (rf *File) Rotate() (err error) {
 	rf.mu.Lock()
 	defer rf.mu.Unlock()
-	return rf.rotate(false)
+	return rf.rotate()
 }
 
-func (rf *File) rotate(force bool) (err error) {
-
-	// if file is current file is empty then skip and is not internal force call.
-	if !force {
-		stat, err := fsutils.Stat(filepath.Join(rf.dir, rf.name))
-		if err != nil || stat.Size == 0 {
-			return nil
-		}
+func (rf *File) rotate() (err error) {
+	// An empty (or missing) file is never rotated.
+	stat, err := fsutils.Stat(filepath.Join(rf.dir, rf.name))
+	if err != nil || stat.Size == 0 {
+		return nil
 	}
 
 	// Generate rotated filename based on file's last modification time

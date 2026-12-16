@@ -373,3 +373,55 @@ func TestRotatedFileNameNeverFromZeroTime(t *testing.T) {
 		testutils.Assert(t, strings.Contains(name, time.Now().Format("2006")), "name %q should use current year", name)
 	}
 }
+
+func rotatedNames(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if !testutils.NoError(t, err, "read dir") {
+		t.FailNow()
+	}
+	var names []string
+	for _, e := range entries {
+		if e.Name() != "a.log" {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
+func TestRotateOnOpenSkipsEmptyFile(t *testing.T) {
+	tmpDir := t.TempDir()
+	fpath := filepath.Join(tmpDir, "a.log")
+
+	for i := 0; i < 3; i++ {
+		rf, err := Open(fpath, RotateOnOpen())
+		if !testutils.NoError(t, err, "open") {
+			return
+		}
+		testutils.NoError(t, rf.Close(), "close")
+	}
+	testutils.Equal(t, 0, len(rotatedNames(t, tmpDir)), "empty files must not be rotated")
+}
+
+func TestRotateOnOpenRotatesNonEmptyFile(t *testing.T) {
+	tmpDir := t.TempDir()
+	fpath := filepath.Join(tmpDir, "a.log")
+
+	for i := 0; i < 3; i++ {
+		rf, err := Open(fpath, RotateOnOpen())
+		if !testutils.NoError(t, err, "open") {
+			return
+		}
+		_, err = rf.Write([]byte("data\n"))
+		testutils.NoError(t, err, "write")
+		testutils.NoError(t, rf.Close(), "close")
+		// one rotated file per previous non-empty run
+		testutils.Equal(t, i, len(rotatedNames(t, tmpDir)), "rotated files after cycle")
+	}
+	rf, err := Open(fpath, RotateOnOpen())
+	if !testutils.NoError(t, err, "open") {
+		return
+	}
+	testutils.NoError(t, rf.Close(), "close")
+	testutils.Equal(t, 3, len(rotatedNames(t, tmpDir)), "one rotated file per non-empty cycle")
+}
