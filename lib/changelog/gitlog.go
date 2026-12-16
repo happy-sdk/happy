@@ -136,9 +136,18 @@ func FromCommits(commits []Commit) (*Release, error) {
 		// over following lines until a blank line or another footer.
 		var breaking []string
 		inBreaking := false
+		// headerSubject is the subject of the commit's first conventional
+		// header; it stands in for a BREAKING CHANGE footer without text.
+		var headerSubject string
 		endBreaking := func() {
 			if inBreaking {
-				release.AddBreakingChange(commit.shortHash, commit.longHash, commit.author, strings.Join(breaking, " "))
+				text := strings.TrimSpace(strings.Join(breaking, " "))
+				if text == "" {
+					text = headerSubject
+				}
+				if text != "" {
+					release.AddBreakingChange(commit.shortHash, commit.longHash, commit.author, text)
+				}
 			}
 			breaking, inBreaking = nil, false
 		}
@@ -183,7 +192,10 @@ func FromCommits(commits []Commit) (*Release, error) {
 				// Add the previous entry
 				flush()
 				// Start a new entry
-				currentType, currentScope, currentSubject = matches[1], matches[2], matches[4]
+				currentType, currentScope, currentSubject = matches[1], matches[2], strings.TrimSpace(matches[4])
+				if headerSubject == "" {
+					headerSubject = currentSubject
+				}
 				currentBang = matches[3] == "!"
 			} else if currentSubject != "" {
 				// Wrapped subject line

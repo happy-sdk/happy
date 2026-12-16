@@ -230,3 +230,30 @@ func TestFromCommitsBuildAndCapitalisedType(t *testing.T) {
 		})
 	}
 }
+
+func TestFromCommitsBareBreakingUsesHeaderSubject(t *testing.T) {
+	for _, msg := range []string{
+		"feat: a\n\nBREAKING CHANGE:\n",
+		"feat: a\n\nBREAKING CHANGE: ",
+	} {
+		r, err := FromCommits([]Commit{NewCommit("abc1234", "abc1234full", "Jane", msg)})
+		if !testutils.NoError(t, err) {
+			return
+		}
+		if !testutils.Equal(t, 1, len(r.Breaking()), "breaking count for %q", msg) {
+			return
+		}
+		testutils.Equal(t, "a", r.Breaking()[0].Subject, "breaking subject for %q", msg)
+	}
+}
+
+func TestFromCommitsSubjectTrimmed(t *testing.T) {
+	r, err := FromCommits([]Commit{NewCommit("abc1234", "abc1234full", "Jane", "feat:  a  ")})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	if !testutils.Equal(t, 1, len(r.Entries()), "entry count") {
+		return
+	}
+	testutils.Equal(t, "a", r.Entries()[0].Subject, "subject")
+}
