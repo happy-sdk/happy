@@ -630,3 +630,31 @@ func TestRunnerSubtaskSkipDescriptionWhenDependencyFailed(t *testing.T) {
 	}
 	testutils.Assert(t, found, "expected skipped subtask to be described as 'dependency not satisfied', got: %q", got)
 }
+
+func TestRunnerParentKeepsWorseOwnState(t *testing.T) {
+	tests := []struct {
+		name                   string
+		parent, child          func(string) Result
+		warnings, skips, infos int
+	}{
+		{"warn parent, skipped child", Warn, Skip, 1, 1, 0},
+		{"warn parent, info child", Warn, Info, 1, 0, 1},
+		{"notice parent, info child", Notice, Info, 0, 0, 1},
+		{"success parent, skipped child", Success, Skip, 0, 2, 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := New("root")
+			tr.Add("parent", func(ex *Executor) Result {
+				ex.Subtask("child", func(ex *Executor) Result { return tc.child("c") })
+				return tc.parent("p")
+			})
+			final := newRunnerWithHeadlessProgram(t, tr, func(p *tea.Program) {
+				tr.executeTasks(os.Stdout)
+			})
+			testutils.Equal(t, tc.warnings, final.warnings, "warnings")
+			testutils.Equal(t, tc.skips, final.skipped, "skipped")
+			testutils.Equal(t, tc.infos, final.infos, "infos")
+		})
+	}
+}
