@@ -6,6 +6,7 @@ package options
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -358,5 +359,17 @@ func TestExtendSealConcurrent(t *testing.T) {
 		if extendErr != nil {
 			testutils.Assert(t, errors.Is(extendErr, ErrOptions), "extend error %v", extendErr)
 		}
+	}
+}
+
+func TestNewInvalidNameErrorShowsName(t *testing.T) {
+	for _, name := range []string{"a\x00b", "a\nb"} {
+		spec, err := New(name)
+		testutils.Assert(t, spec == nil, "spec must be nil for %q", name)
+		if !testutils.ErrorIs(t, err, ErrOptions) {
+			continue
+		}
+		testutils.Assert(t, strings.Contains(err.Error(), fmt.Sprintf("name %q", name)),
+			"error %q must contain the quoted name %q", err.Error(), name)
 	}
 }

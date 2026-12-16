@@ -113,10 +113,11 @@ var OptionValidatorNotEmpty ValueValidator = func(opt Option) error {
 // keys when it is merged with Spec.Extend. It returns an error wrapping
 // ErrOptions if the name is invalid or any option spec is rejected by Add.
 func New(name string, opts ...*OptionSpec) (spec *Spec, err error) {
-	name, err = vars.ParseKey(name)
+	parsed, err := vars.ParseKey(name)
 	if err != nil {
 		return nil, fmt.Errorf("%w: name %q is invalid, err: %w", ErrOptions, name, err)
 	}
+	name = parsed
 	spec = &Spec{
 		opts: &Options{
 			name:       name,
