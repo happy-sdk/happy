@@ -294,7 +294,10 @@ func ResolveAddress(sess *session.Context, s string) (string, error) {
 
 func resolveAddress(hostaddr *address.Address, s string) (string, error) {
 	addr, err := hostaddr.ResolveService(s)
-	return addr.String(), err
+	if err != nil {
+		return "", err
+	}
+	return addr.String(), nil
 }
 
 // cancel is used internally to cancel loading
