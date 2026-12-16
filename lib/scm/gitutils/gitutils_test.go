@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	git "github.com/go-git/go-git/v6"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 // initRepo creates a real, structurally valid (non-bare) git repository at
@@ -87,6 +89,47 @@ func TestFindRepositoryRoot(t *testing.T) {
 		}
 		if gotRoot != wantRoot {
 			t.Errorf("expected root %s, got %s", wantRoot, gotRoot)
+		}
+	})
+
+	t.Run("resolves to the worktree root from inside the .git directory", func(t *testing.T) {
+		root := t.TempDir()
+		initRepo(t, root)
+		wantRoot, err := filepath.EvalSymlinks(root)
+		if !testutils.NoError(t, err) {
+			return
+		}
+		for _, sub := range []string{".git", filepath.Join(".git", "refs"), filepath.Join(".git", "objects", "pack")} {
+			dir, found, err := FindRepositoryRoot(filepath.Join(root, sub))
+			if !testutils.NoError(t, err, sub) {
+				return
+			}
+			if !testutils.Assert(t, found, "%s: expected to find the repository root", sub) {
+				return
+			}
+			gotRoot, err := filepath.EvalSymlinks(dir)
+			if !testutils.NoError(t, err, sub) {
+				return
+			}
+			testutils.Equal(t, wantRoot, gotRoot, sub)
+		}
+	})
+
+	t.Run("a bare repository resolves to itself", func(t *testing.T) {
+		bare := filepath.Join(t.TempDir(), "project.git")
+		_, err := git.PlainInit(bare, true)
+		if !testutils.NoError(t, err) {
+			return
+		}
+		for _, sub := range []string{"", "refs"} {
+			dir, found, err := FindRepositoryRoot(filepath.Join(bare, sub))
+			if !testutils.NoError(t, err, sub) {
+				return
+			}
+			if !testutils.Assert(t, found, "%q: expected a bare repository to be found", sub) {
+				return
+			}
+			testutils.Equal(t, bare, dir, sub)
 		}
 	})
 

@@ -52,13 +52,19 @@ func IsRepository(path string) bool {
 // Starting at wd, this function ascends parent directories until it finds a
 // ".git" directory. If found, it returns that directory and found=true.
 // If no repository is detected, it returns the original wd and found=false.
+//
+// A wd at or below a repository's ".git" directory (for example in a git
+// hook) resolves to the worktree root, not to the ".git" directory. A bare
+// repository, whose directory is not named ".git", resolves to itself.
 func FindRepositoryRoot(wd string) (dir string, found bool, err error) {
 	dir, err = filepath.Abs(wd)
 	if err != nil {
 		return wd, false, err
 	}
 	for {
-		if IsRepository(dir) {
+		// go-git opens a ".git" directory as a bare repository. It is the
+		// metadata of the worktree above it, not a repository root itself.
+		if filepath.Base(dir) != ".git" && IsRepository(dir) {
 			return dir, true, nil
 		}
 		parent := filepath.Dir(dir)
