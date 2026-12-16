@@ -20,10 +20,12 @@ var (
 
 type TableOption func(*Table)
 
-// TableTitle sets the table title
+// TableTitle sets the table title. Like cells, the title is single-line: line
+// breaks (\n, \r) and tabs are replaced with a single space. This applies to
+// root and appended child tables.
 func TableTitle(title string) TableOption {
 	return func(t *Table) {
-		t.title = title
+		t.title = cellReplacer.Replace(title)
 	}
 }
 

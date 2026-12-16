@@ -534,3 +534,26 @@ func TestTableAppendSelfIgnored(t *testing.T) {
 		t.Fatal("String hangs after appending a table to itself")
 	}
 }
+
+func TestTable_TitleIsSingleLine(t *testing.T) {
+	const title = "a\nb\r\nc\td"
+	root := NewTable(TableTitle(title))
+	root.AddRow("x", "y")
+	child := NewTable(TableTitle(title))
+	child.AddRow("p", "q")
+	root.Append(child)
+
+	out := root.String()
+	testutils.Assert(t, !strings.ContainsAny(out, "\r\t"), "output must not contain \\r or \\t")
+	testutils.Assert(t, strings.Contains(out, "a b c d"), "title should have breaks replaced by spaces")
+	testutils.Equal(t, 2, strings.Count(out, "a b c d"), "title of root and child")
+
+	var width int
+	for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
+		w := utf8.RuneCountInString(line)
+		if width == 0 {
+			width = w
+		}
+		testutils.Equal(t, width, w, "line width of %q", line)
+	}
+}
