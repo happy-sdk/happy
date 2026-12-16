@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -500,5 +501,36 @@ func TestTableBatchMatchesDirectAdd(t *testing.T) {
 		b.Batch(bo)
 
 		testutils.Equal(t, a.String(), b.String(), "skipEmptyRows=%v", skip)
+	}
+}
+
+func TestTableAppendNilIgnored(t *testing.T) {
+	want := NewTable()
+	want.AddRow("a")
+
+	c := NewTable()
+	c.AddRow("a")
+	c.Append(nil)
+	var typedNil *Table
+	c.Append(typedNil)
+
+	testutils.Equal(t, want.String(), c.String(), "nil child must not change output")
+}
+
+func TestTableAppendSelfIgnored(t *testing.T) {
+	want := NewTable()
+	want.AddRow("a")
+
+	c := NewTable()
+	c.AddRow("a")
+	c.Append(c)
+
+	done := make(chan string, 1)
+	go func() { done <- c.String() }()
+	select {
+	case got := <-done:
+		testutils.Equal(t, want.String(), got, "self append must not change output")
+	case <-time.After(10 * time.Second):
+		t.Fatal("String hangs after appending a table to itself")
 	}
 }

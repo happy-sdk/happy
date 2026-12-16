@@ -154,8 +154,17 @@ func (t *Table) AddDivider() {
 	t.dividers[len(t.rows)] = struct{}{}
 }
 
-// Append adds a child table
+// Append adds a child table, rendered below the rows of t inside the same
+// frame. A nil child and t itself are ignored.
+//
+// Append does not detect longer cycles (a appended to b and b appended to a):
+// rendering such tables recurses without end or deadlocks, so a child must
+// never contain its parent. The child is held by reference, later changes to
+// it show up in t.
 func (t *Table) Append(child *Table) {
+	if child == nil || child == t {
+		return
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.children = append(t.children, child)
