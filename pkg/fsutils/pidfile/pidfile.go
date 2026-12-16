@@ -40,7 +40,7 @@ func New(name string, pid int, perm os.FileMode) (*File, error) {
 
 	if pidlen, err := fmt.Fprint(pf, pid); err != nil {
 		_ = pf.Remove()
-		return nil, fmt.Errorf("%w: set pid: %s", Error, err.Error())
+		return nil, fmt.Errorf("%w: set pid: %w", Error, err)
 	} else if err = pf.Truncate(int64(pidlen)); err != nil {
 		_ = pf.Remove()
 		return nil, fmt.Errorf("%w: truncate pidfile: %w", Error, err)
