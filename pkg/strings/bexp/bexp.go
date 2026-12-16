@@ -17,6 +17,11 @@
 //
 // Any incorrectly formed brace expansion is left unchanged.
 //
+// Limits: a pattern whose brace groups nest deeper than 256 levels, or whose
+// expansion exceeds one million results, is returned unchanged as a whole.
+// Parse time grows faster than linearly with nesting depth, so the depth
+// limit keeps a hostile pattern from blocking a goroutine.
+//
 // More info about Bash Brace Expansion can be found at
 // https://www.gnu.org/software/bash/manual/html_node/Brace-Expansion.html
 package bexp
@@ -61,6 +66,13 @@ var (
 // memory use bounded.
 const maxSequenceExpansion = 1_000_000
 
+// maxNestingDepth caps how deeply brace groups may be nested. Parse time and
+// call stack depth grow with nesting, so a pattern of a few tens of KB such
+// as "{a,{a,{a,...b}}}" could block for seconds. A pattern nested deeper than
+// this is left unchanged, like any other over-limit pattern. Realistic use
+// nests a handful of levels.
+const maxNestingDepth = 256
+
 const (
 	// token version.
 	tv        = "\u0000v3"
@@ -95,7 +107,12 @@ func Parse(expr string) []string {
 		expr = "\\{\\}" + expr[2:]
 	}
 
-	expanded, ok := expand(escapeBraces(expr), true)
+	escaped := escapeBraces(expr)
+	if nestingDepth(escaped) > maxNestingDepth {
+		return []string{expr}
+	}
+
+	expanded, ok := expand(escaped, true)
 	if !ok {
 		// over the result limit: leave the whole pattern unchanged
 		return []string{expr}
@@ -106,6 +123,24 @@ func Parse(expr string) []string {
 		return []string{""}
 	}
 	return res
+}
+
+// nestingDepth returns the deepest level of open braces in an escaped string.
+// Unmatched closing braces do not lower the level below zero.
+func nestingDepth(str string) int {
+	depth, deepest := 0, 0
+	for i := 0; i < len(str); i++ {
+		switch str[i] {
+		case '{':
+			depth++
+			deepest = max(deepest, depth)
+		case '}':
+			if depth > 0 {
+				depth--
+			}
+		}
+	}
+	return deepest
 }
 
 // ParseValid is for convienience to get errors on input:

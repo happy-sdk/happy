@@ -38,3 +38,35 @@ func TestParseManyGroupsBeforeStrayClose(t *testing.T) {
 		t.Fatal("Parse did not finish in time")
 	}
 }
+
+func deepCommaGroups(n int) string {
+	return strings.Repeat("{a,", n) + "b" + strings.Repeat("}", n)
+}
+
+// Nested comma groups must not make Parse spend seconds on a small result.
+func TestParseDeeplyNestedCommaGroups(t *testing.T) {
+	const n = 16000
+	pattern := deepCommaGroups(n)
+	done := make(chan []string, 1)
+	go func() { done <- Parse(pattern) }()
+	select {
+	case got := <-done:
+		// above the nesting limit the pattern is left unchanged
+		testutils.EqualAny(t, []string{pattern}, got)
+	case <-time.After(5 * time.Second):
+		t.Fatal("Parse did not finish in time")
+	}
+}
+
+func TestParseNestingDepthLimit(t *testing.T) {
+	at := Parse(deepCommaGroups(maxNestingDepth))
+	testutils.Equal(t, maxNestingDepth+1, len(at))
+	testutils.Equal(t, "b", at[maxNestingDepth])
+
+	over := deepCommaGroups(maxNestingDepth + 1)
+	testutils.EqualAny(t, []string{over}, Parse(over))
+
+	// escaped braces do not nest
+	esc := strings.Repeat("\\{", maxNestingDepth+10) + "{a,b}"
+	testutils.Equal(t, 2, len(Parse(esc)))
+}
