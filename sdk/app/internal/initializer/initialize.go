@@ -521,10 +521,13 @@ func (init *Initializer) initBasePaths() error {
 		return err
 	}
 
+	// The config location is also needed when persistent configuration is
+	// disabled: the single runtime profile is resolved relative to it, but
+	// nothing is created there.
+	if err := init.opts.Set("app.fs.path.config", appConfigDir); err != nil {
+		return err
+	}
 	if !init.defaults.configDisabled {
-		if err := init.opts.Set("app.fs.path.config", appConfigDir); err != nil {
-			return err
-		}
 		pidsDir := filepath.Join(stateDir, "pids")
 		_, err = os.Stat(pidsDir)
 		if errors.Is(err, fs.ErrNotExist) {

@@ -537,8 +537,8 @@ func (init *Initializer) configureProfile() (err error) {
 
 			// Check if loading other than default profile
 			if currentProfileName != defaultProfileName {
-				// When custom profiles are not allowed check if current profile is allowed
-				if init.defaults.configAllowCustomProfiles {
+				// When custom profiles are not allowed the profile must be one of the provided ones
+				if !init.defaults.configAllowCustomProfiles {
 					if !slices.Contains(init.defaults.configAdditionalProfiles, currentProfileName) {
 						return fmt.Errorf("%w: profile %q is not allowed", Error, currentProfileName)
 					}
@@ -580,14 +580,14 @@ func (init *Initializer) configureProfile() (err error) {
 			defaultProfiles = append(defaultProfiles, init.defaults.configAdditionalProfiles...)
 
 			for _, dp := range defaultProfiles {
-				if !profileExists(dp) && (dp == defaultProfileName) {
-					err := init.utilMkdir("create default profile directory", filepath.Join(profilesDir, dp), 0700)
+				if !profileExists(dp) {
+					err := init.utilMkdir("create profile directory", filepath.Join(profilesDir, dp), 0700)
 					if err == nil {
-						err = init.utilWriteFile("write default profile preferences", filepath.Join(profilesDir, dp, prefFilename), []byte{}, 0600)
+						err = init.utilWriteFile("write profile preferences", filepath.Join(profilesDir, dp, prefFilename), []byte{}, 0600)
 					}
 					if err != nil {
 						if !degradable(err) {
-							return fmt.Errorf("%w: failed to create default profile %s", Error, err)
+							return fmt.Errorf("%w: failed to create profile %q: %s", Error, dp, err)
 						}
 						// Config location is not writable (read-only or missing home):
 						// run with the profile defaults, nothing is saved.
@@ -599,9 +599,11 @@ func (init *Initializer) configureProfile() (err error) {
 						goto LoadProfile
 					}
 					init.log.Log(context.Background(), logging.LevelHappy.Level(),
-						"created default profile", slog.String("profile", dp))
-					if err := init.opts.Set("app.firstrun", true); err != nil {
-						return err
+						"created profile", slog.String("profile", dp))
+					if dp == defaultProfileName {
+						if err := init.opts.Set("app.firstrun", true); err != nil {
+							return err
+						}
 					}
 				}
 			}
