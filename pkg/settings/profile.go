@@ -139,6 +139,10 @@ func (p *Profile) Set(key string, val any) (err error) {
 		return fmt.Errorf("%w: key(%s) %s", ErrProfile, key, err.Error())
 	}
 
+	if p.schema.settings[key].Required && setting.vv.String() == "" {
+		return fmt.Errorf("%w: required setting %s must not be empty", ErrProfile, key)
+	}
+
 	for _, v := range p.schema.settings[key].validators {
 		if err := v.fn(setting); err != nil {
 			return err
@@ -186,6 +190,10 @@ func (p *Profile) ValidatePreference(key string, val any) (err error) {
 	setting.vv, err = vars.NewAs(key, val, true, vars.Kind(setting.kind))
 	if err != nil {
 		return fmt.Errorf("%w: key(%s) %s", ErrProfile, key, err.Error())
+	}
+
+	if p.schema.settings[key].Required && setting.vv.String() == "" {
+		return fmt.Errorf("%w: required setting %s must not be empty", ErrProfile, key)
 	}
 
 	for _, v := range p.schema.settings[key].validators {

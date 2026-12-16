@@ -104,3 +104,37 @@ func TestProfileRequiredSatisfied(t *testing.T) {
 	_, err = schema.Profile("p", prefs)
 	testutils.NoError(t, err)
 }
+
+type requiredMutableSettings struct {
+	Name String `key:"name,save" default:"x" required:"true" mutation:"mutable"`
+	Opt  String `key:"opt,save" default:"y" mutation:"mutable"`
+}
+
+func (s *requiredMutableSettings) Blueprint() (*Blueprint, error) { return New(s) }
+
+func TestProfileRejectsEmptyRequired(t *testing.T) {
+	b, err := New(&requiredMutableSettings{})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	schema, err := b.Schema("test.module", version.Version("v1.0.0"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	p, err := schema.Profile("p", nil)
+	if !testutils.NoError(t, err) {
+		return
+	}
+
+	testutils.ErrorIs(t, p.Set("name", ""), ErrProfile)
+	testutils.ErrorIs(t, p.ValidatePreference("name", ""), ErrProfile)
+	testutils.Equal(t, "x", p.Get("name").Value().String())
+	testutils.Assert(t, !p.Changed(), "profile must stay unchanged")
+
+	// Non-required settings still accept an empty value.
+	testutils.NoError(t, p.ValidatePreference("opt", ""))
+	if testutils.NoError(t, p.Set("opt", "")) {
+		testutils.Equal(t, "", p.Get("opt").Value().String())
+		testutils.Assert(t, p.Changed(), "empty optional value is a change")
+	}
+}
