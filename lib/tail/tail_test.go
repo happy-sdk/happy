@@ -25,7 +25,7 @@ import (
 
 // fakeWatcher is a fully controllable fsWatcher: tests send exactly the
 // events/errors they want, deterministically, instead of racing against real
-// filesystem event timing. attached closes on the first Add() call, so a
+// filesystem event timing. attached closes when TailFile first polls Events() (after Add and the read that follows it), so a
 // test can wait for TailFile to have actually reached (and passed) its
 // initial Seek-to-end/watcher-attach step before mutating the file and
 // queuing an event - otherwise a mutation made too early is already baked
@@ -59,16 +59,22 @@ func (f *fakeWatcher) Add(string) error {
 	if hook != nil {
 		hook(call)
 	}
-	f.attachedOnce.Do(func() { close(f.attached) })
 	if failNow {
+		f.attachedOnce.Do(func() { close(f.attached) })
 		return errors.New("add failure")
 	}
 	return nil
 }
 
-func (f *fakeWatcher) Close() error                  { return nil }
-func (f *fakeWatcher) Events() <-chan fsnotify.Event { return f.events }
-func (f *fakeWatcher) Errors() <-chan error          { return f.errors }
+func (f *fakeWatcher) Close() error { return nil }
+
+// Events is first called when TailFile enters its event loop, i.e. after the
+// post-Add read of the file; only then is it safe for tests to mutate it.
+func (f *fakeWatcher) Events() <-chan fsnotify.Event {
+	f.attachedOnce.Do(func() { close(f.attached) })
+	return f.events
+}
+func (f *fakeWatcher) Errors() <-chan error { return f.errors }
 
 // withFakeWatcher installs fake as TailFile's watcher for the duration of
 // the test.

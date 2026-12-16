@@ -413,6 +413,12 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 		var lastWrite time.Time
 		var lastSize int64 // Track file size
 
+		// Data written between the initial read and watcher.Add produces no
+		// event, so read once more now that the watcher is attached.
+		if !scanTerminated(ctx, currentFile, false, yield) {
+			return
+		}
+
 		// Get initial file size
 		if info, err := currentFile.Stat(); err == nil {
 			lastSize = info.Size()
