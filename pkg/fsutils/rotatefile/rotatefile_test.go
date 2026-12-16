@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -424,4 +425,327 @@ func TestRotateOnOpenRotatesNonEmptyFile(t *testing.T) {
 	}
 	testutils.NoError(t, rf.Close(), "close")
 	testutils.Equal(t, 3, len(rotatedNames(t, tmpDir)), "one rotated file per non-empty cycle")
+}
+
+func TestFileModeOption(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("permission bits differ on windows")
+	}
+	for name, tc := range map[string]struct {
+		mode os.FileMode
+		want os.FileMode
+	}{
+		"explicit": {0o600, 0o600},
+		"default":  {0, DefaultFilePerm},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "a.log")
+			rf, err := Open(p, FileMode(tc.mode))
+			if !testutils.NoError(t, err) {
+				return
+			}
+			defer func() { _ = rf.Close() }()
+			st, err := os.Stat(p)
+			if !testutils.NoError(t, err) {
+				return
+			}
+			// The umask may only remove bits.
+			testutils.Equal(t, os.FileMode(0), st.Mode().Perm()&^tc.want, "no bits beyond the configured mode")
+			testutils.Assert(t, st.Mode().Perm()&0o600 == 0o600, "owner must keep read and write")
+			testutils.Equal(t, tc.want, rf.filePerm)
+		})
+	}
+}
+
+func TestArchiveDirCreatedAndReceivesRotation(t *testing.T) {
+	tmpDir := t.TempDir()
+	archive := filepath.Join(tmpDir, "nested", "archive")
+	rf, err := Open(filepath.Join(tmpDir, "a.log"), ArchiveDir(archive, 0))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	defer func() { _ = rf.Close() }()
+	testutils.Assert(t, fsutils.IsDir(archive), "archive dir must be created by the option")
+	testutils.Equal(t, os.FileMode(DefaultArchivePerm), rf.archivePerm, "zero perm selects the default")
+
+	for i := 0; i < 2; i++ {
+		_, err = rf.Write([]byte("data"))
+		testutils.NoError(t, err)
+		testutils.NoError(t, rf.Rotate())
+	}
+	entries, err := os.ReadDir(archive)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, 2, len(entries), "both rotations land in the archive dir")
+	for _, e := range entries {
+		testutils.HasSuffix(t, e.Name(), ".log")
+		data, err := os.ReadFile(filepath.Join(archive, e.Name()))
+		testutils.NoError(t, err)
+		testutils.Equal(t, "data", string(data))
+	}
+	// Only the live file and the archive tree stay beside it.
+	testutils.Equal(t, 1, len(rotatedNames(t, tmpDir)), "only the nested archive tree besides a.log")
+}
+
+func TestArchiveDirOptionErrors(t *testing.T) {
+	tmpDir := t.TempDir()
+	blocker := filepath.Join(tmpDir, "blocker")
+	if !testutils.NoError(t, os.WriteFile(blocker, []byte("x"), 0o600)) {
+		return
+	}
+	rf, err := Open(filepath.Join(tmpDir, "a.log"), ArchiveDir(filepath.Join(blocker, "archive"), 0o750))
+	testutils.Nil(t, rf)
+	testutils.ErrorIs(t, err, ErrOption)
+}
+
+func TestOpenErrors(t *testing.T) {
+	tmpDir := t.TempDir()
+
+	rf, err := Open(filepath.Join(tmpDir, "missing", "a.log"))
+	testutils.Nil(t, rf)
+	testutils.ErrorIs(t, err, Error)
+	testutils.ErrorIs(t, err, os.ErrNotExist)
+
+	wantErr := errors.New("boom")
+	rf, err = Open(filepath.Join(tmpDir, "a.log"), func(*File) error { return wantErr })
+	testutils.Nil(t, rf)
+	testutils.ErrorIs(t, err, wantErr, "option errors are returned")
+}
+
+func TestOpenFileSeparateDescriptor(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "a.log")
+	rf, err := Open(p)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	defer func() { _ = rf.Close() }()
+	_, err = rf.Write([]byte("hello"))
+	testutils.NoError(t, err)
+
+	f, err := rf.OpenFile(os.O_RDONLY)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	data := make([]byte, 5)
+	n, err := f.Read(data)
+	testutils.NoError(t, err)
+	testutils.Equal(t, "hello", string(data[:n]))
+	testutils.NoError(t, f.Close())
+
+	// The internal descriptor is unaffected by closing the returned one.
+	_, err = rf.Write([]byte("!"))
+	testutils.NoError(t, err)
+
+	testutils.NoError(t, os.Remove(p))
+	f, err = rf.OpenFile(os.O_RDONLY)
+	testutils.Nil(t, f)
+	testutils.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestSELinuxContextClosedFile(t *testing.T) {
+	rf, err := Open(filepath.Join(t.TempDir(), "a.log"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.NoError(t, rf.Close())
+	v, err := rf.SELinuxContext()
+	testutils.Error(t, err, "closed file has no context")
+	testutils.Equal(t, "", v)
+}
+
+func TestSELinuxContextOpenFile(t *testing.T) {
+	rf, err := Open(filepath.Join(t.TempDir(), "a.log"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	defer func() { _ = rf.Close() }()
+	v, err := rf.SELinuxContext()
+	if err != nil {
+		// No SELinux (or not Linux): the error must be the package error.
+		testutils.ErrorIs(t, err, Error)
+		testutils.Equal(t, "", v)
+		return
+	}
+	testutils.NotEqual(t, "", v)
+}
+
+func TestStatAndPreviousRotation(t *testing.T) {
+	rf, err := Open(filepath.Join(t.TempDir(), "a.log"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	defer func() { _ = rf.Close() }()
+	_, err = rf.Write([]byte("12345"))
+	testutils.NoError(t, err)
+
+	st, err := rf.Stat()
+	testutils.NoError(t, err)
+	testutils.Equal(t, int64(5), int64(st.Size))
+	testutils.False(t, rf.PreviousRotation().IsZero(), "baseline previous rotation is set on open")
+
+	born := rf.btime
+	testutils.NoError(t, rf.Rotate())
+	testutils.Equal(t, born, rf.PreviousRotation(), "previous rotation is the birth time of the rotated file")
+	st, err = rf.Stat()
+	testutils.NoError(t, err)
+	testutils.Equal(t, int64(0), int64(st.Size), "new file is empty")
+
+	testutils.NoError(t, rf.Close())
+	_, err = rf.Stat()
+	testutils.ErrorIs(t, err, Error, "stat of a closed file fails")
+}
+
+func TestRotateAtMaxSequence(t *testing.T) {
+	tmpDir := t.TempDir()
+	rf, err := Open(filepath.Join(tmpDir, "a.log"), RotatedFilePrefix("p."))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	defer func() { _ = rf.Close() }()
+	_, err = rf.Write([]byte("one"))
+	testutils.NoError(t, err)
+
+	base := rf.generateRotatedFileName(rf.btime)
+	ext := filepath.Ext(base)
+	last := strings.TrimSuffix(base, ext) + ".99999" + ext
+	if !testutils.NoError(t, os.WriteFile(last, []byte("old"), 0o600)) {
+		return
+	}
+
+	err = rf.Rotate()
+	testutils.ErrorIs(t, err, ErrMaxSequence)
+	testutils.Equal(t, 1, rf.Rotations(), "failed rotation is not counted")
+
+	// The live file stays open and keeps its data.
+	_, err = rf.Write([]byte("two"))
+	testutils.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(tmpDir, "a.log"))
+	testutils.NoError(t, err)
+	testutils.Equal(t, "onetwo", string(data))
+	data, err = os.ReadFile(last)
+	testutils.NoError(t, err)
+	testutils.Equal(t, "old", string(data), "existing rotated file is not overwritten")
+}
+
+func TestRotateJustBelowMaxSequence(t *testing.T) {
+	tmpDir := t.TempDir()
+	rf, err := Open(filepath.Join(tmpDir, "a.log"), RotatedFilePrefix("p."))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	defer func() { _ = rf.Close() }()
+	_, err = rf.Write([]byte("one"))
+	testutils.NoError(t, err)
+
+	base := rf.generateRotatedFileName(rf.btime)
+	ext := filepath.Ext(base)
+	prev := strings.TrimSuffix(base, ext) + ".99998" + ext
+	if !testutils.NoError(t, os.WriteFile(prev, []byte("old"), 0o600)) {
+		return
+	}
+	testutils.NoError(t, rf.Rotate(), "sequence 99999 is still valid")
+	data, err := os.ReadFile(strings.TrimSuffix(base, ext) + ".99999" + ext)
+	testutils.NoError(t, err)
+	testutils.Equal(t, "one", string(data))
+}
+
+func TestWriteAfterRotateFailureAndClose(t *testing.T) {
+	rf, err := Open(filepath.Join(t.TempDir(), "a.log"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.NoError(t, rf.Close())
+	testutils.NoError(t, rf.Close(), "Close is idempotent")
+	n, err := rf.Write([]byte("x"))
+	testutils.ErrorIs(t, err, Error)
+	testutils.Equal(t, 0, n)
+}
+
+// TestConcurrentWriteRotateClose has no assertion on interleaving, only on
+// the invariants that hold for any: no race, no lost bytes from successful
+// writes, and every failed write is the closed-file error.
+func TestConcurrentWriteRotateClose(t *testing.T) {
+	tmpDir := t.TempDir()
+	archive := filepath.Join(tmpDir, "archive")
+	rf, err := Open(filepath.Join(tmpDir, "a.log"), ArchiveDir(archive, 0o750))
+	if !testutils.NoError(t, err) {
+		return
+	}
+
+	const writers, perWriter = 4, 50
+	written := make([]int, writers)
+	var wg sync.WaitGroup
+	for w := 0; w < writers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < perWriter; i++ {
+				if n, err := rf.Write([]byte("line\n")); err == nil {
+					written[w] += n
+				} else if !errors.Is(err, Error) {
+					t.Errorf("unexpected write error: %v", err)
+				}
+			}
+		}()
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 20; i++ {
+			_ = rf.Rotate()
+			_ = rf.Rotations()
+			_, _ = rf.Stat()
+		}
+	}()
+	wg.Wait()
+	testutils.NoError(t, rf.Close())
+
+	total := 0
+	for _, n := range written {
+		total += n
+	}
+	var got int
+	for _, dir := range []string{tmpDir, archive} {
+		entries, err := os.ReadDir(dir)
+		if !testutils.NoError(t, err) {
+			return
+		}
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+			testutils.NoError(t, err)
+			got += len(data)
+		}
+	}
+	testutils.Equal(t, total, got, "every acknowledged byte is in the live or a rotated file")
+}
+
+func TestConcurrentWriteAndClose(t *testing.T) {
+	rf, err := Open(filepath.Join(t.TempDir(), "a.log"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	var wg sync.WaitGroup
+	for w := 0; w < 4; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 100; i++ {
+				if _, err := rf.Write([]byte("x")); err != nil && !errors.Is(err, Error) {
+					t.Errorf("unexpected write error: %v", err)
+				}
+			}
+		}()
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		_ = rf.Close()
+	}()
+	wg.Wait()
+	_, err = rf.Write([]byte("x"))
+	testutils.ErrorIs(t, err, Error)
 }
