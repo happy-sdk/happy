@@ -16,12 +16,12 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"runtime/debug"
 	"slices"
 	"strings"
-	"testing"
 	"unicode"
 )
 
@@ -340,7 +340,9 @@ func reverseDns(u string) string {
 }
 
 // Current returns the happy address of the current application: this host and
-// an instance derived from the main module path (suffixed "-test" under go test).
+// an instance derived from the main module path. The instance is suffixed
+// "-test" when the executable is named like a go test binary (*.test); a test
+// binary renamed with go test -o is not detected. See isTestBinary.
 func Current() (*Address, error) {
 	var name string
 	if info, available := debug.ReadBuildInfo(); available {
@@ -362,11 +364,34 @@ func Current() (*Address, error) {
 	if err != nil {
 		return nil, err
 	}
-	if testing.Testing() && !strings.HasSuffix(name, "-test") {
+	if runningTestBinary() && !strings.HasSuffix(name, "-test") {
 		name += "-test"
 	}
 
 	return FromModule(host, name)
+}
+
+// runningTestBinary reports whether the process is a binary built by
+// go test. See isTestBinary.
+func runningTestBinary() bool {
+	if len(os.Args) == 0 {
+		return false
+	}
+	return isTestBinary(os.Args[0])
+}
+
+// isTestBinary reports whether arg0 names an executable built by go test,
+// which is named <package>.test (<package>.test.exe on Windows). It looks at
+// the name instead of calling testing.Testing so that the testing package is
+// not linked into applications.
+//
+// This is a heuristic: a test binary renamed with go test -o, or one built
+// by other tooling, is not detected, and a regular program that happens to be
+// named *.test is.
+func isTestBinary(arg0 string) bool {
+	base := filepath.Base(arg0)
+	base = strings.TrimSuffix(base, ".exe")
+	return strings.HasSuffix(base, ".test")
 }
 
 // moduleFromFuncName strips the function (and receiver) from a fully
@@ -381,7 +406,8 @@ func moduleFromFuncName(fn string) string {
 }
 
 // CurrentForDepth is like Current but, when build info has no module path,
-// derives the name from the caller d frames up the stack.
+// derives the name from the caller d frames up the stack. The "-test" suffix
+// is applied as in Current.
 func CurrentForDepth(d int) (*Address, error) {
 	var name string
 	if info, available := debug.ReadBuildInfo(); available {
@@ -403,7 +429,7 @@ func CurrentForDepth(d int) (*Address, error) {
 	if err != nil {
 		return nil, err
 	}
-	if testing.Testing() && !strings.HasSuffix(name, "-test") {
+	if runningTestBinary() && !strings.HasSuffix(name, "-test") {
 		name += "-test"
 	}
 	return FromModule(host, name)

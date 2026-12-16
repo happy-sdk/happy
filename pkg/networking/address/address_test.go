@@ -540,3 +540,36 @@ func TestNilAndZeroAddressDoNotPanic(t *testing.T) {
 	}
 	testutils.Equal(t, "example.com", got.Host())
 }
+
+func TestIsTestBinary(t *testing.T) {
+	for _, tc := range []struct {
+		arg0 string
+		want bool
+	}{
+		{"address.test", true},
+		{"/tmp/go-build123/b001/address.test", true},
+		{"address.test.exe", true},
+		{"myapp", false},
+		{"/usr/bin/myapp", false},
+		{"myapp.exe", false},
+		{"address.test-renamed", false},
+		{"", false},
+	} {
+		testutils.Equal(t, tc.want, isTestBinary(tc.arg0), tc.arg0)
+	}
+}
+
+// TestCurrentAppliesTestSuffix runs under go test, whose binary is named
+// *.test, so the instance must carry the -test suffix.
+func TestCurrentAppliesTestSuffix(t *testing.T) {
+	a, err := Current()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Assert(t, strings.HasSuffix(a.Instance(), "-test"), a.Instance())
+	d, err := CurrentForDepth(1)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Assert(t, strings.HasSuffix(d.Instance(), "-test"), d.Instance())
+}
