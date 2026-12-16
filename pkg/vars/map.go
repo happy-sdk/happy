@@ -254,18 +254,15 @@ func (m *Map) Range(f func(v Variable) bool) {
 	}
 }
 
-// ToBytes returns []byte containing
-// key = "value"\n.
+// ToBytes returns a newly allocated []byte containing one
+// key=value\n line per variable.
 func (m *Map) ToBytes() []byte {
-	s := m.ToKeyValSlice()
-
-	p := getParser()
-	defer p.free()
-
-	for _, line := range s {
-		p.fmt.string(line + "\n")
+	var buf []byte
+	for _, line := range m.ToKeyValSlice() {
+		buf = append(buf, line...)
+		buf = append(buf, '\n')
 	}
-	return p.buf
+	return buf
 }
 
 // ToKeyValSlice produces []string slice of strings in format key = "value".
@@ -517,18 +514,15 @@ func (m *ReadOnlyMap) Range(f func(v Variable) bool) {
 	}
 }
 
-// ToBytes returns []byte containing
-// key = "value"\n.
+// ToBytes returns a newly allocated []byte containing one
+// key=value\n line per variable.
 func (m *ReadOnlyMap) ToBytes() []byte {
-	s := m.ToKeyValSlice()
-
-	p := getParser()
-	defer p.free()
-
-	for _, line := range s {
-		p.fmt.string(line + "\n")
+	var buf []byte
+	for _, line := range m.ToKeyValSlice() {
+		buf = append(buf, line...)
+		buf = append(buf, '\n')
 	}
-	return p.buf
+	return buf
 }
 
 // ToKeyValSlice produces []string slice of strings in format key = "value".
