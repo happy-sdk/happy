@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -201,4 +202,86 @@ func TestPIDValidContent(t *testing.T) {
 		testutils.NoError(t, err)
 		testutils.Equal(t, 12345, pid)
 	}
+}
+
+func TestNewExistingFileKeepsContent(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "x.pid")
+	if !testutils.NoError(t, os.WriteFile(p, []byte("4242"), 0600)) {
+		return
+	}
+	pf, err := New(p, 1, 0600)
+	testutils.Error(t, err, "O_EXCL must refuse an existing file")
+	testutils.Nil(t, pf)
+	testutils.Assert(t, errors.Is(err, Error), "error must wrap Error")
+	testutils.Assert(t, errors.Is(err, os.ErrExist), "error must wrap os.ErrExist")
+	data, rerr := os.ReadFile(p)
+	testutils.NoError(t, rerr)
+	testutils.Equal(t, "4242", string(data), "existing file must be left alone")
+}
+
+func TestNewSecondWhileLocked(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "x.pid")
+	pf, err := New(p, 777, 0600)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	defer func() { _ = pf.Remove() }()
+
+	second, err := New(p, 888, 0600)
+	testutils.Error(t, err)
+	testutils.Nil(t, second)
+	testutils.Assert(t, errors.Is(err, os.ErrExist), "second New must fail with exist error")
+
+	pid, err := pf.PID()
+	testutils.NoError(t, err)
+	testutils.Equal(t, 777, pid, "failed New must not touch the held pidfile")
+}
+
+func TestNewInMissingDir(t *testing.T) {
+	pf, err := New(filepath.Join(t.TempDir(), "missing", "x.pid"), 1, 0600)
+	testutils.Nil(t, pf)
+	testutils.Assert(t, errors.Is(err, Error), "error must wrap Error")
+	testutils.Assert(t, errors.Is(err, os.ErrNotExist), "error must wrap os.ErrNotExist")
+}
+
+func TestRemoveAfterUnlock(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "x.pid")
+	pf, err := New(p, 0, 0600)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.NoError(t, pf.Unlock())
+	testutils.NoError(t, pf.Remove(), "Remove after Unlock must succeed")
+	_, err = os.Stat(p)
+	testutils.Assert(t, os.IsNotExist(err), "pidfile must be gone")
+	// The file is closed by Remove.
+	testutils.Error(t, pf.Close(), "file must already be closed")
+}
+
+func TestPIDOversizedContent(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "x.pid")
+	if !testutils.NoError(t, os.WriteFile(p, []byte(strings.Repeat("1", 64)), 0600)) {
+		return
+	}
+	pf, err := Open(p)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	defer func() { _ = pf.Close() }()
+	pid, err := pf.PID()
+	testutils.Error(t, err, "content longer than the read limit is not a pid")
+	testutils.Equal(t, 0, pid)
+}
+
+func TestPIDOnClosedFile(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "x.pid")
+	pf, err := New(p, 5, 0600)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.NoError(t, pf.Close())
+	pid, err := pf.PID()
+	testutils.Error(t, err)
+	testutils.Assert(t, errors.Is(err, Error), "error must wrap Error")
+	testutils.Equal(t, 0, pid)
 }
