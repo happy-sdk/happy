@@ -297,3 +297,16 @@ func TestRemoveAfterClose(t *testing.T) {
 	testutils.Assert(t, os.IsNotExist(err), "pidfile must be gone")
 }
 
+
+func TestPIDReadError(t *testing.T) {
+	// A directory can be opened and seeked, but not read.
+	pf, err := Open(t.TempDir())
+	if !testutils.NoError(t, err) {
+		return
+	}
+	defer func() { _ = pf.Close() }()
+	pid, err := pf.PID()
+	testutils.Error(t, err)
+	testutils.Assert(t, errors.Is(err, Error), "error must wrap Error")
+	testutils.Equal(t, 0, pid)
+}
