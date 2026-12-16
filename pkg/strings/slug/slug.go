@@ -21,14 +21,16 @@ var (
 	invalidCharsRe = regexp.MustCompile(`[^a-z0-9-]+`)
 )
 
-// foldDiacritics maps common Latin letters with diacritical marks (from the
-// Latin-1 Supplement, Latin Extended-A and the Romanian letters of Latin
-// Extended-B) to their plain
+// foldDiacritics maps Latin letters with diacritical marks to their plain
 // ASCII equivalent, so e.g. "héllo" becomes "hello" instead of being
-// silently dropped by the ASCII-only filter applied afterwards. Scripts
-// with no Latin transliteration (e.g. CJK, Cyrillic, Arabic) are not
-// covered, and their characters are dropped -- consistent with most
-// lightweight slug generators, which don't attempt full romanization.
+// silently dropped by the ASCII-only filter applied afterwards. It covers
+// the Latin-1 Supplement, Latin Extended-A and the Romanian letters of Latin
+// Extended-B. Further Latin letters (the rest of Latin Extended-B and -C,
+// Latin Extended Additional including Vietnamese, long s, capital eszett,
+// ligatures and fullwidth Latin) are listed in foldExtra. Scripts with no
+// Latin transliteration (e.g. CJK, Cyrillic, Arabic) are not covered, and
+// their characters are dropped -- consistent with most lightweight slug
+// generators, which don't attempt full romanization.
 var foldDiacritics = map[rune]string{
 	'À': "a", 'Á': "a", 'Â': "a", 'Ã': "a", 'Ä': "a", 'Å': "a", 'Ā': "a", 'Ă': "a", 'Ą': "a",
 	'à': "a", 'á': "a", 'â': "a", 'ã': "a", 'ä': "a", 'å': "a", 'ā': "a", 'ă': "a", 'ą': "a",
@@ -75,14 +77,16 @@ var foldDiacritics = map[rune]string{
 }
 
 // Create generates a URL-safe, hyphen-separated slug from the provided
-// string: it lowercases the input, transliterates common Latin diacritics
-// (e.g. "é" -> "e") to ASCII, folds whitespace and any run of hyphens or
+// string: it lowercases the input, transliterates Latin letters with
+// diacritics (e.g. "é" -> "e", "ệ" -> "e"), the ligatures ﬀ–ﬆ, long s, ẞ
+// and fullwidth Latin letters and digits to ASCII (see foldDiacritics and
+// foldExtra for the exact set), drops combining marks, folds whitespace and any run of hyphens or
 // underscores into a single hyphen, strips any remaining character that
 // isn't a lowercase ASCII letter, digit, or hyphen, and trims leading or
 // trailing hyphens.
 //
-// Characters from scripts with no Latin transliteration (e.g. CJK,
-// Cyrillic, Arabic) are dropped; if input consists entirely of such
+// Letters outside the folded set, such as characters from scripts with no
+// Latin transliteration (e.g. CJK, Cyrillic, Arabic), are dropped; if input consists entirely of such
 // characters, Create returns "".
 func Create(input string) string {
 	var b strings.Builder
@@ -95,6 +99,10 @@ func Create(input string) string {
 			continue
 		}
 		if folded, ok := foldDiacritics[r]; ok {
+			b.WriteString(folded)
+			continue
+		}
+		if folded, ok := foldExtra[r]; ok {
 			b.WriteString(folded)
 			continue
 		}
