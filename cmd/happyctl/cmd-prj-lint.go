@@ -36,11 +36,13 @@ func (s *state) cmdProjectLint() *command.Command {
 		Disable(func(sess *session.Context) error {
 			return s.disableLint()
 		}).
-		Do(func(sess *session.Context, args action.Args) error {
-			prj, err := s.Project()
-			if err != nil {
-				return err
-			}
-			return prj.Lint(sess)
-		})
+		Do(s.doLint)
+}
+
+func (s *state) doLint(sess *session.Context, args action.Args) error {
+	prj, err := s.Project()
+	if err != nil {
+		return err
+	}
+	return prj.Lint(sess)
 }

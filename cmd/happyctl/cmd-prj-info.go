@@ -7,6 +7,8 @@ package main
 import (
 	"fmt"
 	"github.com/happy-sdk/happy/addons/devel/project"
+	"io"
+	"os"
 	"unicode/utf8"
 
 	"github.com/happy-sdk/happy/pkg/strings/textfmt"
@@ -27,17 +29,21 @@ func (s *state) cmdProjectInfo() *command.Command {
 			return s.disableUnlessProject()
 		}).
 		Do(func(sess *session.Context, args action.Args) error {
-			prj, err := s.Project()
-			if err != nil {
-				return err
-			}
-			out, err := infoTable(prj)
-			if err != nil {
-				return err
-			}
-			fmt.Println(out)
-			return nil
+			return s.doInfo(os.Stdout)
 		})
+}
+
+func (s *state) doInfo(w io.Writer) error {
+	prj, err := s.Project()
+	if err != nil {
+		return err
+	}
+	out, err := infoTable(prj)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(w, out)
+	return err
 }
 
 // infoTable renders the project directory and configuration summary.

@@ -26,11 +26,13 @@ func (s *state) cmdProjectTest() *command.Command {
 		Disable(func(sess *session.Context) error {
 			return s.disableTest()
 		}).
-		Do(func(sess *session.Context, args action.Args) error {
-			prj, err := s.Project()
-			if err != nil {
-				return err
-			}
-			return prj.Test(sess)
-		})
+		Do(s.doTest)
+}
+
+func (s *state) doTest(sess *session.Context, args action.Args) error {
+	prj, err := s.Project()
+	if err != nil {
+		return err
+	}
+	return prj.Test(sess)
 }

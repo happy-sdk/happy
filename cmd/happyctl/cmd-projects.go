@@ -48,16 +48,23 @@ func cmdProjectsLs() *command.Command {
 			if err != nil {
 				return err
 			}
-			prjs, err := api.Projects().List(sess,
-				args.Flag("with-subprojects").Var().Bool(),
-				args.Flag("all").Var().Bool(),
-				args.Flag("fresh").Var().Bool(),
-			)
-			if err != nil {
-				return err
-			}
-			return printProjects(os.Stdout, prjs)
+			return listProjects(os.Stdout, args, func(withSubprojects, all, fresh bool) (iter.Seq[project.DirInfo], error) {
+				return api.Projects().List(sess, withSubprojects, all, fresh)
+			})
 		})
+}
+
+// listProjects reads the ls flags, asks list for the projects and prints them to w.
+func listProjects(w io.Writer, args action.Args, list func(withSubprojects, all, fresh bool) (iter.Seq[project.DirInfo], error)) error {
+	prjs, err := list(
+		args.Flag("with-subprojects").Var().Bool(),
+		args.Flag("all").Var().Bool(),
+		args.Flag("fresh").Var().Bool(),
+	)
+	if err != nil {
+		return err
+	}
+	return printProjects(w, prjs)
 }
 
 // printProjects writes the project table to w, or a short notice when

@@ -116,13 +116,8 @@ func main() {
 	app.BeforeAlways(func(sess *session.Context, args action.Args) error {
 
 		if args.Flag("wd").Present() {
-			var err error
-
-			wd, err := filepath.Abs(args.Flag("wd").String())
+			wd, err := absWorkDir(args.Flag("wd").String())
 			if err != nil {
-				return err
-			}
-			if err := checkWorkDir(wd); err != nil {
 				return err
 			}
 
@@ -206,6 +201,18 @@ func (s *state) discover(sess *session.Context, wd string) error {
 	}
 	s.markFound(dir)
 	return s.open(sess)
+}
+
+// absWorkDir resolves the --wd value to an absolute path of an existing directory.
+func absWorkDir(raw string) (string, error) {
+	wd, err := filepath.Abs(raw)
+	if err != nil {
+		return "", err
+	}
+	if err := checkWorkDir(wd); err != nil {
+		return "", err
+	}
+	return wd, nil
 }
 
 // checkWorkDir returns an error unless dir is an existing directory.
