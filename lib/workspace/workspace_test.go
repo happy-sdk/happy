@@ -1026,6 +1026,9 @@ hq:
 		for name, hq := range map[string]string{
 			"weekly over one":   "limits: {weekly: 1.5}",
 			"negative weekly":   "limits: {weekly: -0.1}",
+			"nan weekly":        "limits: {weekly: .nan}",
+			"inf weekly":        "limits: {weekly: .inf}",
+			"minus inf weekly":  "limits: {weekly: -.inf}",
 			"negative queue":    "limits: {awaiting_review: -1}",
 			"negative parallel": "limits: {parallel: -1}",
 			"short session":     "limits: {session: 5s}",
@@ -1148,4 +1151,17 @@ func TestExclusiveWriteRefusesExistingMarker(t *testing.T) {
 	}
 	testutils.Equal(t, "keep", string(got))
 	testutils.Equal(t, 0, len(tempLeftovers(t, root)))
+}
+
+func TestLoadRejectsEntrypointsThatCannotBeFiles(t *testing.T) {
+	for name, ep := range map[string]string{
+		"root":             ".",
+		"trailing slash":   "a/",
+		"cleans to root":   "a/..",
+		"dot slash":        "./",
+		"nested directory": "a/b/",
+	} {
+		_, err := Load(marked(t, "version: \"1\"\nagents:\n  entrypoints: [\""+ep+"\"]\n"))
+		testutils.Assert(t, errors.Is(err, ErrConfig), "%s: entrypoint %q accepted: %v", name, ep, err)
+	}
 }

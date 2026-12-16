@@ -6,6 +6,7 @@ package workspace
 
 import (
 	"fmt"
+	"math"
 	"path"
 	"path/filepath"
 	"strings"
@@ -128,7 +129,7 @@ func (h HQ) Validate() error {
 			return fmt.Errorf("%w: hq.data %q must be a single path element", ErrConfig, h.Data)
 		}
 	}
-	if h.Limits.Weekly < 0 || h.Limits.Weekly > 1 {
+	if math.IsNaN(h.Limits.Weekly) || h.Limits.Weekly < 0 || h.Limits.Weekly > 1 {
 		return fmt.Errorf("%w: hq.limits.weekly %v must be above 0 and at most 1", ErrConfig, h.Limits.Weekly)
 	}
 	if h.Limits.AwaitingReview < 0 {
@@ -279,8 +280,12 @@ func (c Config) Validate() error {
 		}
 	}
 	for i, e := range c.Agents.Entrypoints {
-		if err := validRelPath(fmt.Sprintf("agents.entrypoints[%d]", i), e); err != nil {
+		field := fmt.Sprintf("agents.entrypoints[%d]", i)
+		if err := validRelPath(field, e); err != nil {
 			return err
+		}
+		if filepath.Clean(filepath.FromSlash(e)) == "." || strings.HasSuffix(e, "/") || strings.HasSuffix(e, string(filepath.Separator)) {
+			return fmt.Errorf("%w: %s %q must name a file, not a directory", ErrConfig, field, e)
 		}
 	}
 
