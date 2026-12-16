@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -379,4 +380,73 @@ func TestBackupDirRemoveSrcDeepTree(t *testing.T) {
 		return
 	}
 	assertGone(t, src)
+}
+
+func archiveNames(t *testing.T, archive string) []string {
+	t.Helper()
+	f, err := os.Open(archive)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
+	}
+	defer func() { _ = f.Close() }()
+	gr, err := gzip.NewReader(f)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
+	}
+	tr := tar.NewReader(gr)
+	var names []string
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return names
+		}
+		if !testutils.NoError(t, err) {
+			t.FailNow()
+		}
+		names = append(names, h.Name)
+	}
+}
+
+func TestBackupDirEntriesSortedParentsFirst(t *testing.T) {
+	src := t.TempDir()
+	for _, p := range []string{"sub/a", "sub/b/c", "sub-x", "z", "m/n"} {
+		writeFile(t, filepath.Join(src, filepath.FromSlash(p)), p, 0o644)
+	}
+	out := filepath.Join(t.TempDir(), "out.tar.gz")
+	if !testutils.NoError(t, BackupDir(context.Background(), src, out, false, nil)) {
+		return
+	}
+	want := []string{"m", "m/n", "sub", "sub-x", "sub/a", "sub/b", "sub/b/c", "z"}
+	testutils.EqualAny(t, want, archiveNames(t, out))
+}
+
+func TestBackupDirSkipsSockets(t *testing.T) {
+	for _, removeSrc := range []bool{false, true} {
+		src, err := os.MkdirTemp("", "bs") // short path: unix socket paths are length limited
+		if !testutils.NoError(t, err) {
+			return
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(src) })
+		writeFile(t, filepath.Join(src, "a"), "a", 0o644)
+		sock := filepath.Join(src, "sock")
+		l, err := net.Listen("unix", sock)
+		if !testutils.NoError(t, err) {
+			return
+		}
+		t.Cleanup(func() { _ = l.Close() })
+
+		out := filepath.Join(t.TempDir(), "out.tar.gz")
+		if !testutils.NoError(t, BackupDir(context.Background(), src, out, removeSrc, nil)) {
+			return
+		}
+		testutils.EqualAny(t, []string{"a"}, archiveNames(t, out))
+		info, err := os.Lstat(sock)
+		if !testutils.NoError(t, err, "socket must stay on disk") {
+			return
+		}
+		testutils.Assert(t, info.Mode()&os.ModeSocket != 0)
+		if removeSrc {
+			assertGone(t, filepath.Join(src, "a"))
+		}
+	}
 }

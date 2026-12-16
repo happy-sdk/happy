@@ -66,6 +66,10 @@ func IsDir(path string) bool {
 // If removeSrc is true and srcDir is empty after removal, srcDir is also removed; it is kept
 // when skipped paths remain. srcDir and outArchive are made absolute, so skip receives absolute
 // paths. All errors are wrapped with Error.
+//
+// Entries are written in sorted path order, parents before children, so the same tree
+// yields the same entry order. File types tar cannot represent (unix sockets) are skipped:
+// they are not archived and, with removeSrc, not removed. Names in the archive use "/".
 func BackupDir(ctx context.Context, srcDir, outArchive string, removeSrc bool, skip func(string) bool) (err error) {
 	// Make both paths absolute so that comparisons do not depend on how each was spelled.
 	srcDir, err = filepath.Abs(srcDir)
@@ -167,110 +171,26 @@ func BackupDir(ctx context.Context, srcDir, outArchive string, removeSrc bool, s
 		return deferAll(fmt.Errorf("%w: collect files to archive: %w", Error, err))
 	}
 
-	// Archive files with controlled concurrency - don't use errgroup context derivation
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, 10) // Limit concurrency
-	errChan := make(chan error, len(filesToArchive))
-
-	// Use mutex to protect tar writer (tar format requires sequential writes)
-	var mu sync.Mutex
-
+	// Entries are written one at a time in sorted path order, so a directory always
+	// precedes its children and the archive of a given tree is reproducible.
+	sort.Strings(filesToArchive)
+	archived := filesToArchive[:0:0]
 	for _, path := range filesToArchive {
-		// Check original context before starting goroutine
 		if ctx.Err() != nil {
-			wg.Wait() // in-flight writers must finish before the writers are closed
-			return deferAll(fmt.Errorf("%w: context canceled before archiving", Error))
-		}
-
-		path := path // Capture for goroutine
-
-		select {
-		case sem <- struct{}{}:
-		case <-ctx.Done():
-			wg.Wait() // in-flight writers must finish before the writers are closed
 			return deferAll(fmt.Errorf("%w: context canceled during archiving", Error))
 		}
 
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			defer func() { <-sem }()
-
-			// Get file info
-			info, err := os.Lstat(path) // Use Lstat to handle symlinks properly
-			if err != nil {
-				if os.IsNotExist(err) {
-					// File was deleted during archiving, skip it
-					return
-				}
-				errChan <- fmt.Errorf("%w: stat %s: %w", Error, path, err)
-				return
-			}
-
-			// Create tar header
-			header, err := tar.FileInfoHeader(info, "")
-			if err != nil {
-				errChan <- fmt.Errorf("%w: create tar header for %s: %w", Error, path, err)
-				return
-			}
-
-			// Set relative path in archive
-			if header.Name, err = filepath.Rel(srcDir, path); err != nil {
-				errChan <- fmt.Errorf("%w: get relative path for %s: %w", Error, path, err)
-				return
-			}
-
-			// Handle symlinks
-			if info.Mode()&os.ModeSymlink != 0 {
-				if header.Linkname, err = os.Readlink(path); err != nil {
-					errChan <- fmt.Errorf("%w: read symlink %s: %w", Error, path, err)
-					return
-				}
-			}
-
-			// Write header and content atomically
-			mu.Lock()
-			defer mu.Unlock()
-
-			if err := tw.WriteHeader(header); err != nil {
-				errChan <- fmt.Errorf("%w: write tar header for %s: %w", Error, path, err)
-				return
-			}
-
-			// Copy file content for regular files
-			if header.Typeflag == tar.TypeReg {
-				f, err := os.Open(path)
-				if err != nil {
-					if os.IsNotExist(err) {
-						// File was deleted during archiving
-						errChan <- fmt.Errorf("%w: file %s was deleted during archiving", Error, path)
-						return
-					}
-					errChan <- fmt.Errorf("%w: open %s: %w", Error, path, err)
-					return
-				}
-				defer func() {
-					if err := f.Close(); err != nil {
-						errChan <- fmt.Errorf("%w: close %s: %w", Error, path, err)
-					}
-				}()
-
-				if _, err := io.Copy(tw, f); err != nil {
-					errChan <- fmt.Errorf("%w: copy %s to archive: %w", Error, path, err)
-					return
-				}
-			}
-		}()
+		ok, err := archiveEntry(tw, srcDir, path)
+		if err != nil {
+			return deferAll(fmt.Errorf("%w: archive files: %w", Error, err))
+		}
+		if ok {
+			archived = append(archived, path)
+		}
 	}
-
-	// Wait for all archiving to complete
-	wg.Wait()
-	close(errChan)
-
-	// Check for any archiving errors
-	for err := range errChan {
-		return deferAll(fmt.Errorf("%w: archive files: %w", Error, err))
-	}
+	// Unsupported entries (sockets) and entries deleted meanwhile are not removed.
+	filesToArchive = archived
+	sem := make(chan struct{}, 10) // Limit removal concurrency
 
 	archiveSuccess = true
 
@@ -428,4 +348,58 @@ func isTransientError(err error) bool {
 		}
 	}
 	return false
+}
+
+// archiveEntry writes path to tw. It reports false when the entry was not archived
+// because it is unsupported by tar (sockets) or vanished before it could be read.
+func archiveEntry(tw *tar.Writer, srcDir, path string) (bool, error) {
+	info, err := os.Lstat(path) // Use Lstat to handle symlinks properly
+	if err != nil {
+		if os.IsNotExist(err) {
+			return false, nil // deleted during archiving
+		}
+		return false, fmt.Errorf("%w: stat %s: %w", Error, path, err)
+	}
+	if info.Mode()&os.ModeSocket != 0 {
+		return false, nil
+	}
+
+	header, err := tar.FileInfoHeader(info, "")
+	if err != nil {
+		return false, fmt.Errorf("%w: create tar header for %s: %w", Error, path, err)
+	}
+
+	rel, err := filepath.Rel(srcDir, path)
+	if err != nil {
+		return false, fmt.Errorf("%w: get relative path for %s: %w", Error, path, err)
+	}
+	header.Name = filepath.ToSlash(rel)
+
+	if info.Mode()&os.ModeSymlink != 0 {
+		if header.Linkname, err = os.Readlink(path); err != nil {
+			return false, fmt.Errorf("%w: read symlink %s: %w", Error, path, err)
+		}
+	}
+
+	var f *os.File
+	if header.Typeflag == tar.TypeReg {
+		// Open before writing the header so a vanished file leaves no half entry.
+		if f, err = os.Open(path); err != nil {
+			if os.IsNotExist(err) {
+				return false, fmt.Errorf("%w: file %s was deleted during archiving", Error, path)
+			}
+			return false, fmt.Errorf("%w: open %s: %w", Error, path, err)
+		}
+		defer func() { _ = f.Close() }()
+	}
+
+	if err := tw.WriteHeader(header); err != nil {
+		return false, fmt.Errorf("%w: write tar header for %s: %w", Error, path, err)
+	}
+	if f != nil {
+		if _, err := io.Copy(tw, f); err != nil {
+			return false, fmt.Errorf("%w: copy %s to archive: %w", Error, path, err)
+		}
+	}
+	return true, nil
 }
