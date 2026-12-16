@@ -669,8 +669,12 @@ func buildExclusions(rootPath, localpath string) ([]string, error) {
 		}
 
 		// Skip if this directory is not nested under our localpath
-		if !strings.HasPrefix(relPath, localpath+string(filepath.Separator)) {
+		if !isNestedPath(relPath, localpath, string(filepath.Separator)) {
 			return nil
+		}
+		// Never descend into git metadata when walking the repository root.
+		if relPath == ".git" {
+			return filepath.SkipDir
 		}
 
 		shouldExclude := false
@@ -697,6 +701,15 @@ func buildExclusions(rootPath, localpath string) ([]string, error) {
 	})
 
 	return exclusions, err
+}
+
+// isNestedPath reports whether path lies below dir. A dir of "." is the
+// repository root, so every other relative path is nested under it.
+func isNestedPath(path, dir, sep string) bool {
+	if dir == "." {
+		return path != "." && path != ""
+	}
+	return strings.HasPrefix(path, dir+sep)
 }
 
 // getTaggedPaths returns all directory paths that have at least one tag
@@ -728,7 +741,7 @@ func getTaggedPaths(rootPath, localpath string) ([]string, error) {
 		}
 
 		// Only include paths that are nested under our localpath
-		if strings.HasPrefix(tagPath, localpath+"/") && tagPath != localpath {
+		if isNestedPath(tagPath, localpath, "/") && tagPath != localpath {
 			pathMap[tagPath] = true
 		}
 	}
