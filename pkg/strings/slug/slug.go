@@ -88,7 +88,9 @@ var foldDiacritics = map[rune]string{
 // Characters whose NFKC decomposition is ASCII letters or digits are
 // folded to that text rather than dropped (see foldCompat): superscript and
 // subscript digits ("m²" -> "m2"), circled digits ("Room ①" -> "room-1"),
-// circled letters, and the ordinal indicators ª and º ("1ª" -> "1a"). The
+// circled letters, Roman numeral characters U+2160–U+217F ("Ⅷ" -> "viii"),
+// and the ordinal indicators ª and º ("1ª" -> "1a"). The angstrom sign
+// U+212B folds to "a", Ǣ ǣ Ǽ ǽ to "ae" and Ǿ ǿ to "o". The
 // Latin turned e ǝ folds to "e" like Ə and ə.
 //
 // Letters outside the folded set, such as characters from scripts with no

@@ -7,11 +7,18 @@ package slug
 // foldCompat holds characters whose NFKC decomposition is plain ASCII
 // letters or digits, plus the Latin turned e (ǝ), which folds like its
 // neighbours Ə and ə. They are listed explicitly because pkg/ takes no
-// dependency on Unicode normalization tables: superscript and subscript
+// dependency on Unicode normalization tables: the angstrom sign U+212B (a),
+// Ǣ ǣ Ǽ ǽ (ae) and Ǿ ǿ (o), whose precomposed forms the diacritic table
+// misses, Roman numeral characters U+2160–U+217F ("Ⅷ" -> "viii"), superscript and subscript
 // digits, circled digits (⓪ ①–⑳, with ⑩–⑳ giving two digits), circled
 // Latin letters, and the feminine and masculine ordinal indicators.
 var foldCompat = map[rune]string{
 	'ǝ': "e", 'ª': "a", 'º': "o",
+	'\u212b': "a",
+	'Ǣ':      "ae", 'ǣ': "ae", 'Ǽ': "ae", 'ǽ': "ae",
+	'Ǿ': "o", 'ǿ': "o",
+	'Ⅰ': "i", 'Ⅱ': "ii", 'Ⅲ': "iii", 'Ⅳ': "iv", 'Ⅴ': "v", 'Ⅵ': "vi", 'Ⅶ': "vii", 'Ⅷ': "viii", 'Ⅸ': "ix", 'Ⅹ': "x", 'Ⅺ': "xi", 'Ⅻ': "xii", 'Ⅼ': "l", 'Ⅽ': "c", 'Ⅾ': "d", 'Ⅿ': "m",
+	'ⅰ': "i", 'ⅱ': "ii", 'ⅲ': "iii", 'ⅳ': "iv", 'ⅴ': "v", 'ⅵ': "vi", 'ⅶ': "vii", 'ⅷ': "viii", 'ⅸ': "ix", 'ⅹ': "x", 'ⅺ': "xi", 'ⅻ': "xii", 'ⅼ': "l", 'ⅽ': "c", 'ⅾ': "d", 'ⅿ': "m",
 	'⁰': "0", '₀': "0",
 	'¹': "1", '₁': "1",
 	'²': "2", '₂': "2",
