@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"iter"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 )
@@ -313,18 +314,25 @@ func (m *Map) LoadWithPrefix(prfx string) (set *Map, loaded bool) {
 	return set, loaded
 }
 
+// MarshalJSON encodes the map as a JSON object. JSON text must be valid
+// UTF-8, so invalid byte sequences in string values are replaced with U+FFFD.
+// Keys are always valid UTF-8, Store rejects others.
 func (m *Map) MarshalJSON() ([]byte, error) {
-	// Create a map to hold the key-value pairs of the synm.Map
-	var objMap = make(map[string]any)
+	return json.Marshal(jsonObject(m.Range))
+}
 
-	// Iterate over the synm.Map and add the key-value pairs to the map
-	m.Range(func(v Variable) bool {
-		objMap[v.Name()] = v.Any()
+// jsonObject collects variables from rng into a map ready for JSON encoding.
+func jsonObject(rng func(func(Variable) bool)) map[string]any {
+	objMap := make(map[string]any)
+	rng(func(v Variable) bool {
+		val := v.Any()
+		if str, ok := val.(string); ok {
+			val = strings.ToValidUTF8(str, "\uFFFD")
+		}
+		objMap[v.Name()] = val
 		return true
 	})
-
-	// Use json.Marshal to convert the map to JSON
-	return json.Marshal(objMap)
+	return objMap
 }
 
 // UnmarshalJSON decodes a JSON object into the map.
@@ -575,23 +583,9 @@ func (m *ReadOnlyMap) LoadWithPrefix(prefix string) (set *ReadOnlyMap, loaded bo
 	return
 }
 
+// MarshalJSON encodes the map like Map.MarshalJSON.
 func (m *ReadOnlyMap) MarshalJSON() ([]byte, error) {
-	// Create a map to hold the key-value pairs of the synm.Map
-	var objMap = make(map[string]any)
-
-	// Iterate over the synm.Map and add the key-value pairs to the map
-	m.Range(func(v Variable) bool {
-		objMap[v.Name()] = v.Any()
-		return true
-	})
-
-	// Use json.Marshal to convert the map to JSON
-	b, err := json.Marshal(objMap)
-	if err != nil {
-		return nil, err
-	}
-
-	return b, nil
+	return json.Marshal(jsonObject(m.Range))
 }
 
 // UnmarshalJSON decodes a JSON object into the map with the same rules as

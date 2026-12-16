@@ -80,3 +80,25 @@ func TestMapMarshalJSONEmpty(t *testing.T) {
 	testutils.NoError(t, err)
 	testutils.Equal(t, "{}", string(b))
 }
+
+func TestMapMarshalJSONInvalidUTF8(t *testing.T) {
+	m := vars.NewMap()
+	if !testutils.NoError(t, m.Store("日本", "\xff\x00")) {
+		return
+	}
+	b, err := json.Marshal(m)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "{\"日本\":\"\ufffd\\u0000\"}", string(b))
+
+	rom, err := vars.ReadOnlyMapFrom(m)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	b, err = json.Marshal(rom)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "{\"日本\":\"\ufffd\\u0000\"}", string(b))
+}
