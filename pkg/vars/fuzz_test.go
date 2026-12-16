@@ -7,8 +7,8 @@ package vars_test
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/vars"
@@ -103,11 +103,6 @@ func FuzzMapJSON(f *testing.F) {
 	f.Add("日本", "语\x00", uint8(0))
 	f.Add("{", "}", uint8(0))
 	f.Fuzz(func(t *testing.T, key, val string, sel uint8) {
-		// Invalid UTF-8 is not representable in JSON; MarshalJSON rejects it.
-		// Tracked as the task "vars: Map.MarshalJSON fails on invalid UTF-8".
-		if !utf8.ValidString(key) || !utf8.ValidString(val) {
-			t.Skip()
-		}
 		var in any = val
 		switch sel % 4 {
 		case 1:
@@ -140,8 +135,10 @@ func FuzzMapJSON(f *testing.F) {
 		}
 		m.Range(func(v vars.Variable) bool {
 			got := out.Get(v.Name())
-			if got.String() != v.String() {
-				t.Errorf("round trip of %q: %q = %q, got %q", data, v.Name(), v.String(), got.String())
+			// MarshalJSON replaces invalid UTF-8 in strings with U+FFFD.
+			want := strings.ToValidUTF8(v.String(), "\uFFFD")
+			if got.String() != want {
+				t.Errorf("round trip of %q: %q = %q, got %q", data, v.Name(), want, got.String())
 			}
 			return true
 		})
