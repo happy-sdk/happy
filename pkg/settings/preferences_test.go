@@ -218,3 +218,35 @@ func TestPreferences_UnmarshalJSON_ProfileRoundTrip(t *testing.T) {
 	testutils.Equal(t, int64(9007199254740993), profile.Get("big").Value().Int64())
 	testutils.Equal(t, uint64(18446744073709551615), profile.Get("u").Value().Uint64())
 }
+
+func TestPreferences_GobRoundTripKeepsValues(t *testing.T) {
+	values := map[string]string{
+		"padded":  "  sp  ",
+		"lead":    " x",
+		"trail":   "x ",
+		"equals":  "x=y",
+		"newline": "line1\nline2",
+		"empty":   "",
+		"unicode": "é世界",
+		"sep":     "\x1f",
+		"tab":     "\tx\t",
+	}
+	prefs := NewPreferences(version.Version("v1.2.3"))
+	for k, v := range values {
+		prefs.Set(k, v)
+	}
+	data, err := prefs.GobEncode()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	got := NewPreferences(version.Version("v1.0.0"))
+	if !testutils.NoError(t, got.GobDecode(data)) {
+		return
+	}
+	testutils.Equal(t, version.Version("v1.2.3"), got.SchemaVersion())
+	for k, want := range values {
+		v, ok := got.data[k]
+		testutils.Assert(t, ok, k)
+		testutils.Equal(t, want, v, k)
+	}
+}

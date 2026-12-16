@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/happy-sdk/happy/pkg/vars"
@@ -71,14 +72,20 @@ func (p *Preferences) GobDecode(data []byte) error {
 		return fmt.Errorf("%w: failed to decode preferences: %s (data length: %d)", ErrPreferences, err.Error(), len(data))
 	}
 
-	prefsMap, err := vars.ParseMapFromSlice(temp)
-	if err != nil {
-		return err
+	// Split at the first "=" and keep both sides verbatim: vars parsing
+	// trims values, which would change what the user saved.
+	prefsMap := make(map[string]string, len(temp))
+	for _, kv := range temp {
+		key, val, ok := strings.Cut(kv, "=")
+		if !ok || key == "" {
+			return fmt.Errorf("%w: invalid preferences entry %q", ErrPreferences, kv)
+		}
+		prefsMap[key] = val
 	}
 
 	p.data = make(map[string]string)
 
-	versionStr := prefsMap.Get("version").String()
+	versionStr := prefsMap["version"]
 	if versionStr == "" {
 		p.version = version.Version("v1.0.0")
 	} else {
@@ -89,11 +96,11 @@ func (p *Preferences) GobDecode(data []byte) error {
 		p.version = ver
 	}
 
-	for v := range prefsMap.All() {
-		if v.Name() == "version" {
+	for k, v := range prefsMap {
+		if k == "version" {
 			continue
 		}
-		p.data[v.Name()] = v.String()
+		p.data[k] = v
 	}
 
 	return nil
@@ -102,17 +109,18 @@ func (p *Preferences) GobDecode(data []byte) error {
 // GobEncode implements gob.GobEncoder.
 func (p Preferences) GobEncode() ([]byte, error) {
 
-	dataMap := vars.NewMap()
+	data := make([]string, 0, len(p.data)+1)
 	for k, v := range p.data {
-		if err := dataMap.Store(k, v); err != nil {
+		// Keys are validated and normalised as vars keys; values are
+		// written verbatim.
+		key, err := vars.ParseKey(k)
+		if err != nil {
 			return nil, err
 		}
+		data = append(data, key+"="+v)
 	}
-	if err := dataMap.Store("version", p.version.String()); err != nil {
-		return nil, err
-	}
-
-	data := dataMap.ToKeyValSlice()
+	slices.Sort(data)
+	data = append(data, "version="+p.version.String())
 	var buf bytes.Buffer
 	encoder := gob.NewEncoder(&buf)
 	if err := encoder.Encode(data); err != nil {
