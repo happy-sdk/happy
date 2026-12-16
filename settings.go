@@ -19,7 +19,7 @@ import (
 type Settings struct {
 	mu sync.Mutex
 
-	// Appication info
+	// Application info
 	Name           settings.String `key:"app.name" default:"Happy Prototype" desc:"Application name"`
 	Slug           settings.String `key:"app.slug" default:"" desc:"Application slug"`
 	Identifier     settings.String `key:"app.identifier" desc:"Application identifier"`
@@ -134,7 +134,7 @@ type ProfileSettings struct {
 	// system is disabled and single runtime profile is used. This is useful when the application does not
 	// require user configuration and only uses the default settings.
 	// All settings below are ignored and set to default values when Disabled is set to true.
-	Disabled    settings.Bool        `default:"false" desc:"Disabled presistent user configuration"`
+	Disabled    settings.Bool        `default:"false" desc:"Disabled persistent user configuration"`
 	Additional  settings.StringSlice `desc:"Additional profiles provided by default."`
 	Default     settings.String      `default:"default" mutation:"once" desc:"Default profile to use when no profile is specified."`
 	AllowCustom settings.Bool        `default:"false" desc:"Are creation of custom profiles allowed."`
