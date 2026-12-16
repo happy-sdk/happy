@@ -39,3 +39,12 @@ func TestProvideAfterAttachedIsRejected(t *testing.T) {
 	testutils.Equal(t, 0, len(m.Services()), "service added after attach")
 	testutils.Equal(t, before+2, len(a.errs), "each rejected call records an error")
 }
+
+func TestAddRecordsNoErrorForValidAddon(t *testing.T) {
+	m := NewManager()
+	a := helloAddon("Fine")
+	if !testutils.NoError(t, m.Add(a)) {
+		return
+	}
+	testutils.Equal(t, 0, len(a.errs), "a valid addon has no pending errors")
+}

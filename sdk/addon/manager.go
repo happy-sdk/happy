@@ -66,7 +66,9 @@ func (m *Manager) Add(addon *Addon) error {
 	var err error
 	addon.opts, err = options.New(addon.info.Slug, addon.pendingOpts...)
 	addon.pendingOpts = nil
-	addon.perr(err)
+	if err != nil {
+		addon.perr(err)
+	}
 
 	return nil
 }
