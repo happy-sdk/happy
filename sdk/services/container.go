@@ -191,11 +191,9 @@ func (c *Container) Start(ectx context.Context, sess *session.Context) (err erro
 				c.mu.RUnlock()
 				return err
 			}
-			c.mu.RUnlock()
 		}
-	} else {
-		c.mu.RUnlock()
 	}
+	c.mu.RUnlock()
 
 	if retries > 0 {
 		c.lock(fmt.Sprintf("service start retry (%d)", retries))
