@@ -1104,3 +1104,50 @@ func TestRegisterTranslations_UnsupportedSchemaVersionIsRejected(t *testing.T) {
 	}
 	testutils.ErrorIs(t, err, ErrInvalidSchemaVersion)
 }
+
+func TestClosestKey_TiesAreDeterministic(t *testing.T) {
+	candidates := map[string]bool{"abcg": true, "abce": true, "abcf": true}
+	for i := 0; i < 200; i++ {
+		got, ok := closestKey("abcd", candidates)
+		testutils.Assert(t, ok, "expected a suggestion")
+		testutils.Equal(t, "abce", got)
+	}
+}
+
+func TestPruneUnknownLocaleKeys_RecordsIssuesInSortedOrder(t *testing.T) {
+	restoreState(t)
+	drainPendingIssues()
+	t.Cleanup(func() { drainPendingIssues() })
+
+	m := newManager()
+	m.bundleSource = map[string]language.Tag{"b2": language.English, "b1": language.English}
+	m.dictionaries = map[language.Tag]map[string]any{
+		language.English: {"b1.alpha": "x", "b2.alpha": "x"},
+	}
+	for _, lang := range []language.Tag{language.German, language.French, language.Spanish} {
+		m.dictionaries[lang] = map[string]any{
+			"b1.zeta": "x", "b1.beta": "x", "b1.alpha": "x",
+			"b2.zeta": "x", "b2.beta": "x",
+		}
+	}
+	m.pruneUnknownLocaleKeysLocked()
+
+	var got []string
+	for _, issue := range drainPendingIssues() {
+		got = append(got, issue.Err.Error())
+	}
+	var want []string
+	for _, bundle := range []string{"b1", "b2"} {
+		for _, lang := range []string{"de", "es", "fr"} {
+			for _, key := range []string{"beta", "zeta"} {
+				want = append(want, fmt.Sprintf("bundle %s: locale %s has key %s which does not exist in source locale en", bundle, lang, key))
+			}
+		}
+	}
+	testutils.Equal(t, len(want), len(got))
+	for i := range want {
+		if i < len(got) {
+			testutils.Equal(t, want[i], got[i])
+		}
+	}
+}

@@ -327,7 +327,18 @@ func (m *manager) reload() []InitIssue {
 // next drains and surfaces it, exactly like Embed/EmbedIssues issues do. Must
 // be called with m.mu held; mutates m.dictionaries.
 func (m *manager) pruneUnknownLocaleKeysLocked() {
-	for bundle, source := range m.bundleSource {
+	bundles := make([]string, 0, len(m.bundleSource))
+	for bundle := range m.bundleSource {
+		bundles = append(bundles, bundle)
+	}
+	slices.Sort(bundles)
+	langs := make([]language.Tag, 0, len(m.dictionaries))
+	for lang := range m.dictionaries {
+		langs = append(langs, lang)
+	}
+	slices.SortFunc(langs, func(a, b language.Tag) int { return strings.Compare(a.String(), b.String()) })
+	for _, bundle := range bundles {
+		source := m.bundleSource[bundle]
 		sourceDict, ok := m.dictionaries[source]
 		if !ok {
 			continue // source locale itself not loaded yet
@@ -336,11 +347,18 @@ func (m *manager) pruneUnknownLocaleKeysLocked() {
 		if len(sourceKeys) == 0 {
 			continue
 		}
-		for lang, dict := range m.dictionaries {
+		for _, lang := range langs {
 			if lang == source {
 				continue
 			}
-			for key := range bundleRelativeKeys(dict, bundle) {
+			dict := m.dictionaries[lang]
+			relKeys := bundleRelativeKeys(dict, bundle)
+			keys := make([]string, 0, len(relKeys))
+			for key := range relKeys {
+				keys = append(keys, key)
+			}
+			slices.Sort(keys)
+			for _, key := range keys {
 				if sourceKeys[key] {
 					continue
 				}

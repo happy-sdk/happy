@@ -56,7 +56,8 @@ func levenshtein(a, b string) int {
 // to be - "close enough" being at most a quarter of key's own length (a
 // short key tolerates only a character or two of drift; a long one a bit
 // more), so a key that's simply new/unrelated to anything in candidates
-// isn't given a nonsensical suggestion. candidates is never mutated.
+// isn't given a nonsensical suggestion. Equally close candidates resolve to
+// the lexicographically smallest one. candidates is never mutated.
 func closestKey(key string, candidates map[string]bool) (best string, ok bool) {
 	threshold := len(key) / 4
 	if threshold < 1 {
@@ -65,7 +66,9 @@ func closestKey(key string, candidates map[string]bool) (best string, ok bool) {
 	bestDist := threshold + 1
 	for c := range candidates {
 		d := levenshtein(key, c)
-		if d < bestDist {
+		// Ties go to the lexicographically smallest candidate so the
+		// suggestion does not depend on map iteration order.
+		if d < bestDist || (d == bestDist && c < best) {
 			bestDist = d
 			best = c
 		}
