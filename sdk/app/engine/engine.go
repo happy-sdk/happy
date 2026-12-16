@@ -732,7 +732,7 @@ func (e *Engine) serviceStart(sess *session.Context, svcurl string) {
 		return
 	}
 	// a service that failed to start and may retry is started again
-	if svcc.Info().Failed() && !(svcc.CanRetry() && svcc.Retries() > 0) {
+	if svcc.Info().Failed() && (!svcc.CanRetry() || svcc.Retries() <= 0) {
 		sess.Log().Log(sess.Context(), logging.LevelNotImpl.Level(), "skip starting service due previous errors", slog.String("service", svcaddr.String()))
 		return
 	}
