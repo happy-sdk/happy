@@ -63,14 +63,19 @@ func TestProfileRequired(t *testing.T) {
 	// Required settings without value fail; optional ones are not checked.
 	_, err = schema.Profile("p", nil)
 	if testutils.ErrorIs(t, err, ErrProfile) {
-		testutils.Assert(t, strings.Contains(err.Error(), "must"), "error names key: %v", err)
+		for _, key := range []string{"must", "bare", "saved"} {
+			testutils.Assert(t, strings.Contains(err.Error(), key), "error names %s: %v", key, err)
+		}
+		testutils.Assert(t, strings.HasSuffix(err.Error(), "required settings bare, must, saved are empty"), "error lists all sorted keys: %v", err)
 	}
 
 	// Still failing with preferences when some required settings stay empty.
 	prefs := NewPreferences(schema.version)
 	prefs.Set("saved", "v")
 	_, err = schema.Profile("p", prefs)
-	testutils.ErrorIs(t, err, ErrProfile)
+	if testutils.ErrorIs(t, err, ErrProfile) {
+		testutils.Assert(t, strings.HasSuffix(err.Error(), "required settings bare, must are empty"), "error lists remaining keys: %v", err)
+	}
 }
 
 type requiredOKSettings struct {

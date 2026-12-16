@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"iter"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/happy-sdk/happy/pkg/vars"
@@ -281,13 +282,21 @@ func (p *Profile) load(prefs *Preferences) (err error) {
 // checkRequired fails when a required setting is empty after defaults and
 // preferences are applied. Callers must hold p.mu.
 func (p *Profile) checkRequired() error {
+	var empty []string
 	for _, spec := range p.schema.settings {
 		if !spec.Required {
 			continue
 		}
 		if s, ok := p.settings[spec.Key]; ok && s.vv.String() == "" {
-			return fmt.Errorf("%w: required setting %s is empty", ErrProfile, spec.Key)
+			empty = append(empty, spec.Key)
 		}
 	}
-	return nil
+	switch len(empty) {
+	case 0:
+		return nil
+	case 1:
+		return fmt.Errorf("%w: required setting %s is empty", ErrProfile, empty[0])
+	}
+	sort.Strings(empty)
+	return fmt.Errorf("%w: required settings %s are empty", ErrProfile, strings.Join(empty, ", "))
 }
