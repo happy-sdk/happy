@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"regexp"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -124,11 +125,21 @@ func IsDev(v string) bool {
 // which embeds the current time (see [OfDir]). To get the version of a
 // checkout use [OfDir].
 func Current() Version {
-	bi, ok := debug.ReadBuildInfo()
-	if !ok {
-		return fallbackVersion()
-	}
+	bi, _ := debug.ReadBuildInfo() // nil without build info
 	return fromBuildInfo(bi)
+}
+
+// pseudoVersionRe matches the tail of a Go pseudo-version, with optional
+// build metadata.
+var pseudoVersionRe = regexp.MustCompile(`[-.]\d{14}-[0-9a-f]{12}(\+[0-9A-Za-z.-]+)?$`)
+
+func isDigits(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return s != ""
 }
 
 // fromBuildInfo derives the version of a binary from its build info only.
@@ -137,24 +148,19 @@ func fromBuildInfo(bi *debug.BuildInfo) Version {
 		return fallbackVersion()
 	}
 
-	// If we're on a full tag, return it directly
+	// A module version from the build info is used as is. A pseudo-version
+	// (like v0.40.2-0.20250622225330-8992fbf30020, set when built from a
+	// checkout with -buildvcs) of a modified tree gets "+dirty".
 	if semverIsValid(bi.Main.Version) && !strings.HasSuffix(bi.Main.Version, "-devel") {
-		return Version(bi.Main.Version)
-	}
-
-	// Check if we have a pseudo-version (like v0.40.2-0.20250622225330-8992fbf30020)
-	// This happens when -buildvcs is used
-	if strings.Contains(bi.Main.Version, "-") && !strings.HasSuffix(bi.Main.Version, "-devel") {
 		version := bi.Main.Version
-
-		// Check if modified from VCS settings
-		for _, setting := range bi.Settings {
-			if setting.Key == "vcs.modified" && setting.Value == "true" {
-				version += "+dirty"
-				break
+		if pseudoVersionRe.MatchString(version) && !strings.HasSuffix(version, "+dirty") {
+			for _, setting := range bi.Settings {
+				if setting.Key == "vcs.modified" && setting.Value == "true" {
+					version += "+dirty"
+					break
+				}
 			}
 		}
-
 		return Version(version)
 	}
 
@@ -165,10 +171,10 @@ func fromBuildInfo(bi *debug.BuildInfo) Version {
 		date     = ""
 	)
 
-	// Extract major version from module path
-	if mp := path.Base(bi.Main.Path); strings.HasPrefix(mp, "v") {
-		if m, err := strconv.Atoi(mp[1:]); err == nil {
-			major = m + 1
+	// The major version of a module with a /vN path suffix is N.
+	if mp := path.Base(bi.Main.Path); len(mp) > 1 && mp[0] == 'v' && isDigits(mp[1:]) {
+		if m, err := strconv.Atoi(mp[1:]); err == nil && m >= 2 {
+			major = m
 		}
 	}
 

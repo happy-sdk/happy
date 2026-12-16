@@ -263,3 +263,73 @@ func TestFromBuildInfoIgnoresWorkingDirectory(t *testing.T) {
 	testutils.Assert(t, strings.HasPrefix(v.String(), "v0.0.1-devel+"), "got %s", v)
 	testutils.Assert(t, !strings.Contains(v.String(), "9.9.9"), "got %s", v)
 }
+
+func TestFromBuildInfo(t *testing.T) {
+	vcs := func(rev, tm, modified string) []debug.BuildSetting {
+		var s []debug.BuildSetting
+		if rev != "" {
+			s = append(s, debug.BuildSetting{Key: "vcs.revision", Value: rev})
+		}
+		if tm != "" {
+			s = append(s, debug.BuildSetting{Key: "vcs.time", Value: tm})
+		}
+		if modified != "" {
+			s = append(s, debug.BuildSetting{Key: "vcs.modified", Value: modified})
+		}
+		return s
+	}
+	const rev = "0123456789abcdef"
+	const tm = "2024-01-02T03:04:05Z" // unix 1704164645
+	const pseudo = "v0.40.2-0.20250622225330-8992fbf30020"
+
+	tests := []struct {
+		name     string
+		path     string
+		version  string
+		settings []debug.BuildSetting
+		want     string
+	}{
+		{"tag", "example.com/app", "v1.2.3", vcs(rev, tm, "true"), "v1.2.3"},
+		{"pseudo clean", "example.com/app", pseudo, vcs(rev, tm, "false"), pseudo},
+		{"pseudo dirty", "example.com/app", pseudo, vcs(rev, tm, "true"), pseudo + "+dirty"},
+		{"pseudo no vcs", "example.com/app", pseudo, nil, pseudo},
+		{"devel clean", "example.com/app", "(devel)", vcs(rev, tm, "false"), "v0.0.1-devel+git.0123456.1704164645"},
+		{"devel dirty", "example.com/app", "(devel)", vcs(rev, tm, "true"), "v0.0.1-devel+git.0123456.1704164645.dirty"},
+		{"devel no time", "example.com/app", "(devel)", vcs(rev, "", ""), "v0.0.1-devel+git.0123456"},
+		{"devel bad time", "example.com/app", "(devel)", vcs(rev, "yesterday", ""), "v0.0.1-devel+git.0123456"},
+		{"devel short rev", "example.com/app", "(devel)", vcs("abc", tm, ""), "v0.0.1-devel+git.abc.1704164645"},
+		{"devel empty version", "example.com/app", "", vcs(rev, tm, ""), "v0.0.1-devel+git.0123456.1704164645"},
+		{"major 2", "example.com/app/v2", "(devel)", vcs(rev, tm, ""), "v2.0.1-devel+git.0123456.1704164645"},
+		{"major 10 dirty", "example.com/app/v10", "(devel)", vcs(rev, tm, "true"), "v10.0.1-devel+git.0123456.1704164645.dirty"},
+		{"v non number", "example.com/app/vnext", "(devel)", vcs(rev, tm, ""), "v0.0.1-devel+git.0123456.1704164645"},
+		{"bare v", "example.com/app/v", "(devel)", vcs(rev, tm, ""), "v0.0.1-devel+git.0123456.1704164645"},
+		{"v1 is no major suffix", "example.com/app/v1", "(devel)", vcs(rev, tm, ""), "v0.0.1-devel+git.0123456.1704164645"},
+		{"v with sign", "example.com/app/v+2", "(devel)", vcs(rev, tm, ""), "v0.0.1-devel+git.0123456.1704164645"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			bi := &debug.BuildInfo{
+				Main:     debug.Module{Path: tt.path, Version: tt.version},
+				Settings: tt.settings,
+			}
+			testutils.Equal(t, Version(tt.want), fromBuildInfo(bi))
+		})
+	}
+
+	t.Run("fallback", func(t *testing.T) {
+		for _, bi := range []*debug.BuildInfo{
+			nil,
+			{Main: debug.Module{Path: "example.com/app/v2", Version: "(devel)"}},
+			{Main: debug.Module{Path: "example.com/app", Version: "(devel)"}, Settings: vcs("", tm, "true")},
+		} {
+			v := fromBuildInfo(bi)
+			testutils.HasPrefix(t, v.String(), "v0.0.1-devel+")
+			testutils.Assert(t, v.IsValid(), "got %s", v)
+		}
+	})
+}
+
+func TestCurrent(t *testing.T) {
+	v := Current()
+	testutils.Assert(t, v.IsValid(), "got %s", v)
+}
