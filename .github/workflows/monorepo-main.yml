@@ -137,7 +137,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Coveralls Finish
-        uses: coverallsapp/github-action@v2
-        with:
-          parallel-finished: true
-          github-token: ${{ secrets.COVERALLS_REPO_TOKEN }}
+        # Explicit webhook call: coverallsapp/github-action@v2 prints a success
+        # mark even when Coveralls answers {"error": "..."}, so fail on that here.
+        env:
+          COVERALLS_REPO_TOKEN: ${{ secrets.COVERALLS_REPO_TOKEN }}
+        run: |
+          # The token goes to curl on stdin, never on the command line or the log.
+          response=$(jq -n --arg token "$COVERALLS_REPO_TOKEN" --arg build "$GITHUB_RUN_ID" \
+              '{repo_token: $token, payload: {build_num: $build, status: "done"}}' |
+            curl -sS --fail-with-body --retry 3 -X POST \
+              -H 'Content-Type: application/json' --data @- \
+              https://coveralls.io/webhook) || {
+            echo "::error title=Coveralls Finish::webhook request failed: $response"
+            exit 1
+          }
+          if ! echo "$response" | jq -e 'type == "object" and (has("error") | not)' >/dev/null 2>&1; then
+            echo "::error title=Coveralls Finish::unexpected or error response: $(echo "$response" | jq -r '.error? // empty' 2>/dev/null || true)"
+            exit 1
+          fi
+          echo "Coveralls build $GITHUB_RUN_ID marked done"
