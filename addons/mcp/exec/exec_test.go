@@ -67,7 +67,17 @@ func TestInterpolateDoesNotInterpretShellMetacharacters(t *testing.T) {
 }
 
 func TestResolveCwdConfinesToRepository(t *testing.T) {
-	root := t.TempDir()
+	// resolveCwd returns symlink-resolved paths. Reach the repository through
+	// a symlink, as macOS temp dirs (/var -> /private/var) are, so the test
+	// holds on every platform.
+	realRoot, err := filepath.EvalSymlinks(t.TempDir())
+	if !testutils.NoError(t, err) {
+		return
+	}
+	root := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(realRoot, root); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
 
 	t.Run("relative stays inside", func(t *testing.T) {
 		if !testutils.NoError(t, os.MkdirAll(filepath.Join(root, "pkg", "vars"), 0o755)) {
@@ -77,7 +87,7 @@ func TestResolveCwdConfinesToRepository(t *testing.T) {
 		if !testutils.NoError(t, err, "unexpected error") {
 			return
 		}
-		testutils.Equal(t, filepath.Join(root, "pkg", "vars"), got)
+		testutils.Equal(t, filepath.Join(realRoot, "pkg", "vars"), got)
 	})
 
 	t.Run("empty means repository root", func(t *testing.T) {
@@ -85,7 +95,7 @@ func TestResolveCwdConfinesToRepository(t *testing.T) {
 		if !testutils.NoError(t, err, "unexpected error") {
 			return
 		}
-		testutils.Equal(t, root, got)
+		testutils.Equal(t, realRoot, got)
 	})
 
 	for _, cwd := range []string{"..", "../sibling", "pkg/../../escape", "/etc"} {
