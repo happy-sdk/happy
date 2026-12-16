@@ -14,6 +14,7 @@ import (
 
 	"github.com/happy-sdk/happy/addons/devel/pkg/gomodule"
 	"github.com/happy-sdk/happy/lib/changelog"
+	tr "github.com/happy-sdk/happy/lib/taskrunner"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
@@ -240,4 +241,37 @@ func TestCommitReleaseStatusError(t *testing.T) {
 	res := resultString(commitRelease(t.TempDir(), g))
 	testutils.Assert(t, strings.Contains(res, "status failed") && !strings.Contains(res, "clean"),
 		"status failure must surface as failure, got %s", res)
+}
+
+func TestAddCommitTaskGatesDependants(t *testing.T) {
+	run := func(t *testing.T, g releaseGit) (ran bool, err error) {
+		r := tr.New("test")
+		commit := addCommitTask(r, tr.TaskID{}, t.TempDir(), g)
+		r.AddD(commit, "tag", func(ex *tr.Executor) tr.Result {
+			ran = true
+			return tr.Success("tagged")
+		})
+		err = r.Run()
+		return ran, err
+	}
+
+	t.Run("failing commit skips dependants", func(t *testing.T) {
+		g := releaseGit{
+			dirty:  func(wd, p string) (bool, error) { return true, nil },
+			commit: func(wd string, args []string, msg string) error { return fmt.Errorf("commit failed") },
+		}
+		ran, err := run(t, g)
+		testutils.Assert(t, err != nil, "expected the run to report a failure")
+		testutils.Assert(t, !ran, "dependant ran after a failed commit")
+	})
+
+	t.Run("clean tree does not skip dependants", func(t *testing.T) {
+		g := releaseGit{
+			dirty:  func(wd, p string) (bool, error) { return false, nil },
+			commit: func(wd string, args []string, msg string) error { t.Fatal("must not commit"); return nil },
+		}
+		ran, err := run(t, g)
+		testutils.NoError(t, err)
+		testutils.Assert(t, ran, "dependant skipped on a clean tree")
+	})
 }

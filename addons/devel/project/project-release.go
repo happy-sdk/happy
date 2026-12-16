@@ -78,9 +78,7 @@ func (prj *Project) Release(sess *session.Context, allowDirty, skipRemoteChecks 
 		releaser.AddTask(task)
 	}
 
-	releaser.AddD(previousTaskID, "commit", func(ex *tr.Executor) (res tr.Result) {
-		return commitRelease(prj.Dir().Path, sessionGit(sess))
-	})
+	previousTaskID = addCommitTask(releaser, previousTaskID, prj.Dir().Path, sessionGit(sess))
 
 	// GOMODULES
 	previousTaskID, err = prj.releaseGomodules(sess, releaser, previousTaskID, skipRemoteChecks)
@@ -536,13 +534,23 @@ func sessionGit(sess *session.Context) releaseGit {
 
 // commitRelease commits pending changes under wd as the "prepare release"
 // commit. It skips when wd is clean.
+// addCommitTask adds the "prepare release" commit task after dep and returns
+// its ID, so that what follows depends on the commit and is skipped when it fails.
+func addCommitTask(r *tr.Runner, dep tr.TaskID, wd string, g releaseGit) tr.TaskID {
+	return r.AddD(dep, "commit", func(ex *tr.Executor) (res tr.Result) {
+		return commitRelease(wd, g)
+	})
+}
+
 func commitRelease(wd string, g releaseGit) tr.Result {
 	dirty, err := g.dirty(wd, ".")
 	if err != nil {
 		return tr.Failure(err.Error())
 	}
 	if !dirty {
-		return tr.Skip("clean")
+		// Not tr.Skip: the runner treats a skipped task like a failed one for
+		// its dependants, and a clean tree is the normal case.
+		return tr.Info("clean")
 	}
 	msg := fmt.Sprintf("chore(%s): :label: prepare release", path.Base(wd))
 	// Stage only wd ("-A ."): the dirty check above is scoped to wd, so
