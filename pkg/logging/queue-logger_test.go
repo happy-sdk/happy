@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -149,4 +150,35 @@ func TestQueueLoggerConsumeSelf(t *testing.T) {
 	}
 	testutils.Equal(t, 0, n)
 	testutils.Equal(t, 1, len(q.Records()))
+}
+
+func TestQueueLoggerRecordsAfterDispose(t *testing.T) {
+	q := NewQueueLogger(8)
+	q.Info("a")
+	_ = q.Dispose()
+	testutils.Assert(t, q.Records() == nil)
+}
+
+func TestQueueLoggerConsumeDisposedSource(t *testing.T) {
+	a := NewQueueLogger(8)
+	defer func() { _ = a.Dispose() }()
+	b := NewQueueLogger(8)
+	b.Info("x")
+	_ = b.Dispose()
+
+	n, err := a.Consume(b)
+	testutils.Assert(t, errors.Is(err, ErrAdapter), "expected ErrAdapter, got %v", err)
+	testutils.Equal(t, 0, n)
+}
+
+func TestQueueLoggerConcurrentRecordsDispose(t *testing.T) {
+	q := NewQueueLogger(8)
+	q.Info("a")
+	var wg sync.WaitGroup
+	wg.Add(3)
+	go func() { defer wg.Done(); _ = q.Records() }()
+	go func() { defer wg.Done(); q.Info("b") }()
+	go func() { defer wg.Done(); _ = q.Dispose() }()
+	wg.Wait()
+	testutils.Assert(t, q.Records() == nil)
 }

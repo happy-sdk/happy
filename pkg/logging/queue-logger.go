@@ -68,6 +68,10 @@ func (ql *QueueLogger) Consume(queue *QueueLogger) (int, error) {
 		return 0, nil
 	}
 
+	if queue.queue.disposed.Load() {
+		return 0, fmt.Errorf("%w: QueueLogger disposed", ErrAdapter)
+	}
+
 	if err := ql.adapter.Flush(); err != nil {
 		return 0, err
 	}
@@ -96,7 +100,12 @@ func (ql *QueueLogger) LogDepth(depth int, lvl Level, msg string, attrs ...slog.
 	return ql.Handler().Handle(context.Background(), r)
 }
 
+// Records flushes and returns all queued records, leaving the queue empty.
+// It returns nil once the QueueLogger is disposed.
 func (ql *QueueLogger) Records() []Record {
+	if ql.queue.disposed.Load() {
+		return nil
+	}
 	_ = ql.adapter.Flush()
 	ql.queue.mu.Lock()
 	defer ql.queue.mu.Unlock()
@@ -110,12 +119,12 @@ func (ql *QueueLogger) Dispose() error {
 	if ql.queue.disposed.Swap(true) {
 		return nil
 	}
-	ql.queue.mu.Lock()
-	defer ql.queue.mu.Unlock()
-
+	// adapter and Logger are never reassigned: concurrent readers use them
+	// without locking, and the disposed flag makes them inert.
 	_ = ql.adapter.Dispose()
-	ql.adapter = nil
-	ql.Logger = slog.New(DiscardAdapter)
+	ql.queue.mu.Lock()
+	ql.queue.buf = nil
+	ql.queue.mu.Unlock()
 	return nil
 }
 
