@@ -165,8 +165,10 @@ func (a *Address) Parse(ref string) (*Address, error) {
 	if err != nil {
 		return nil, err
 	}
-	parsed.module = a.module
-	parsed.reversedns = a.reversedns
+	if parsed.instance == a.instance {
+		parsed.module = a.module
+		parsed.reversedns = a.reversedns
+	}
 	return parsed, nil
 }
 

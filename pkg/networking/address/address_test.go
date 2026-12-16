@@ -500,3 +500,24 @@ func TestResolveServiceZeroValue(t *testing.T) {
 	_, err := a.ResolveService("x")
 	testutils.Assert(t, errors.Is(err, ErrAddr))
 }
+
+func TestParseAbsoluteRefModule(t *testing.T) {
+	a, err := FromModule("h", "github.com/a/b")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	other, err := a.Parse("happy://h/other-inst")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "other-inst", other.Instance())
+	testutils.Equal(t, "", other.Module())
+	testutils.Equal(t, "", other.ReverseDNS())
+
+	same, err := a.Parse("happy://h/" + a.Instance() + "/x")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, a.Module(), same.Module())
+	testutils.Equal(t, a.ReverseDNS(), same.ReverseDNS())
+}
