@@ -74,7 +74,7 @@ func (s IECSize) MarshalSetting() ([]byte, error) {
 // exactly, and otherwise falls back to Parse for hand-edited values such as
 // "1.5 GiB". Surrounding whitespace is ignored. A fallback value written with
 // an SI unit ("1 GB") is converted to its byte count and stored as an IECSize.
-// It returns an error if the text is neither form or exceeds 2^64-1 bytes.
+// Empty or blank data sets the value to 0. It returns an error if the text is neither form or exceeds 2^64-1 bytes.
 func (s *IECSize) UnmarshalSetting(data []byte) error {
 	n, err := parseSetting(data)
 	if err != nil {
@@ -123,7 +123,7 @@ func (s SISize) MarshalSetting() ([]byte, error) {
 // exactly, and otherwise falls back to Parse for hand-edited values such as
 // "1.5 GB". Surrounding whitespace is ignored. A fallback value written with
 // an IEC unit ("1 GiB") is converted to its byte count and stored as an SISize.
-// It returns an error if the text is neither form or exceeds 2^64-1 bytes.
+// Empty or blank data sets the value to 0. It returns an error if the text is neither form or exceeds 2^64-1 bytes.
 func (s *SISize) UnmarshalSetting(data []byte) error {
 	n, err := parseSetting(data)
 	if err != nil {
@@ -138,6 +138,9 @@ func (s *SISize) UnmarshalSetting(data []byte) error {
 // hand-edited "1.5 GiB", falls back to Parse.
 func parseSetting(data []byte) (uint64, error) {
 	text := strings.TrimSpace(string(data))
+	if text == "" {
+		return 0, nil
+	}
 	if n, err := strconv.ParseUint(text, 10, 64); err == nil {
 		return n, nil
 	}

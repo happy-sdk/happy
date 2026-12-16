@@ -184,7 +184,7 @@ func TestMarshalSettingExact(t *testing.T) {
 }
 
 func TestUnmarshalSettingErrorLeavesReceiver(t *testing.T) {
-	bad := []string{"", "abc", "-1", "1 ZB", "1,5", "18446744073709551616", "16 EiB"}
+	bad := []string{"abc", "-1", "1 ZB", "1,5", "18446744073709551616", "16 EiB"}
 	for _, in := range bad {
 		iec := IECSize(1234)
 		testutils.Error(t, iec.UnmarshalSetting([]byte(in)), "iec %q", in)
@@ -218,4 +218,25 @@ func TestUnmarshalSettingIgnoresTargetType(t *testing.T) {
 		return
 	}
 	testutils.Equal(t, SISize(1500), si)
+}
+
+// TestUnmarshalSettingEmptyIsZero checks that empty or blank data resets the
+// value to zero, as the settings built-ins do for a field without a default.
+func TestUnmarshalSettingEmptyIsZero(t *testing.T) {
+	for _, data := range [][]byte{nil, []byte(""), []byte("  "), []byte(" \t\n")} {
+		si := SISize(5)
+		if !testutils.NoError(t, si.UnmarshalSetting(data), "SISize %q", data) {
+			return
+		}
+		testutils.Equal(t, SISize(0), si, "SISize %q", data)
+
+		iec := IECSize(5)
+		if !testutils.NoError(t, iec.UnmarshalSetting(data), "IECSize %q", data) {
+			return
+		}
+		testutils.Equal(t, IECSize(0), iec, "IECSize %q", data)
+	}
+
+	var s SISize
+	testutils.Error(t, s.UnmarshalSetting([]byte("nope")))
 }
