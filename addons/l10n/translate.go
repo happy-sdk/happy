@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -55,7 +56,14 @@ func l10nTranslate() *command.Command {
 			if err != nil {
 				return fmt.Errorf("invalid language: %w", err)
 			}
+			if err := checkLangSupported(sess, lang, langFlag); err != nil {
+				return err
+			}
 			return updateTranslation(sess, lang, i18nKey, value)
+		}
+
+		if len(positionalArgs) >= 2 {
+			return fmt.Errorf("invalid arguments: translating a key and a value requires --lang")
 		}
 
 		// Interactive mode: no arguments provided, loop through all missing translations
@@ -72,6 +80,9 @@ func l10nTranslate() *command.Command {
 				if err != nil {
 					return fmt.Errorf("invalid language: %w", err)
 				}
+				if err := checkLangSupported(sess, lang, langFlag); err != nil {
+					return err
+				}
 				return translateSpecificKeyForLang(sess, lang, i18nKey)
 			}
 			// Translate specific key for all missing languages (interactive prompts)
@@ -82,6 +93,19 @@ func l10nTranslate() *command.Command {
 	})
 
 	return cmd
+}
+
+// checkLangSupported returns an error if the application restricts its
+// languages (app.i18n.supported) and lang is not among them.
+func checkLangSupported(sess *session.Context, lang language.Tag, name string) error {
+	supported := getAppSupportedLanguages(sess)
+	if len(supported) == 0 {
+		return nil
+	}
+	if slices.Contains(supported, lang) {
+		return nil
+	}
+	return fmt.Errorf("language %s is not supported by this application", name)
 }
 
 func interactiveMode(sess *session.Context, includeDeps bool) error {

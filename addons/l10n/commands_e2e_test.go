@@ -13,6 +13,8 @@ import (
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/i18n"
+	"github.com/happy-sdk/happy/pkg/options"
+	"github.com/happy-sdk/happy/pkg/settings"
 	"github.com/happy-sdk/happy/sdk/addon"
 	"github.com/happy-sdk/happy/sdk/cli/command"
 	"github.com/happy-sdk/happy/sdk/session"
@@ -310,6 +312,14 @@ func TestTranslateNonInteractive(t *testing.T) {
 		testutils.ContainsString(t, err.Error(), "positional arguments", "want positional arguments error, got %v", err)
 	})
 
+	t.Run("two args without lang", func(t *testing.T) {
+		err := execL10n(t, sess, "translate", "a", "b")
+		if !testutils.Error(t, err, "want --lang error") {
+			return
+		}
+		testutils.ContainsString(t, err.Error(), "--lang", "got %v", err)
+	})
+
 	t.Run("key outside app prefix is rejected", func(t *testing.T) {
 		err := execL10n(t, sess, "translate", "--lang", "et", "other.key", "v")
 		if !testutils.Error(t, err) {
@@ -377,5 +387,68 @@ func TestGenerateCommand(t *testing.T) {
 			}
 		})
 		testutils.Assert(t, strings.Contains(stdout, "package messages") && strings.Contains(stdout, "func Hello("), "stdout = %s", stdout)
+	})
+}
+
+type etDeSettings struct {
+	I18n etDeSub `key:"app.i18n"`
+}
+
+func (s etDeSettings) Blueprint() (*settings.Blueprint, error) { return settings.New(&s) }
+
+type etDeSub struct {
+	Supported settings.StringSlice `key:"supported" default:"et\x1fde"`
+}
+
+func (s etDeSub) Blueprint() (*settings.Blueprint, error) { return settings.New(&s) }
+
+func TestTranslateUnsupportedLanguage(t *testing.T) {
+	ensureI18nInitialized(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module github.com/acme/langapp\n\ngo 1.25\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	sess, _, cleanup, err := session.CreateTestSession(&etDeSettings{},
+		options.NewOption("app.module", "github.com/acme/langapp"),
+		options.NewOption("app.fs.path.wd", dir),
+	)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	t.Cleanup(cleanup)
+	prefix, err := getAppModulePrefix(sess)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	key := prefix + ".cmd.hello"
+
+	t.Run("two args", func(t *testing.T) {
+		err := execL10n(t, sess, "translate", "--lang", "fr", key, "Salut")
+		if !testutils.Error(t, err, "want unsupported error") {
+			return
+		}
+		testutils.ContainsString(t, err.Error(), "not supported", "got %v", err)
+		_, serr := os.Stat(filepath.Join(dir, "l10n", "fr.json"))
+		testutils.Assert(t, os.IsNotExist(serr), "fr.json must not be written")
+		testutils.Assert(t, !i18nHas(key, language.French, "Salut"), "key must not be registered")
+	})
+
+	t.Run("one key", func(t *testing.T) {
+		err := execL10n(t, sess, "translate", "--lang", "fr", key)
+		if !testutils.Error(t, err, "want unsupported error") {
+			return
+		}
+		testutils.ContainsString(t, err.Error(), "not supported", "got %v", err)
+	})
+
+	t.Run("supported language works", func(t *testing.T) {
+		captureStdout(t, func() {
+			if err := execL10n(t, sess, "translate", "--lang", "et", key, "Tere"); !testutils.NoError(t, err) {
+				t.FailNow()
+			}
+		})
+		testutils.Assert(t, i18nHas(key, language.Estonian, "Tere"), "key not registered")
+		_, serr := os.Stat(filepath.Join(dir, "l10n", "et.json"))
+		testutils.NoError(t, serr, "et.json should exist")
 	})
 }
