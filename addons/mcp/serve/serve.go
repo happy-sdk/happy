@@ -379,6 +379,14 @@ func (s *Server) registerTool(r *discovery.Repo, t discovery.Tool) {
 			// discarding it.
 			return errorResult("exit %d after %s\n\n%s", res.ExitCode, res.Duration.Round(time.Millisecond), out), nil
 		}
+		if t.Output == "json" {
+			if res.Truncated {
+				return errorResult("output is declared json but was truncated at %d bytes", xexec.MaxOutput), nil
+			}
+			if !json.Valid([]byte(out)) {
+				return errorResult("output is declared json but is not valid JSON:\n\n%s", out), nil
+			}
+		}
 		return textResult(out), nil
 	})
 	s.logf("registered %s", name)

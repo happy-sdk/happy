@@ -592,3 +592,62 @@ func TestToolArgumentValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestJSONOutputIsValidated(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixture uses POSIX helpers")
+	}
+	root := t.TempDir()
+	mustWrite(t, filepath.Join(root, "AGENTS.md"), "# workspace\n")
+	repo := filepath.Join(root, "src", "demo")
+	mustWrite(t, filepath.Join(repo, ".git", "HEAD"), "ref: refs/heads/main\n")
+	mustWrite(t, filepath.Join(repo, ".happy", "mcp.yaml"), `version: "1"
+namespace: demo
+tools:
+  - name: good
+    description: Prints JSON.
+    output: json
+    exec:
+      command: ["echo", "{\"a\": 1}"]
+  - name: bad
+    description: Prints text declared as JSON.
+    output: json
+    exec:
+      command: ["echo", "not json"]
+  - name: plain
+    description: Prints text.
+    output: text
+    exec:
+      command: ["echo", "not json"]
+`)
+	srv, err := New(&workspace.Workspace{Root: root, Config: workspace.Default()}, Options{Version: "test"})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	st, ct := mcp.NewInMemoryTransports()
+	go func() { _ = srv.MCP().Run(context.WithoutCancel(t.Context()), st) }()
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "test"}, nil).Connect(t.Context(), ct, nil)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	t.Cleanup(func() { _ = session.Close() })
+
+	call := func(name string) *mcp.CallToolResult {
+		res, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: name})
+		if !testutils.NoError(t, err) {
+			t.FailNow()
+		}
+		return res
+	}
+
+	good := call("demo__good")
+	testutils.Assert(t, !good.IsError, "valid JSON rejected: %s", textOf(good))
+	testutils.Equal(t, `{"a": 1}`, textOf(good))
+
+	bad := call("demo__bad")
+	testutils.Assert(t, bad.IsError, "invalid JSON accepted: %s", textOf(bad))
+	testutils.Assert(t, strings.Contains(textOf(bad), "not valid JSON"), "unexpected message: %s", textOf(bad))
+
+	plain := call("demo__plain")
+	testutils.Assert(t, !plain.IsError, "text output rejected: %s", textOf(plain))
+}

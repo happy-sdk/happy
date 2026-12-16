@@ -231,7 +231,7 @@ tools:
 | `exec.cwd` | working directory, repository-relative; may interpolate inputs |
 | `exec.args` | conditional argv additions |
 | `exec.timeout` | duration; the process is killed past it |
-| `output` | `text` or `json` |
+| `output` | `text` (default) or `json`; with `json` the output must parse as JSON, otherwise the call returns a tool error |
 
 Interpolation is `{{ .field }}` against validated inputs. A **declared** input
 the caller omitted renders empty, which is how optional arguments stay
