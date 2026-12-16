@@ -26,3 +26,9 @@ set these variables keep their previous `HOME`/`XDG_*` locations.
 hook commands, except commands configured `Immediate`, which skip boot and are
 not tracked. Make status/control/hook commands immediate, or leave the limit 0
 on hosts where regular commands run beside a service.
+
+## FileInfo.Btime
+
+On Linux `Btime` is the birth time from `statx`. If the filesystem does not
+provide it (STATX_BTIME missing from the returned mask, e.g. NFS or some FUSE
+filesystems), `Btime` falls back to the oldest of `Mtime` and `Ctime`.

@@ -20,6 +20,10 @@ var (
 
 // FileInfo describes a file
 // it holds file access, birth, change, and modification times.
+//
+// On Linux, Btime is the birth time reported by statx. When the filesystem
+// does not provide it (for example NFS or some FUSE filesystems), Btime falls
+// back to the oldest of Mtime and Ctime.
 type FileInfo struct {
 	Name     string
 	Atime    time.Time // Last access time

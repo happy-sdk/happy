@@ -55,12 +55,30 @@ func fileStat(f *os.File) (FileInfo, error) {
 		return FileInfo{}, fmt.Errorf("%w: statx %s", Error, statxErr.Error())
 	}
 
+	return statxFileInfo(filepath.Base(f.Name()), &statx), nil
+}
+
+// statxFileInfo converts a statx result to FileInfo. Btime is only valid when
+// the kernel set STATX_BTIME in the mask; otherwise (NFS, some FUSE, older
+// filesystems) it falls back to the oldest of Mtime and Ctime.
+func statxFileInfo(name string, statx *unix.Statx_t) FileInfo {
+	ts := func(t unix.StatxTimestamp) time.Time { return time.Unix(int64(t.Sec), int64(t.Nsec)) }
+	mtime, ctime := ts(statx.Mtime), ts(statx.Ctime)
+	var btime time.Time
+	if statx.Mask&unix.STATX_BTIME != 0 {
+		btime = ts(statx.Btime)
+	} else {
+		btime = mtime
+		if ctime.Before(btime) {
+			btime = ctime
+		}
+	}
 	return FileInfo{
-		Name:     filepath.Base(f.Name()),
-		Atime:    time.Unix(int64(statx.Atime.Sec), int64(statx.Atime.Nsec)),
-		Btime:    time.Unix(int64(statx.Btime.Sec), int64(statx.Btime.Nsec)),
-		Ctime:    time.Unix(int64(statx.Ctime.Sec), int64(statx.Ctime.Nsec)),
-		Mtime:    time.Unix(int64(statx.Mtime.Sec), int64(statx.Mtime.Nsec)),
+		Name:     name,
+		Atime:    ts(statx.Atime),
+		Btime:    btime,
+		Ctime:    ctime,
+		Mtime:    mtime,
 		Blksize:  statx.Blksize,
 		Nlink:    statx.Nlink,
 		Size:     statx.Size,
@@ -71,7 +89,7 @@ func fileStat(f *os.File) (FileInfo, error) {
 		Gid:      statx.Gid,
 		DevMajor: statx.Dev_major,
 		DevMinor: statx.Dev_minor,
-	}, nil
+	}
 }
 
 func stat(path string) (FileInfo, error) {
@@ -87,23 +105,7 @@ func stat(path string) (FileInfo, error) {
 		return FileInfo{}, fmt.Errorf("%w: %s", Error, err.Error())
 	}
 
-	return FileInfo{
-		Name:     filepath.Base(path),
-		Atime:    time.Unix(int64(statx.Atime.Sec), int64(statx.Atime.Nsec)),
-		Btime:    time.Unix(int64(statx.Btime.Sec), int64(statx.Btime.Nsec)),
-		Ctime:    time.Unix(int64(statx.Ctime.Sec), int64(statx.Ctime.Nsec)),
-		Mtime:    time.Unix(int64(statx.Mtime.Sec), int64(statx.Mtime.Nsec)),
-		Blksize:  statx.Blksize,
-		Nlink:    statx.Nlink,
-		Size:     statx.Size,
-		Blocks:   statx.Blocks,
-		Ino:      statx.Ino,
-		Mode:     statx.Mode,
-		Uid:      statx.Uid,
-		Gid:      statx.Gid,
-		DevMajor: statx.Dev_major,
-		DevMinor: statx.Dev_minor,
-	}, nil
+	return statxFileInfo(filepath.Base(path), &statx), nil
 }
 
 func fileSELinuxContext(f *os.File) (string, error) {

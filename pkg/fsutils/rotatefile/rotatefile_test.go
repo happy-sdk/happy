@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/fsutils"
@@ -356,4 +358,18 @@ func TestRotateFailureKeepsFileWritable(t *testing.T) {
 		return
 	}
 	testutils.Equal(t, "one\ntwo\n", string(data))
+}
+
+func TestRotatedFileNameNeverFromZeroTime(t *testing.T) {
+	rf, err := Open(filepath.Join(t.TempDir(), "z.log"))
+	if !testutils.NoError(t, err, "open") {
+		return
+	}
+	defer func() { _ = rf.Close() }()
+
+	for _, ts := range []time.Time{{}, time.Unix(0, 0)} {
+		name := filepath.Base(rf.generateRotatedFileName(ts))
+		testutils.Assert(t, !strings.Contains(name, "0001") && !strings.Contains(name, "1970"), "name %q built from zero time", name)
+		testutils.Assert(t, strings.Contains(name, time.Now().Format("2006")), "name %q should use current year", name)
+	}
 }

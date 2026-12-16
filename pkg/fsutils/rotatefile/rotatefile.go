@@ -368,6 +368,11 @@ func (f *File) generateRotatedFileName(timestamp time.Time) string {
 	base := filepath.Base(f.name)
 	ext := filepath.Ext(base)
 
+	// A zero time (or the Unix epoch some filesystems report for an unknown
+	// birth time) must never name a file as 19700101.
+	if timestamp.IsZero() || timestamp.Unix() == 0 {
+		timestamp = time.Now()
+	}
 	dateStr := timestamp.Format("20060102")
 	return filepath.Join(dir, fmt.Sprintf("%s%s%s", f.rotatedPrefix, dateStr, ext))
 }
