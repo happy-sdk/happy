@@ -116,3 +116,15 @@ func TestProfileUnreadablePreferencesFailBoot(t *testing.T) {
 	res := runIn(t, home, &happy.Settings{}, nil, nil)
 	testutils.Assert(t, !res.did, "unreadable preferences must not run: %s", res.logs)
 }
+
+func TestProfileNameFollowsFlag(t *testing.T) {
+	home := t.TempDir()
+	s := profileSettings(false, "work")
+	res := runIn(t, home, s, nil, nil)
+	testutils.Assert(t, res.did, "first run must succeed: %s", res.logs)
+	testutils.Equal(t, "default", res.vals["app.profile.name"])
+
+	res = runIn(t, home, s, []string{"--profile=work"}, nil)
+	testutils.Assert(t, res.did, "run with the additional profile must succeed: %s", res.logs)
+	testutils.Equal(t, "work", res.vals["app.profile.name"])
+}

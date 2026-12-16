@@ -61,6 +61,9 @@ type Initializer struct {
 	// parsed active command
 	cmd *command.Cmd
 
+	// defaultProfileFile is the profile named by .default.profile, if any.
+	defaultProfileFile string
+
 	mainOptSpecs []*options.OptionSpec
 	pendingOpts  []options.Arg
 
@@ -503,12 +506,16 @@ func (init *Initializer) configureProfile() (err error) {
 		isDevel     = init.opts.Get("app.is_devel").Variable().Bool()
 		profilesDir = filepath.Join(init.opts.Get("app.fs.path.config").String(), "profiles")
 
-		currentProfileName = init.opts.Get("app.profile.name").String()
+		currentProfileName = init.defaults.configDefaultProfile
 		defaultProfileName = init.defaults.configDefaultProfile
 		loadSlug           = init.defaults.configDefaultProfile
 
 		pref *settings.Preferences
 	)
+
+	if init.defaultProfileFile != "" {
+		currentProfileName = init.defaultProfileFile
+	}
 
 	var profileExists = func(slug string) bool {
 		if _, err := os.Stat(filepath.Join(profilesDir, slug, prefFilename)); err == nil {
@@ -658,6 +665,9 @@ LoadProfile:
 
 	init.profile, err = schema.Profile(currentProfileName, pref)
 	if err != nil {
+		return err
+	}
+	if err := init.opts.Set("app.profile.name", currentProfileName); err != nil {
 		return err
 	}
 	defer func() {

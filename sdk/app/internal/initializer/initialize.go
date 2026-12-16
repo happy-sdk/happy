@@ -554,9 +554,9 @@ func (init *Initializer) initBasePaths() error {
 			if err := init.settingsb.SetDefaultFromString("app.default_profile", profileName); err != nil {
 				return err
 			}
-			if err := init.opts.Set("app.profile.name", profileName); err != nil {
-				return fmt.Errorf("%w: unable to update default profile name %s %s", Error, profileName, err.Error())
-			}
+			// app.profile.name is Once; it is set when the profile is
+			// resolved, after the --profile flag is known.
+			init.defaultProfileFile = profileName
 		}
 	}
 
