@@ -208,3 +208,18 @@ func TestResolveDarwinRuntimeDir(t *testing.T) {
 	// no home: per-user temp dir, never a shared /tmp/<slug>
 	testutils.Equal(t, tmp, resolveDarwinRuntimeDir("app", 501, env(nil), tmp))
 }
+
+func TestWindowsDirs(t *testing.T) {
+	env := func(m map[string]string) func(string) string {
+		return func(k string) string { return m[k] }
+	}
+	j := filepath.Join
+
+	testutils.Equal(t, j("C:/Roam", "app"), windowsDataDir("app", env(map[string]string{"APPDATA": "C:/Roam", "USERPROFILE": "C:/u"})))
+	testutils.Equal(t, j("C:/u", "AppData", "Roaming", "app"), windowsDataDir("app", env(map[string]string{"USERPROFILE": "C:/u"})))
+	testutils.Equal(t, "", windowsDataDir("app", env(nil)))
+
+	testutils.Equal(t, j("C:/Loc", "app", "State"), windowsStateDir("app", env(map[string]string{"LOCALAPPDATA": "C:/Loc"})))
+	testutils.Equal(t, j("C:/u", "AppData", "Local", "app", "State"), windowsStateDir("app", env(map[string]string{"USERPROFILE": "C:/u"})))
+	testutils.Equal(t, "", windowsStateDir("app", env(nil)))
+}

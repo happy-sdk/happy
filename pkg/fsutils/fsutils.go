@@ -158,10 +158,7 @@ func UserDataDir(appslug string) string {
 	case "darwin":
 		return homeJoin("Library", "Application Support", appslug)
 	case "windows":
-		if appData := os.Getenv("APPDATA"); appData != "" {
-			return filepath.Join(appData, appslug)
-		}
-		return filepath.Join(os.Getenv("USERPROFILE"), "AppData", "Roaming", appslug)
+		return windowsDataDir(appslug, os.Getenv)
 	default:
 		return homeJoin("."+appslug, "data")
 	}
@@ -195,10 +192,7 @@ func UserStateDir(appslug string) string {
 	case "darwin":
 		return homeJoin("Library", "Application Support", appslug, "State")
 	case "windows":
-		if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
-			return filepath.Join(localAppData, appslug, "State")
-		}
-		return filepath.Join(os.Getenv("USERPROFILE"), "AppData", "Local", appslug, "State")
+		return windowsStateDir(appslug, os.Getenv)
 	default:
 		return homeJoin("."+appslug, "state")
 	}

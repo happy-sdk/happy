@@ -55,6 +55,30 @@ func homeJoin(elem ...string) string {
 	return filepath.Join(append([]string{home}, elem...)...)
 }
 
+// windowsDataDir implements the windows data directory lookup. It returns ""
+// when neither APPDATA nor USERPROFILE is set.
+func windowsDataDir(appslug string, getenv func(string) string) string {
+	if appData := getenv("APPDATA"); appData != "" {
+		return filepath.Join(appData, appslug)
+	}
+	if profile := getenv("USERPROFILE"); profile != "" {
+		return filepath.Join(profile, "AppData", "Roaming", appslug)
+	}
+	return ""
+}
+
+// windowsStateDir implements the windows state directory lookup. It returns ""
+// when neither LOCALAPPDATA nor USERPROFILE is set.
+func windowsStateDir(appslug string, getenv func(string) string) string {
+	if localAppData := getenv("LOCALAPPDATA"); localAppData != "" {
+		return filepath.Join(localAppData, appslug, "State")
+	}
+	if profile := getenv("USERPROFILE"); profile != "" {
+		return filepath.Join(profile, "AppData", "Local", appslug, "State")
+	}
+	return ""
+}
+
 // UserConfigDir returns the directory for the application configuration.
 //
 // CONFIGURATION_DIRECTORY (service manager provided) is used as is when set,
