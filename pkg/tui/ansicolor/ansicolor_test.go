@@ -5,7 +5,6 @@
 package ansicolor
 
 import (
-	"image/color"
 	"strings"
 	"testing"
 
@@ -26,8 +25,8 @@ func TestHEX(t *testing.T) {
 		{"Invalid HEX Wrong Length", "#FFFF", true, InvalidColor},
 		{"Invalid HEX Non-Hex Characters", "#ZZZZZZ", true, InvalidColor},
 		{"Invalid HEX Short Non-Hex Characters", "#GGG", true, InvalidColor},
-		{"Invalid HEX Lowercase", "#ffffff", false, RGB(255, 255, 255)},
-		{"Invalid HEX Short Lowercase", "#fff", false, RGB(255, 255, 255)},
+		{"Valid HEX Lowercase", "#ffffff", false, RGB(255, 255, 255)},
+		{"Valid HEX Short Lowercase", "#fff", false, RGB(255, 255, 255)},
 		{"Valid HEX Mixed Case", "#FfFfFf", false, RGB(255, 255, 255)},
 		{"Invalid HEX Too Long", "#FFFFFFFF", true, InvalidColor},
 		{"Valid HEX Digits", "#012345", false, RGB(1, 35, 69)},
@@ -37,12 +36,16 @@ func TestHEX(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := HEX(tt.hex)
-			if (got.Err() != nil) != tt.wantErr {
-				t.Errorf("HEX() error = %v, wantErr %v", got.err, tt.wantErr)
+			if tt.wantErr {
+				testutils.ErrorIs(t, got.Err(), ErrInvalidHex)
+				testutils.Assert(t, !got.Valid(), "HEX(%q) must not be valid", tt.hex)
+				return
 			}
-			if !tt.wantErr && !colorsEqual(got.RGB(), tt.want.RGB()) {
-				t.Errorf("HEX() got = %v, want %v", got.RGB(), tt.want.RGB())
+			if !testutils.NoError(t, got.Err()) {
+				return
 			}
+			testutils.Assert(t, got.Valid(), "HEX(%q) must be valid", tt.hex)
+			testutils.Equal(t, tt.want.RGB(), got.RGB())
 		})
 	}
 }
@@ -52,12 +55,8 @@ func TestHEX(t *testing.T) {
 // it indexed hex[0] without checking the string was non-empty.
 func TestHEXEmptyStringDoesNotPanic(t *testing.T) {
 	got := HEX("")
-	if got.Err() == nil {
-		t.Error("HEX(\"\") expected an error, got nil")
-	}
-	if got.Valid() {
-		t.Error("HEX(\"\") expected an invalid color")
-	}
+	testutils.ErrorIs(t, got.Err(), ErrInvalidHex)
+	testutils.Assert(t, !got.Valid(), "HEX(\"\") expected an invalid color")
 }
 
 // TestTextColorIsNotDoubleEscaped is a regression test: Text() prepends its
@@ -67,45 +66,63 @@ func TestHEXEmptyStringDoesNotPanic(t *testing.T) {
 // instead of the well-formed "\x1b[38;2;255;237;86mhello\x1b[0m".
 func TestTextColorIsNotDoubleEscaped(t *testing.T) {
 	got := Text("hi", RGB(255, 237, 86), Color{}, 0)
-	want := "\x1b[38;2;255;237;86mhi\x1b[0m"
-	if got != want {
-		t.Errorf("Text() = %q, want %q", got, want)
-	}
-	if strings.Count(got, "\x1b[") != 2 {
-		t.Errorf("Text() = %q, expected exactly 2 escape sequences (open + reset), found %d", got, strings.Count(got, "\x1b["))
-	}
+	testutils.Equal(t, "\x1b[38;2;255;237;86mhi\x1b[0m", got)
+	testutils.Equal(t, 2, strings.Count(got, "\x1b["), "expected exactly 2 escape sequences (open + reset) in %q", got)
 }
 
 // TestTextColorAndFlagsIsNotDoubleEscaped covers the combined fg+bg+flags
 // path through the same bug.
 func TestTextColorAndFlagsIsNotDoubleEscaped(t *testing.T) {
 	got := Text("hi", RGB(255, 237, 86), RGB(0, 0, 0), Bold)
-	want := "\x1b[1;38;2;255;237;86;48;2;0;0;0mhi\x1b[0m"
-	if got != want {
-		t.Errorf("Text() = %q, want %q", got, want)
-	}
+	testutils.Equal(t, "\x1b[1;38;2;255;237;86;48;2;0;0;0mhi\x1b[0m", got)
 }
 
 func TestRGB(t *testing.T) {
-	c := RGB(255, 255, 255)
-	if !c.Valid() {
-		t.Error("RGB() should create a valid color")
-	}
-	if c.RGB().R != 255 || c.RGB().G != 255 || c.RGB().B != 255 {
-		t.Errorf("RGB() produced incorrect color: got %v", c.RGB())
-	}
+	c := RGB(10, 20, 30)
+	testutils.Assert(t, c.Valid(), "RGB() should create a valid color")
+	testutils.NoError(t, c.Err())
+	testutils.Equal(t, byte(10), c.RGB().R)
+	testutils.Equal(t, byte(20), c.RGB().G)
+	testutils.Equal(t, byte(30), c.RGB().B)
+	testutils.Equal(t, byte(255), c.RGB().A)
+
+	// The fg and bg fragments show up in the rendered text.
+	testutils.Equal(t, "\x1b[38;2;10;20;30mx\x1b[0m", Text("x", c, Color{}, 0))
+	testutils.Equal(t, "\x1b[48;2;10;20;30mx\x1b[0m", Text("x", Color{}, c, 0))
 }
 
 func TestText(t *testing.T) {
-	theme := New()
-	txt := "Test"
-	fg := theme.Primary
-	bg := theme.Dark
-	flags := Reset // Add more flags to test other cases
-
-	formattedText := Text(txt, fg, bg, flags)
-	if formattedText == "" || !containsSubstring(formattedText, txt) {
-		t.Errorf("Text() did not format correctly, got %v", formattedText)
+	fg := RGB(1, 2, 3)
+	bg := RGB(4, 5, 6)
+	tests := []struct {
+		name  string
+		fg    Color
+		bg    Color
+		flags Flag
+		want  string
+	}{
+		{"no colour no flags", InvalidColor, InvalidColor, 0, "\x1b[mTest\x1b[0m"},
+		{"zero value colours", Color{}, Color{}, 0, "\x1b[mTest\x1b[0m"},
+		{"fg only", fg, InvalidColor, 0, "\x1b[38;2;1;2;3mTest\x1b[0m"},
+		{"bg only", InvalidColor, bg, 0, "\x1b[48;2;4;5;6mTest\x1b[0m"},
+		{"fg and bg", fg, bg, 0, "\x1b[38;2;1;2;3;48;2;4;5;6mTest\x1b[0m"},
+		{"fg bg and flags", fg, bg, Bold | Underline, "\x1b[1;4;38;2;1;2;3;48;2;4;5;6mTest\x1b[0m"},
+		{"flags only", InvalidColor, InvalidColor, Italic, "\x1b[3mTest\x1b[0m"},
+		{"reset only", InvalidColor, InvalidColor, Reset, "\x1b[0mTest\x1b[0m"},
+		{"reset with fg and bg", fg, bg, Reset, "\x1b[0;38;2;1;2;3;48;2;4;5;6mTest\x1b[0m"},
+		{"reset with other flags", fg, bg, Reset | Bold | Italic, "\x1b[0;1;3;38;2;1;2;3;48;2;4;5;6mTest\x1b[0m"},
+		{"bright fg without colour", InvalidColor, InvalidColor, BrightForeground, "\x1b[97mTest\x1b[0m"},
+		{"bright bg without colour", InvalidColor, InvalidColor, BrightBackground, "\x1b[107mTest\x1b[0m"},
+		{"bright fg ignored with valid fg", fg, InvalidColor, BrightForeground, "\x1b[38;2;1;2;3mTest\x1b[0m"},
+		{"bright bg ignored with valid bg", InvalidColor, bg, BrightBackground, "\x1b[48;2;4;5;6mTest\x1b[0m"},
+		{"bright fg kept when only bg valid", InvalidColor, bg, BrightForeground, "\x1b[97;48;2;4;5;6mTest\x1b[0m"},
+		{"bright bg kept when only fg valid", fg, InvalidColor, BrightBackground, "\x1b[107;38;2;1;2;3mTest\x1b[0m"},
+		{"bright both ignored with both colours", fg, bg, BrightForeground | BrightBackground, "\x1b[38;2;1;2;3;48;2;4;5;6mTest\x1b[0m"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testutils.Equal(t, tt.want, Text("Test", tt.fg, tt.bg, tt.flags))
+		})
 	}
 }
 
@@ -130,22 +147,9 @@ func TestFormat(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.Text, func(t *testing.T) {
-			got := Format("Test", tt.Flag)
-			if tt.Result != got {
-				t.Errorf("Format() got = %q, want %q", got, tt.Result)
-			}
+			testutils.Equal(t, tt.Result, Format("Test", tt.Flag))
 		})
 	}
-}
-
-// colorsEqual checks if two color.RGBA values are equal.
-func colorsEqual(a, b color.RGBA) bool {
-	return a.R == b.R && a.G == b.G && a.B == b.B && a.A == b.A
-}
-
-// containsSubstring checks if a string contains another string.
-func containsSubstring(s, substr string) bool {
-	return strings.Contains(s, substr)
 }
 
 var (
@@ -307,4 +311,14 @@ func TestHEXMultiByteErrorNamesCharacter(t *testing.T) {
 func TestStringHEX(t *testing.T) {
 	testutils.Equal(t, "1b5b306d", StringHEX("\x1b[0m"))
 	testutils.Equal(t, "", StringHEX(""))
+}
+
+func TestNewThemeColoursAreValid(t *testing.T) {
+	theme := New()
+	for name, c := range map[string]Color{
+		"Primary": theme.Primary, "Error": theme.Error, "Dark": theme.Dark, "Light": theme.Light,
+	} {
+		testutils.Assert(t, c.Valid(), "theme colour %s must be valid", name)
+	}
+	testutils.Equal(t, "\x1b[38;2;213;0;0mx\x1b[0m", Text("x", theme.Error, Color{}, 0))
 }
