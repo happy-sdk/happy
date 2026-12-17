@@ -199,3 +199,45 @@ func TestIsGoRunPath(t *testing.T) {
 		})
 	}
 }
+
+func TestIsGoRunPathSymlinks(t *testing.T) {
+	realTmp, err := filepath.EvalSymlinks(t.TempDir())
+	if !testutils.NoError(t, err) {
+		return
+	}
+	exeDir := filepath.Join(realTmp, "go-build1", "b001", "exe")
+	if !testutils.NoError(t, os.MkdirAll(exeDir, 0o755)) {
+		return
+	}
+	exe := filepath.Join(exeDir, "app")
+	if !testutils.NoError(t, os.WriteFile(exe, nil, 0o755)) {
+		return
+	}
+	links := t.TempDir()
+
+	t.Run("temp dir is symlink to dir holding go-build", func(t *testing.T) {
+		link := filepath.Join(links, "l")
+		if !testutils.NoError(t, os.Symlink(realTmp, link)) {
+			return
+		}
+		testutils.Assert(t, isGoRunPath(exe, link), "expected go run binary to be recognised")
+	})
+
+	t.Run("exe reached through symlink", func(t *testing.T) {
+		link := filepath.Join(links, "e")
+		if !testutils.NoError(t, os.Symlink(realTmp, link)) {
+			return
+		}
+		testutils.Assert(t, isGoRunPath(filepath.Join(link, "go-build1", "b001", "exe", "app"), realTmp),
+			"expected go run binary to be recognised")
+	})
+
+	t.Run("temp dir is symlink to elsewhere", func(t *testing.T) {
+		elsewhere := t.TempDir()
+		link := filepath.Join(links, "x")
+		if !testutils.NoError(t, os.Symlink(elsewhere, link)) {
+			return
+		}
+		testutils.Assert(t, !isGoRunPath(exe, link), "exe outside the temp dir must not match")
+	})
+}

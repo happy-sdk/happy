@@ -87,12 +87,13 @@ func IsGoRun() bool {
 }
 
 // isGoRunPath reports whether exe is located inside tmp and one of its
-// path elements is a go-build work directory (go-build<digits>).
+// path elements is a go-build work directory (go-build<digits>). Symlinks in
+// both paths are resolved first.
 func isGoRunPath(exe, tmp string) bool {
 	if exe == "" || tmp == "" {
 		return false
 	}
-	rel, err := filepath.Rel(filepath.Clean(tmp), filepath.Clean(exe))
+	rel, err := filepath.Rel(resolvePath(tmp), resolvePath(exe))
 	if err != nil || rel == "." || rel == ".." ||
 		strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 		return false
@@ -103,6 +104,15 @@ func isGoRunPath(exe, tmp string) bool {
 		}
 	}
 	return false
+}
+
+// resolvePath returns p with symlinks resolved, or the cleaned p when it
+// cannot be resolved.
+func resolvePath(p string) string {
+	if resolved, err := filepath.EvalSymlinks(p); err == nil {
+		return filepath.Clean(resolved)
+	}
+	return filepath.Clean(p)
 }
 
 func isGoBuildDir(name string) bool {
