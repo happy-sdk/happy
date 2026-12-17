@@ -140,32 +140,8 @@ func l10nReport() *command.Command {
 			// Append language table to main table
 			mainTable.Append(langTable)
 
-			// Add per-root-key statistics if available
-			if len(languages) > 0 {
-				firstReport := i18n.GetTranslationReport(languages[0])
-				filteredFirstReport := filterReportByDependencies(sess, firstReport, deps, false)
-
-				if len(filteredFirstReport.RootKeys) > 0 {
-					perRootTable := textfmt.NewTable(
-						textfmt.TableTitle("Per Root Key Statistics"),
-						textfmt.TableWithHeader(),
-					)
-					perRootTable.AddRow("Root Key", "Total", "Translated", "Missing", "Percentage")
-
-					// Use first language's report for root key statistics
-					for _, rootKey := range filteredFirstReport.RootKeys {
-						stats := filteredFirstReport.PerRootKey[rootKey]
-						perRootTable.AddRow(
-							rootKey,
-							fmt.Sprintf("%d", stats.Total),
-							fmt.Sprintf("%d", stats.Translated),
-							fmt.Sprintf("%d", stats.Missing),
-							fmt.Sprintf("%.1f%%", stats.Percentage),
-						)
-					}
-					mainTable.Append(perRootTable)
-				}
-			}
+			// Add per-root-key statistics for every language
+			appendPerRootKeyTable(mainTable, "Per Root Key Statistics", sess, languages, deps, false, fallbackLang)
 		} else {
 			// Default behavior: show both app and dependency translations in separate sections
 			// Application translations section
@@ -235,10 +211,7 @@ func l10nReport() *command.Command {
 
 				// Add dependency translation statistics row
 				depPercentageStr := fmt.Sprintf("%.1f%%", depReport.Percentage)
-				depRootKeysCount := len(report.RootKeys) - appRootKeysCount
-				if depRootKeysCount < 0 {
-					depRootKeysCount = 0
-				}
+				depRootKeysCount := len(filterReportByDependencies(sess, report, deps, true).RootKeys)
 				depLangTable.AddRow(
 					lang.String(),
 					fmt.Sprintf("%d", depReport.Total),
@@ -258,64 +231,14 @@ func l10nReport() *command.Command {
 			// Append application translations table to main report
 			mainTable.Append(appLangTable)
 
-			// Add per-root-key statistics for application translations
-			// immediately after the application translations table, before
-			// the dependency translations section begins.
-			if len(languages) > 0 {
-				firstReport := i18n.GetTranslationReport(languages[0])
-				filteredFirstAppReport := filterReportByDependencies(sess, firstReport, deps, false)
-
-				if len(filteredFirstAppReport.RootKeys) > 0 {
-					perRootTable := textfmt.NewTable(
-						textfmt.TableTitle("Per Root Key Statistics (Application)"),
-						textfmt.TableWithHeader(),
-					)
-					perRootTable.AddRow("Root Key", "Total", "Translated", "Missing", "Percentage")
-
-					// Use first language's report for root key statistics breakdown
-					for _, rootKey := range filteredFirstAppReport.RootKeys {
-						stats := filteredFirstAppReport.PerRootKey[rootKey]
-						perRootTable.AddRow(
-							rootKey,
-							fmt.Sprintf("%d", stats.Total),
-							fmt.Sprintf("%d", stats.Translated),
-							fmt.Sprintf("%d", stats.Missing),
-							fmt.Sprintf("%.1f%%", stats.Percentage),
-						)
-					}
-					mainTable.Append(perRootTable)
-				}
-			}
+			// Per-root-key statistics for application translations, right after
+			// the application table.
+			appendPerRootKeyTable(mainTable, "Per Root Key Statistics (Application)", sess, languages, deps, false, fallbackLang)
 
 			mainTable.Append(depLangTable)
 
-			// Add per-root-key statistics for dependency translations at the
-			// very end of the report, after the dependency translations table.
-			if len(languages) > 0 {
-				firstReport := i18n.GetTranslationReport(languages[0])
-				filteredFirstDepReport := filterReportByDependencies(sess, firstReport, deps, true)
-
-				if len(filteredFirstDepReport.RootKeys) > 0 {
-					perRootTable := textfmt.NewTable(
-						textfmt.TableTitle("Per Root Key Statistics (Dependencies)"),
-						textfmt.TableWithHeader(),
-					)
-					perRootTable.AddRow("Root Key", "Total", "Translated", "Missing", "Percentage")
-
-					// Use first language's report for root key statistics breakdown
-					for _, rootKey := range filteredFirstDepReport.RootKeys {
-						stats := filteredFirstDepReport.PerRootKey[rootKey]
-						perRootTable.AddRow(
-							rootKey,
-							fmt.Sprintf("%d", stats.Total),
-							fmt.Sprintf("%d", stats.Translated),
-							fmt.Sprintf("%d", stats.Missing),
-							fmt.Sprintf("%.1f%%", stats.Percentage),
-						)
-					}
-					mainTable.Append(perRootTable)
-				}
-			}
+			// Per-root-key statistics for dependency translations at the end.
+			appendPerRootKeyTable(mainTable, "Per Root Key Statistics (Dependencies)", sess, languages, deps, true, fallbackLang)
 		}
 
 		// Output the complete report
@@ -327,6 +250,50 @@ func l10nReport() *command.Command {
 	})
 
 	return cmd
+}
+
+// appendPerRootKeyTable appends a per-root-key table with one row per root key
+// and language, so no language's figures stand in for another's. Nothing is
+// appended when there are no root keys. The fallback language is the base
+// language and always counts as fully translated.
+func appendPerRootKeyTable(main *textfmt.Table, title string, sess *session.Context, languages []language.Tag, deps map[string]bool, keepDependencyKeys bool, fallbackLang language.Tag) {
+	reports := make([]i18n.TranslationReport, len(languages))
+	var rootKeys []string
+	for i, lang := range languages {
+		reports[i] = filterReportByDependencies(sess, i18n.GetTranslationReport(lang), deps, keepDependencyKeys)
+		if len(reports[i].RootKeys) > len(rootKeys) {
+			rootKeys = reports[i].RootKeys
+		}
+	}
+	if len(rootKeys) == 0 {
+		return
+	}
+	table := textfmt.NewTable(
+		textfmt.TableTitle(title),
+		textfmt.TableWithHeader(),
+	)
+	table.AddRow("Root Key", "Language", "Total", "Translated", "Missing", "Percentage")
+	for _, rootKey := range rootKeys {
+		for i, lang := range languages {
+			stats := reports[i].PerRootKey[rootKey]
+			if lang == fallbackLang {
+				stats.Translated = stats.Total
+				stats.Missing = 0
+				if stats.Total > 0 {
+					stats.Percentage = 100.0
+				}
+			}
+			table.AddRow(
+				rootKey,
+				lang.String(),
+				fmt.Sprintf("%d", stats.Total),
+				fmt.Sprintf("%d", stats.Translated),
+				fmt.Sprintf("%d", stats.Missing),
+				fmt.Sprintf("%.1f%%", stats.Percentage),
+			)
+		}
+	}
+	main.Append(table)
 }
 
 // thresholdError returns nil when no language failed the threshold, and
