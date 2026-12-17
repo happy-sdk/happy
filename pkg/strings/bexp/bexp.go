@@ -253,7 +253,7 @@ func expand(str string, isTop bool) (res []string, ok bool) {
 
 	if !isDollar && !isSequence && !isOptions {
 		if commaInBracesRegex.MatchString(m.Post) {
-			return expand(m.Pre+"{"+m.Body+escClose+m.Post, false)
+			return expand(m.Pre+"{"+m.Body+escClose+m.Post, isTop)
 		}
 		return []string{str}, true
 	}

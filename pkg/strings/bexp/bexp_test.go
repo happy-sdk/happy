@@ -587,3 +587,17 @@ func TestMkdirAllSeparatorEndedElementIsNotEmpty(t *testing.T) {
 	}
 	testutils.Equal(t, 8-1, len(entries))
 }
+
+func TestParseDropsEmptyAfterLiteralGroupAndStrayClose(t *testing.T) {
+	cases := []struct {
+		pattern string
+		want    []string
+	}{
+		{"{b},}", []string{"b}"}},
+		{"{b},}x", []string{"b}x", "x"}},
+		{"a{b},}", []string{"ab}", "a"}},
+	}
+	for _, c := range cases {
+		testutils.EqualAny(t, c.want, Parse(c.pattern), "pattern %q", c.pattern)
+	}
+}

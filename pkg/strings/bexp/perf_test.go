@@ -20,7 +20,7 @@ func TestParseManyGroupsBeforeStrayClose(t *testing.T) {
 		for i := 1; i < n; i++ {
 			res = append(res, "{a}x")
 		}
-		return append(res, "")
+		return res
 	}
 
 	for _, n := range []int{1, 2, 3, 6} {
