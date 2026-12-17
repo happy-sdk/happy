@@ -390,7 +390,9 @@ func (t *Table) writeContent(b *strings.Builder, globalWidth int, isSub bool, pa
 		}
 		b.WriteString(t.formatRow(row, adjustedCw))
 		afterDivider = false
-		if i == 0 && t.withHeader {
+		// A child that writes its own top border already closes a
+		// header-only table, so a divider here would double it.
+		if i == 0 && t.withHeader && !(len(t.rows) == 1 && t.childWritesTopBorder()) {
 			b.WriteString(t.buildBorder('├', '┼', '┤', adjustedCw))
 			afterDivider = true
 		}
@@ -413,6 +415,20 @@ func (t *Table) writeContent(b *strings.Builder, globalWidth int, isSub bool, pa
 	}
 
 	return lastCw, t.buildBorder('└', '┴', '┘', lastCw)
+}
+
+// childWritesTopBorder reports whether the first child that renders anything
+// starts with a top border (it has a title or rows).
+func (t *Table) childWritesTopBorder() bool {
+	for _, c := range t.children {
+		c.mu.RLock()
+		ok := c.title != "" || len(c.rows) > 0
+		c.mu.RUnlock()
+		if ok {
+			return true
+		}
+	}
+	return false
 }
 
 // buildBorder builds a border string with given characters

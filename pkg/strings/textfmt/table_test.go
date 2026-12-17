@@ -627,3 +627,18 @@ func TestTable_UnicodeLineBreaksAreSingleLine(t *testing.T) {
 		})
 	}
 }
+
+func TestTable_HeaderOnlyThenChildHasOneBorder(t *testing.T) {
+	a := NewTable(TableWithHeader())
+	a.AddRow("h1", "h2")
+	c := NewTable()
+	c.AddRow("x", "y")
+	a.Append(c)
+
+	want := "┌────┬────┐\n" +
+		"│ h1 │ h2 │\n" +
+		"├───┬┴────┤\n" +
+		"│ x │ y   │\n" +
+		"└───┴─────┘\n\n"
+	testutils.Equal(t, want, a.String())
+}
