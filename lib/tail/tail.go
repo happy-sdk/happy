@@ -412,17 +412,29 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 		// attaching the watcher must never be debounced away just because
 		// it happens to be "recent" relative to startup.
 		var lastWrite time.Time
-		var lastSize int64 // Track file size
+
+		// mark holds the bytes just before the read offset, to notice a file
+		// that was truncated and regrown past the offset between two reads.
+		var mark []byte
+
+		// scan reads the new complete lines and remembers what precedes the
+		// offset afterwards.
+		scan := func() bool {
+			if !scanTerminated(ctx, currentFile, false, yield) {
+				return false
+			}
+			var err error
+			if mark, err = readMark(currentFile); err != nil {
+				yield("", err)
+				return false
+			}
+			return true
+		}
 
 		// Data written between the initial read and watcher.Add produces no
 		// event, so read once more now that the watcher is attached.
-		if !scanTerminated(ctx, currentFile, false, yield) {
+		if !scan() {
 			return
-		}
-
-		// Get initial file size
-		if info, err := currentFile.Stat(); err == nil {
-			lastSize = info.Size()
 		}
 
 		// drain yields all remaining complete lines of f. It reports false
@@ -442,19 +454,33 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 				yield("", err)
 				return false
 			}
-			currentSize := info.Size()
-			if currentSize < lastSize {
-				// Truncation detected: seek to start
-				_, err := currentFile.Seek(0, io.SeekStart)
+			offset, err := currentFile.Seek(0, io.SeekCurrent)
+			if err != nil {
+				yield("", err)
+				return false
+			}
+			truncated := info.Size() < offset
+			if !truncated && len(mark) > 0 {
+				// The file may have been truncated and written again before
+				// this read, ending up as long as before. Then the bytes
+				// before the offset are not the ones read earlier.
+				cur, err := readMark(currentFile)
 				if err != nil {
 					yield("", err)
 					return false
 				}
+				truncated = !bytes.Equal(cur, mark)
 			}
-			lastSize = currentSize
+			if truncated {
+				// Truncation detected: read again from the start.
+				if _, err := currentFile.Seek(0, io.SeekStart); err != nil {
+					yield("", err)
+					return false
+				}
+			}
 
 			// Read new complete lines
-			return scanTerminated(ctx, currentFile, false, yield)
+			return scan()
 		}
 
 		// Debounce rapid writes with a trailing read: an event inside the
@@ -515,12 +541,10 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 
 					// Start reading from beginning of new file (don't seek to end!)
 					// The new file may already contain log entries we need to process
-					info, err := currentFile.Stat()
-					if err != nil {
+					if _, err := currentFile.Stat(); err != nil {
 						yield("", err)
 						return
 					}
-					lastSize = info.Size()
 
 					err = watcher.Add(absPath)
 					if err != nil {
@@ -531,11 +555,8 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 					// Read any content already in the new file. Done after
 					// watcher.Add: data written between open and Add produces
 					// no event, so it must be picked up here.
-					if !scanTerminated(ctx, currentFile, false, yield) {
+					if !scan() {
 						return
-					}
-					if info, err := currentFile.Stat(); err == nil {
-						lastSize = info.Size()
 					}
 				}
 			case <-trailingC:
@@ -552,6 +573,31 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 			}
 		}
 	}
+}
+
+// markSize is how many bytes before the read offset readMark keeps.
+const markSize = 64
+
+// readMark returns up to markSize bytes ending at the current offset of f and
+// leaves the offset unchanged.
+func readMark(f tailFile) ([]byte, error) {
+	off, err := f.Seek(0, io.SeekCurrent)
+	if err != nil || off == 0 {
+		return nil, err
+	}
+	size := min(off, markSize)
+	if _, err := f.Seek(off-size, io.SeekStart); err != nil {
+		return nil, err
+	}
+	buf := make([]byte, size)
+	n, err := io.ReadFull(f, buf)
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		return nil, err
+	}
+	if _, err := f.Seek(off, io.SeekStart); err != nil {
+		return nil, err
+	}
+	return buf[:n], nil
 }
 
 // openAfterRotation opens path after a rotation event. Rotation is commonly

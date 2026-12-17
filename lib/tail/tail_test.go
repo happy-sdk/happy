@@ -460,16 +460,14 @@ func TestTailFileWriteEventStatFails(t *testing.T) {
 	path := filepath.Join(dir, "app.log")
 	testutils.NoError(t, os.WriteFile(path, []byte("first\n"), 0644))
 
-	// The 1st Stat() call (right after Add, to seed lastSize) tolerates
-	// errors silently; only the 2nd (inside the write-event handler) is
-	// fatal, so that's the one that needs to fail here.
+	// The only Stat() call is the one inside the write-event handler.
 	old := openFile
 	openFile = func(name string) (tailFile, error) {
 		real, err := old(name)
 		if err != nil {
 			return nil, err
 		}
-		return &flakyFile{f: real, failStatAt: 2}, nil
+		return &flakyFile{f: real, failStatAt: 1}, nil
 	}
 	t.Cleanup(func() { openFile = old })
 
@@ -517,6 +515,39 @@ func TestTailFileTruncationDetected(t *testing.T) {
 	if len(got) == 1 {
 		testutils.Equal(t, "after-truncate", got[0], "unexpected line after truncation")
 	}
+}
+
+// A file truncated and rewritten before the next read can end up longer than
+// it was; the start of the new content must not be lost.
+func TestTailFileTruncatedAndRegrownBeforeRead(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "app.log")
+	testutils.NoError(t, os.WriteFile(path, []byte("one\ntwo\n"), 0644))
+
+	fake := newFakeWatcher()
+	withFakeWatcher(t, fake)
+	mutateAfterAttach(fake, func() {
+		appendToFileNoErr(path, "three\n")
+		fake.events <- fsnotify.Event{Op: fsnotify.Write}
+		time.Sleep(50 * time.Millisecond)
+		_ = os.Truncate(path, 0)
+		appendToFileNoErr(path, "new1 longer line here\nnew2 longer line here\nnew3 longer line\n")
+		fake.events <- fsnotify.Event{Op: fsnotify.Write}
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var got []string
+	for line, err := range TailFile(ctx, path, -1) {
+		if !testutils.NoError(t, err) {
+			return
+		}
+		got = append(got, line)
+		if len(got) == 4 {
+			break
+		}
+	}
+	testutils.Equal(t, "three,new1 longer line here,new2 longer line here,new3 longer line", strings.Join(got, ","))
 }
 
 func TestTailFileTruncationSeekFails(t *testing.T) {
