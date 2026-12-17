@@ -47,9 +47,14 @@ func AvailableSpace(path string) (uint64, error) {
 	return availableSpace(path)
 }
 
-// CountFilesAndDirs counts regular files and directories in dir and its subdirectories.
+// CountFilesAndDirs counts regular files and directories in dir and its subdirectories,
+// including dir itself in the directory count. If dir is a symlink it is resolved first,
+// so the target is counted. Symlinks inside the tree are not followed and not counted.
 func CountFilesAndDirs(dir string) (filec, dirc int, err error) {
 	if _, err := os.Stat(dir); err != nil {
+		return 0, 0, fmt.Errorf("%w: can not count files and directories in %s: %s", Error, dir, err.Error())
+	}
+	if dir, err = filepath.EvalSymlinks(dir); err != nil {
 		return 0, 0, fmt.Errorf("%w: can not count files and directories in %s: %s", Error, dir, err.Error())
 	}
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {

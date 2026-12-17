@@ -29,13 +29,16 @@ func DirBtimeSpan(dir string, recursive bool) (oldest, newest time.Time, bspan t
 	return dirBtimeSpan(dir, recursive)
 }
 
-// DirSize calculates the total size of a directory by traversing it
-// and summing the sizes of all encountered files.
-// DirSize calculates the total size of regular files in dir and its subdirectories,
-// excluding symlinks.
+// DirSize calculates the total size of regular files in dir and its subdirectories.
+// If dir is a symlink it is resolved first, so the target is measured. Symlinks
+// inside the tree are not followed and not counted.
 func DirSize(dir string) (int64, error) {
 	var size int64
-	err := filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+	dir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return 0, err
+	}
+	err = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
