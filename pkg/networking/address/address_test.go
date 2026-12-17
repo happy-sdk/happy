@@ -574,3 +574,19 @@ func TestCurrentAppliesTestSuffix(t *testing.T) {
 	}
 	testutils.Assert(t, strings.HasSuffix(d.Instance(), "-test"), d.Instance())
 }
+
+func TestFromModuleRejectsDotSegments(t *testing.T) {
+	for _, in := range []string{"a/./b", "a/b/../c", "a/..", "../a", "./a", ".", "..", "a/b/."} {
+		a, err := FromModule("h", in)
+		testutils.Nil(t, a, in)
+		testutils.ErrorIs(t, err, ErrAddr, in)
+	}
+}
+
+// A one-character module does not satisfy Regexp, which needs at least two
+// characters, and is documented as rejected.
+func TestFromModuleSingleCharacterModuleRejected(t *testing.T) {
+	a, err := FromModule("h", "x")
+	testutils.Nil(t, a)
+	testutils.ErrorIs(t, err, ErrAddr)
+}

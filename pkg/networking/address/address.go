@@ -236,14 +236,17 @@ func (a *Address) ResolveService(svc string) (*Address, error) {
 // lower-cased, reversed domain and joined with "-"; characters other than
 // letters, digits, "-" and "." are dropped (so "github.com/A/b_c" becomes
 // "com-github-a-bc"). A module path with an empty element (e.g. a trailing
-// slash) or whose instance does not match Regexp returns an ErrAddr error.
+// slash), a "." or ".." element, or whose instance does not match Regexp
+// returns an ErrAddr error.
 // Module() keeps the module path as given.
 // If the module is empty, the resulting address has an empty path component
 // (host only) and an empty Module()/ReverseDNS(). If the module is not an
 // empty string, it must be a valid module path that conforms to Go's
 // package name syntax; both single-segment paths (e.g. "hello", as produced
 // by a bare `go mod init hello`) and fully-qualified paths (e.g.
-// "github.com/user/hello") are supported, and both populate Module() and
+// "github.com/user/hello") are supported, as long as the instance matches
+// Regexp, which needs at least two characters: a one-character module such as
+// "x" returns an ErrAddr error. Both populate Module() and
 // ReverseDNS() on the returned Address.
 func FromModule(host, modulepath string) (*Address, error) {
 	if err := validateHost(host); err != nil {
@@ -261,6 +264,9 @@ func FromModule(host, modulepath string) (*Address, error) {
 	lower := strings.ToLower(modulepath)
 	segs := strings.Split(lower, "/")
 	for _, seg := range segs {
+		if seg == "." || seg == ".." {
+			return nil, fmt.Errorf("%w: invalid module path %q: dot path element %q", ErrAddr, modulepath, seg)
+		}
 		if slugify(seg) == "" {
 			return nil, fmt.Errorf("%w: invalid module path %q: empty path element", ErrAddr, modulepath)
 		}
