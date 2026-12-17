@@ -888,3 +888,27 @@ func TestMapStoreNormalisesKey(t *testing.T) {
 	testutils.Assert(t, !m.Has(" a "))
 	testutils.Equal(t, 0, m.Len())
 }
+
+func TestReadOnlyMapLookupKeyNormalised(t *testing.T) {
+	var m vars.Map
+	if !testutils.NoError(t, m.Store(" a ", 1)) {
+		return
+	}
+	r, err := vars.ReadOnlyMapFrom(&m)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	for _, key := range []string{" a ", " a", "a ", "a"} {
+		testutils.Equal(t, "1", m.Get(key).String(), "Map.Get %q", key)
+		testutils.Equal(t, "1", r.Get(key).String(), "Get %q", key)
+		testutils.Assert(t, r.Has(key), "Has %q", key)
+
+		v, ok := r.Load(key)
+		testutils.Assert(t, ok, "Load ok %q", key)
+		testutils.Equal(t, "1", v.String(), "Load %q", key)
+
+		v, ok = r.LoadOrDefault(key, 3)
+		testutils.Assert(t, ok, "LoadOrDefault ok %q", key)
+		testutils.Equal(t, "1", v.String(), "LoadOrDefault %q", key)
+	}
+}

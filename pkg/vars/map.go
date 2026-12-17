@@ -432,7 +432,7 @@ func ReadOnlyMapFrom(m *Map) (rom *ReadOnlyMap, err error) {
 func (m *ReadOnlyMap) Get(key string) (v Variable) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	v, ok := m.db[key]
+	v, ok := m.db[lookupKey(key)]
 	if !ok {
 		return EmptyVariable
 	}
@@ -443,7 +443,7 @@ func (m *ReadOnlyMap) Get(key string) (v Variable) {
 func (m *ReadOnlyMap) Has(key string) bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	_, ok := m.db[key]
+	_, ok := m.db[lookupKey(key)]
 	return ok
 }
 
@@ -473,7 +473,7 @@ func (m *ReadOnlyMap) LoadOrDefault(key string, value any) (v Variable, loaded b
 	defer m.mu.RUnlock()
 
 	// existing
-	if val, ok := m.db[key]; ok {
+	if val, ok := m.db[lookupKey(key)]; ok {
 		return val, true
 	}
 
