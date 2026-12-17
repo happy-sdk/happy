@@ -7,10 +7,12 @@ import (
 	"io"
 	"log"
 	"reflect"
-	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 func appendingJob(slice *[]int, value int) Job {
@@ -73,194 +75,241 @@ func TestChainRecover(t *testing.T) {
 	})
 }
 
-type countJob struct {
-	m       sync.Mutex
-	started int
-	done    int
-	delay   time.Duration
+// failsafe bounds every wait in these tests. It is never the thing a test
+// decides on: a healthy run is signalled long before it expires.
+const failsafe = 30 * time.Second
+
+// syncJob is a Job that reports its progress through channels. If gate is
+// non-nil the job blocks after it started until gate is closed.
+type syncJob struct {
+	gate     chan struct{}
+	startedC chan struct{}
+	doneC    chan struct{}
+
+	m        sync.Mutex
+	started  int
+	done     int
+	inflight int
+	maxCon   int
+	events   []string
 }
 
-func (j *countJob) Run() {
+func newSyncJob(gated bool) *syncJob {
+	j := &syncJob{
+		startedC: make(chan struct{}, 64),
+		doneC:    make(chan struct{}, 64),
+	}
+	if gated {
+		j.gate = make(chan struct{})
+	}
+	return j
+}
+
+func (j *syncJob) Run() {
 	j.m.Lock()
 	j.started++
+	j.inflight++
+	j.maxCon = max(j.maxCon, j.inflight)
+	j.events = append(j.events, "start")
 	j.m.Unlock()
-	time.Sleep(j.delay)
+	j.startedC <- struct{}{}
+
+	if j.gate != nil {
+		<-j.gate
+	}
+
 	j.m.Lock()
 	j.done++
+	j.inflight--
+	j.events = append(j.events, "done")
 	j.m.Unlock()
+	j.doneC <- struct{}{}
 }
 
-func (j *countJob) Started() int {
-	defer j.m.Unlock()
+func (j *syncJob) Started() int {
 	j.m.Lock()
+	defer j.m.Unlock()
 	return j.started
 }
 
-func (j *countJob) Done() int {
-	defer j.m.Unlock()
+func (j *syncJob) Done() int {
 	j.m.Lock()
+	defer j.m.Unlock()
 	return j.done
 }
 
-// BUG(mkungla): The "second run delayed if first not done" test case in
-// TestChainDelayIfStillRunning fails on Windows machines. The test expects the second job to be delayed
-// if the first one is not done, but this behavior is inconsistent on Windows, leading to test failure.
-func TestChainDelayIfStillRunning(t *testing.T) {
-
-	t.Run("runs immediately", func(t *testing.T) {
-		var j countJob
-		wrappedJob := NewChain(DelayIfStillRunning(DiscardLogger)).Then(&j)
-		go wrappedJob.Run()
-		time.Sleep(2 * time.Millisecond) // Give the job 2ms to complete.
-		if c := j.Done(); c != 1 {
-			t.Errorf("expected job run once, immediately, got %d", c)
-		}
-	})
-
-	t.Run("second run immediate if first done", func(t *testing.T) {
-		if runtime.GOOS == "windows" {
-			t.Skip("Skipping test on Windows due to known issue.")
-		}
-		var j countJob
-		wrappedJob := NewChain(DelayIfStillRunning(DiscardLogger)).Then(&j)
-		go func() {
-			go wrappedJob.Run()
-			time.Sleep(time.Millisecond)
-			go wrappedJob.Run()
-		}()
-		time.Sleep(3 * time.Millisecond) // Give both jobs 3ms to complete.
-		if c := j.Done(); c != 2 {
-			t.Errorf("expected job run twice, immediately, got %d", c)
-		}
-	})
-
-	// THIS FAILD ON WINDOWS
-	t.Run("second run delayed if first not done", func(t *testing.T) {
-		if runtime.GOOS == "windows" {
-			t.Skip("Skipping test on Windows due to known issue.")
-		}
-		var j countJob
-		j.delay = 10 * time.Millisecond
-		wrappedJob := NewChain(DelayIfStillRunning(DiscardLogger)).Then(&j)
-		go func() {
-			go wrappedJob.Run()
-			time.Sleep(time.Millisecond)
-			go wrappedJob.Run()
-		}()
-
-		// After 5ms, the first job is still in progress, and the second job was
-		// run but should be waiting for it to finish.
-		time.Sleep(5 * time.Millisecond)
-		started, done := j.Started(), j.Done()
-		if started != 1 || done != 0 {
-			t.Error("expected first job started, but not finished, got", started, done)
-		}
-
-		// Verify that the second job completes.
-		time.Sleep(25 * time.Millisecond)
-		started, done = j.Started(), j.Done()
-		if started != 2 || done != 2 {
-			t.Error("expected both jobs done, got", started, done)
-		}
-	})
-
+func (j *syncJob) MaxConcurrent() int {
+	j.m.Lock()
+	defer j.m.Unlock()
+	return j.maxCon
 }
 
-// BUG(yourusername): The "second run immediate if first done" and "second run skipped if first not done"
-// test cases in TestChainSkipIfStillRunning fail on Windows machines. The tests are related to job
-// scheduling behavior but fail due to inconsistencies in timing or scheduling on the Windows platform.
-func TestChainSkipIfStillRunning(t *testing.T) {
+func (j *syncJob) Events() []string {
+	j.m.Lock()
+	defer j.m.Unlock()
+	return append([]string(nil), j.events...)
+}
 
+func waitSignal(t *testing.T, c <-chan struct{}, what string) bool {
+	t.Helper()
+	select {
+	case <-c:
+		return true
+	case <-time.After(failsafe):
+		t.Errorf("timed out waiting for %s", what)
+		return false
+	}
+}
+
+func TestChainDelayIfStillRunning(t *testing.T) {
 	t.Run("runs immediately", func(t *testing.T) {
-		var j countJob
-		wrappedJob := NewChain(SkipIfStillRunning(DiscardLogger)).Then(&j)
+		j := newSyncJob(false)
+		wrappedJob := NewChain(DelayIfStillRunning(DiscardLogger)).Then(j)
 		go wrappedJob.Run()
-		time.Sleep(2 * time.Millisecond) // Give the job 2ms to complete.
-		if c := j.Done(); c != 1 {
-			t.Errorf("expected job run once, immediately, got %d", c)
+		if !waitSignal(t, j.doneC, "job to finish") {
+			return
 		}
+		testutils.Equal(t, 1, j.Done(), "job runs once, immediately")
 	})
 
 	t.Run("second run immediate if first done", func(t *testing.T) {
-		if runtime.GOOS == "windows" {
-			t.Skip("Skipping test on Windows due to known issue.")
+		j := newSyncJob(false)
+		wrappedJob := NewChain(DelayIfStillRunning(DiscardLogger)).Then(j)
+		go wrappedJob.Run()
+		if !waitSignal(t, j.doneC, "first run to finish") {
+			return
 		}
-		var j countJob
-		wrappedJob := NewChain(SkipIfStillRunning(DiscardLogger)).Then(&j)
-		go func() {
-			go wrappedJob.Run()
-			time.Sleep(time.Millisecond)
-			go wrappedJob.Run()
-		}()
-		time.Sleep(3 * time.Millisecond) // Give both jobs 3ms to complete.
-		if c := j.Done(); c != 2 {
-			t.Errorf("expected job run twice, immediately, got %d", c)
+		go wrappedJob.Run()
+		if !waitSignal(t, j.doneC, "second run to finish") {
+			return
 		}
+		testutils.Equal(t, 2, j.Done(), "both runs completed")
+		testutils.Equal(t, 2, j.Started(), "both runs started")
+	})
+
+	t.Run("second run delayed if first not done", func(t *testing.T) {
+		j := newSyncJob(true)
+		attempted := make(chan struct{}, 1)
+		probe := func(next Job) Job {
+			return JobFunc(func() {
+				attempted <- struct{}{}
+				next.Run()
+			})
+		}
+		wrappedJob := NewChain(DelayIfStillRunning(DiscardLogger)).Then(j)
+		probed := NewChain(probe).Then(wrappedJob)
+
+		go wrappedJob.Run()
+		if !waitSignal(t, j.startedC, "first run to start") {
+			return
+		}
+		// Second run is requested while the first is still blocked.
+		go probed.Run()
+		if !waitSignal(t, attempted, "second run to be requested") {
+			return
+		}
+		testutils.Equal(t, 1, j.Started(), "only first run started while it is blocked")
+		testutils.Equal(t, 0, j.Done(), "first run not finished")
+
+		close(j.gate)
+		if !waitSignal(t, j.doneC, "first run to finish") {
+			return
+		}
+		if !waitSignal(t, j.doneC, "second run to finish") {
+			return
+		}
+		testutils.Equal(t, 2, j.Started(), "both runs started")
+		testutils.Equal(t, 2, j.Done(), "both runs done")
+		testutils.Equal(t, 1, j.MaxConcurrent(), "runs never overlapped")
+		testutils.Equal(t, "start,done,start,done", strings.Join(j.Events(), ","), "runs serialised")
+	})
+}
+
+func TestChainSkipIfStillRunning(t *testing.T) {
+	t.Run("runs immediately", func(t *testing.T) {
+		j := newSyncJob(false)
+		wrappedJob := NewChain(SkipIfStillRunning(DiscardLogger)).Then(j)
+		go wrappedJob.Run()
+		if !waitSignal(t, j.doneC, "job to finish") {
+			return
+		}
+		testutils.Equal(t, 1, j.Done(), "job runs once, immediately")
+	})
+
+	t.Run("second run immediate if first done", func(t *testing.T) {
+		j := newSyncJob(false)
+		wrappedJob := NewChain(SkipIfStillRunning(DiscardLogger)).Then(j)
+		go wrappedJob.Run()
+		if !waitSignal(t, j.doneC, "first run to finish") {
+			return
+		}
+		go wrappedJob.Run()
+		if !waitSignal(t, j.doneC, "second run to finish") {
+			return
+		}
+		testutils.Equal(t, 2, j.Done(), "both runs completed")
 	})
 
 	t.Run("second run skipped if first not done", func(t *testing.T) {
-		if runtime.GOOS == "windows" {
-			t.Skip("Skipping test on Windows due to known issue.")
+		j := newSyncJob(true)
+		wrappedJob := NewChain(SkipIfStillRunning(DiscardLogger)).Then(j)
+		go wrappedJob.Run()
+		if !waitSignal(t, j.startedC, "first run to start") {
+			return
 		}
-		var j countJob
-		j.delay = 10 * time.Millisecond
-		wrappedJob := NewChain(SkipIfStillRunning(DiscardLogger)).Then(&j)
-		go func() {
-			go wrappedJob.Run()
-			time.Sleep(time.Millisecond)
-			go wrappedJob.Run()
-		}()
+		// The wrapper skips without blocking, so Run returns on this goroutine.
+		wrappedJob.Run()
+		testutils.Equal(t, 1, j.Started(), "second run did not start")
+		testutils.Equal(t, 0, j.Done(), "first run not finished")
 
-		// After 5ms, the first job is still in progress, and the second job was
-		// aleady skipped.
-		time.Sleep(5 * time.Millisecond)
-		started, done := j.Started(), j.Done()
-		if started != 1 || done != 0 {
-			t.Error("expected first job started, but not finished, got", started, done)
+		close(j.gate)
+		if !waitSignal(t, j.doneC, "first run to finish") {
+			return
 		}
-
-		// Verify that the first job completes and second does not run.
-		time.Sleep(25 * time.Millisecond)
-		started, done = j.Started(), j.Done()
-		if started != 1 || done != 1 {
-			t.Error("expected second job skipped, got", started, done)
-		}
+		testutils.Equal(t, 1, j.Started(), "second run was skipped")
+		testutils.Equal(t, 1, j.Done(), "only first run done")
 	})
 
 	t.Run("skip 10 jobs on rapid fire", func(t *testing.T) {
-		var j countJob
-		j.delay = 10 * time.Millisecond
-		wrappedJob := NewChain(SkipIfStillRunning(DiscardLogger)).Then(&j)
-		for i := 0; i < 11; i++ {
-			go wrappedJob.Run()
+		j := newSyncJob(true)
+		wrappedJob := NewChain(SkipIfStillRunning(DiscardLogger)).Then(j)
+		go wrappedJob.Run()
+		if !waitSignal(t, j.startedC, "first run to start") {
+			return
 		}
-		time.Sleep(200 * time.Millisecond)
-		done := j.Done()
-		if done != 1 {
-			t.Error("expected 1 jobs executed, 10 jobs dropped, got", done)
+		for i := 0; i < 10; i++ {
+			wrappedJob.Run()
 		}
+		close(j.gate)
+		if !waitSignal(t, j.doneC, "first run to finish") {
+			return
+		}
+		testutils.Equal(t, 1, j.Started(), "10 jobs dropped")
+		testutils.Equal(t, 1, j.Done(), "1 job executed")
 	})
 
 	t.Run("different jobs independent", func(t *testing.T) {
-		var j1, j2 countJob
-		const delay = 60 * time.Millisecond // enough not to reach second run
-		j1.delay = delay
-		j2.delay = delay
+		j1, j2 := newSyncJob(true), newSyncJob(true)
 		chain := NewChain(SkipIfStillRunning(DiscardLogger))
-		wrappedJob1 := chain.Then(&j1)
-		wrappedJob2 := chain.Then(&j2)
-		for i := 0; i < 11; i++ {
-			go wrappedJob1.Run()
-			go wrappedJob2.Run()
+		wrappedJob1 := chain.Then(j1)
+		wrappedJob2 := chain.Then(j2)
+		go wrappedJob1.Run()
+		go wrappedJob2.Run()
+		if !waitSignal(t, j1.startedC, "job 1 to start") || !waitSignal(t, j2.startedC, "job 2 to start") {
+			return
 		}
-		time.Sleep(100 * time.Millisecond)
-		var (
-			done1 = j1.Done()
-			done2 = j2.Done()
-		)
-		if done1 != 1 || done2 != 1 {
-			t.Error("expected both jobs executed once, got", done1, "and", done2)
+		for i := 0; i < 10; i++ {
+			wrappedJob1.Run()
+			wrappedJob2.Run()
 		}
+		close(j1.gate)
+		close(j2.gate)
+		if !waitSignal(t, j1.doneC, "job 1 to finish") || !waitSignal(t, j2.doneC, "job 2 to finish") {
+			return
+		}
+		testutils.Equal(t, 1, j1.Done(), "job 1 executed once")
+		testutils.Equal(t, 1, j2.Done(), "job 2 executed once")
+		testutils.Equal(t, 1, j1.Started(), "job 1 overlapping runs skipped")
+		testutils.Equal(t, 1, j2.Started(), "job 2 overlapping runs skipped")
 	})
-
 }
