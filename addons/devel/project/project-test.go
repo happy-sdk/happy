@@ -89,7 +89,12 @@ func (prj *Project) testTasks(sess *session.Context) []tr.Task {
 				return tr.Failure(err.Error()).WithDesc(gomodule.Import)
 			}
 
-			localPkgs := strings.Join(strings.Fields(string(localPkgsOut)), ",")
+			pkgList := strings.Fields(string(localPkgsOut))
+			if len(pkgList) == 0 {
+				// "-coverpkg ''" would make go test fail confusingly.
+				return tr.Info("no packages to test").WithDesc(gomodule.Import)
+			}
+			localPkgs := strings.Join(pkgList, ",")
 
 			testCmd := exec.Command("go", "test", "-race", "-coverpkg", localPkgs, "-coverprofile", "coverage.out", "-timeout", "1m", "./...")
 			testCmd.Dir = gomodule.Dir
@@ -122,24 +127,33 @@ func (prj *Project) testTasks(sess *session.Context) []tr.Task {
 				coverage, _ = vars.NewValue(strings.TrimSuffix(cov, "%"))
 			}
 			cf, _ := coverage.Float64()
-			c := CoverageThreshold(cf)
-			if c == CoverageThresholdFull {
-				return tr.Success(fmt.Sprintf("coverage[ %-8s]: full", coverage.FormatFloat('f', 2, 64)+"%")).WithDesc(gomodule.Import)
-			} else if c >= CoverageThresholdHigh {
-				return tr.Success(fmt.Sprintf("coverage[ %-8s]: high", coverage.FormatFloat('f', 2, 64)+"%")).WithDesc(gomodule.Import)
-			} else if c >= CoverageThresholdModerate {
-				return tr.Info(fmt.Sprintf("coverage[ %-8s]: moderate", coverage.FormatFloat('f', 2, 64)+"%")).WithDesc(gomodule.Import)
-			} else if c >= CoverageThresholdLow {
-				return tr.Notice(fmt.Sprintf("coverage[ %-8s]: low", coverage.FormatFloat('f', 2, 64)+"%")).WithDesc(gomodule.Import)
-			} else if c > CoverageThresholdNone {
-				return tr.Warn(fmt.Sprintf("coverage[ %-8s]: very-low", coverage.FormatFloat('f', 2, 64)+"%")).WithDesc(gomodule.Import)
-			} else {
-				return tr.Warn("coverage[ 0%      ]: no coverage").WithDesc(gomodule.Import)
-			}
+			return gradeCoverage(cf).WithDesc(gomodule.Import)
 		})
 
 		tasks = append(tasks, t)
 	}
 
 	return tasks
+}
+
+// gradeCoverage turns a total statement coverage percentage into the task
+// result for it: full (100), high (>= 80), moderate (>= 50), low (>= 25),
+// very-low (> 0) or none.
+func gradeCoverage(cov float64) tr.Result {
+	c := CoverageThreshold(cov)
+	label := fmt.Sprintf("coverage[ %-8s]: ", fmt.Sprintf("%.2f%%", cov))
+	switch {
+	case c == CoverageThresholdFull:
+		return tr.Success(label + "full")
+	case c >= CoverageThresholdHigh:
+		return tr.Success(label + "high")
+	case c >= CoverageThresholdModerate:
+		return tr.Info(label + "moderate")
+	case c >= CoverageThresholdLow:
+		return tr.Notice(label + "low")
+	case c > CoverageThresholdNone:
+		return tr.Warn(label + "very-low")
+	default:
+		return tr.Warn("coverage[ 0%      ]: no coverage")
+	}
 }
