@@ -418,7 +418,7 @@ func getRange(expr string, r bounds, field ParseOption) (uint64, error) {
 		max = dowSundayAlias // 7 is accepted as an alias of Sunday (0)
 	}
 	if end > max {
-		return 0, fmt.Errorf("end of range (%d) above maximum (%d): %s", end, r.max, expr)
+		return 0, fmt.Errorf("end of range (%d) above maximum (%d): %s", end, max, expr)
 	}
 	if start > end {
 		return 0, fmt.Errorf("beginning of range (%d) beyond end of range (%d): %s", start, end, expr)

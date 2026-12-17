@@ -510,3 +510,22 @@ func TestParseDowSevenIsSunday(t *testing.T) {
 		testutils.Error(t, err, spec)
 	}
 }
+
+func TestParseMaximumInErrorMessage(t *testing.T) {
+	tests := []struct {
+		spec string
+		want string
+	}{
+		{"* * * * 8", "end of range (8) above maximum (7)"},
+		{"* * * * 1-9", "end of range (9) above maximum (7)"},
+		{"60 * * * *", "end of range (60) above maximum (59)"},
+		{"* 24 * * *", "end of range (24) above maximum (23)"},
+	}
+	for _, tt := range tests {
+		_, err := ParseStandard(tt.spec)
+		if !testutils.Error(t, err, tt.spec) {
+			continue
+		}
+		testutils.Assert(t, strings.Contains(err.Error(), tt.want), "%s => %v", tt.spec, err)
+	}
+}
