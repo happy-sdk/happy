@@ -21,8 +21,9 @@ var (
 type TableOption func(*Table)
 
 // TableTitle sets the table title. Like cells, the title is single-line: line
-// breaks (\n, \r) and tabs are replaced with a single space. This applies to
-// root and appended child tables.
+// breaks and tabs (\n, \r, \t, \v, \f, U+0085, U+2028, U+2029) are replaced
+// with a single space, "\r\n" counting as one. This applies to root and
+// appended child tables.
 func TableTitle(title string) TableOption {
 	return func(t *Table) {
 		t.title = cellReplacer.Replace(title)
@@ -79,10 +80,14 @@ func sanitizeCells(cells []string) []string {
 	return out
 }
 
-var cellReplacer = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ")
+var cellReplacer = strings.NewReplacer(
+	"\r\n", " ", "\n", " ", "\r", " ", "\t", " ",
+	"\v", " ", "\f", " ", "\u0085", " ", "\u2028", " ", "\u2029", " ",
+)
 
-// AddRow adds a row to the table. Cells are single-line: line breaks
-// (\n, \r) and tabs are replaced with a single space.
+// AddRow adds a row to the table. Cells are single-line: line breaks and tabs
+// (\n, \r, \t, \v, \f, U+0085, U+2028, U+2029) are each replaced with a
+// single space; "\r\n" counts as one line break.
 func (t *Table) AddRow(cols ...string) {
 	if len(cols) == 0 {
 		t.mu.Lock()

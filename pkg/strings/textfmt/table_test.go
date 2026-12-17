@@ -587,3 +587,43 @@ func TestTableColoredCellAligns(t *testing.T) {
 	colored := render("\x1b[31mred\x1b[0m")
 	testutils.Equal(t, plain, strings.NewReplacer("\x1b[31m", "", "\x1b[0m", "").Replace(colored))
 }
+
+func TestTable_UnicodeLineBreaksAreSingleLine(t *testing.T) {
+	seps := map[string]string{
+		"VT": "\v", "FF": "\f", "NEL": "\u0085", "LS": "\u2028", "PS": "\u2029",
+	}
+	check := func(t *testing.T, out string) {
+		t.Helper()
+		for _, s := range seps {
+			testutils.Assert(t, !strings.Contains(out, s), "output must not contain %q", s)
+		}
+		width := -1
+		for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
+			w := displayWidth(line)
+			if width < 0 {
+				width = w
+			}
+			testutils.Equal(t, width, w, "line width of %q", line)
+		}
+	}
+	for name, s := range seps {
+		t.Run("cell/"+name, func(t *testing.T) {
+			tbl := NewTable()
+			tbl.AddRow("a"+s+"b", "c d")
+			tbl.AddRow("a")
+			out := tbl.String()
+			testutils.Assert(t, strings.Contains(out, "│ a b │"), "separator replaced by a space: %q", out)
+			check(t, out)
+		})
+		t.Run("title/"+name, func(t *testing.T) {
+			root := NewTable(TableTitle("x" + s + "y"))
+			root.AddRow("p", "q")
+			child := NewTable(TableTitle("x" + s + "y"))
+			child.AddRow("r", "s")
+			root.Append(child)
+			out := root.String()
+			testutils.Equal(t, 2, strings.Count(out, "x y"), "title of root and child")
+			check(t, out)
+		})
+	}
+}
