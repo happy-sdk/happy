@@ -392,7 +392,7 @@ func (t *Table) writeContent(b *strings.Builder, globalWidth int, isSub bool, pa
 		afterDivider = false
 		// A child that writes its own top border already closes a
 		// header-only table, so a divider here would double it.
-		if i == 0 && t.withHeader && !(len(t.rows) == 1 && t.childWritesTopBorder()) {
+		if i == 0 && t.withHeader && (len(t.rows) != 1 || !t.childWritesTopBorder()) {
 			b.WriteString(t.buildBorder('├', '┼', '┤', adjustedCw))
 			afterDivider = true
 		}

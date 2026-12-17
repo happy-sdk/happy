@@ -193,7 +193,7 @@ func (spec *Spec) add(opt *OptionSpec) (string, error) {
 
 	// Do not modify opt: it may be added to more than one spec.
 	hasDefault := opt.value != nil
-	var def any = opt.value
+	var def = opt.value
 	if !hasDefault {
 		def = ""
 	}

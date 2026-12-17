@@ -39,7 +39,7 @@ func newGenericSet(t *testing.T, name string, argsn int) genericSet {
 	if !testutils.NoError(t, err) {
 		t.FailNow()
 	}
-	return s.(genericSet)
+	return s
 }
 
 func TestFuncConstructors(t *testing.T) {
