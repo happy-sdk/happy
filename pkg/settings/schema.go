@@ -45,6 +45,9 @@ func (s *Schema) set(key string, spec SettingSpec) error {
 // that are mutable or settable once are still applied.
 // Keys that match no setting (after migrations) still return an error
 // wrapping ErrProfile.
+//
+// pref is not modified: preferences without a schema version are accepted
+// as if bound to the schema's version, but keep their empty version.
 func (s *Schema) Profile(name string, pref *Preferences) (*Profile, error) {
 	profile := &Profile{
 		name:   name,
@@ -53,11 +56,12 @@ func (s *Schema) Profile(name string, pref *Preferences) (*Profile, error) {
 	}
 
 	if pref != nil {
-		if pref.version == "" {
-			pref.version = s.version
+		prefVersion := pref.version
+		if prefVersion == "" {
+			prefVersion = s.version
 		}
-		if version.Compare(pref.version, s.version) != 0 {
-			return nil, fmt.Errorf("%w: schema supports version %s, provided preferences version %s", ErrPreferences, s.version.String(), pref.version.String())
+		if version.Compare(prefVersion, s.version) != 0 {
+			return nil, fmt.Errorf("%w: schema supports version %s, provided preferences version %s", ErrPreferences, s.version.String(), prefVersion.String())
 		}
 	}
 
