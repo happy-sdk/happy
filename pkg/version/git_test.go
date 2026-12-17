@@ -163,3 +163,30 @@ func TestOfDirSkipsInvalidSemverTags(t *testing.T) {
 	got = OfDir(dir).String()
 	testutils.Assert(t, re.MatchString(got), got)
 }
+
+func TestOfDirPseudoAfterLargePatchTag(t *testing.T) {
+	if !gitAvailable(t) {
+		return
+	}
+	tests := []struct{ tag, prefix string }{
+		{"v1.2.9223372036854775807", `v1\.2\.9223372036854775808`},
+		{"v1.2.99999999999999999999", `v1\.2\.100000000000000000000`},
+		{"v1.2.18446744073709551615", `v1\.2\.18446744073709551616`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.tag, func(t *testing.T) {
+			dir := t.TempDir()
+			gitRun(t, dir, "init", "-q")
+			gitRun(t, dir, "commit", "-q", "--allow-empty", "-m", "a")
+			gitRun(t, dir, "tag", tt.tag)
+			gitRun(t, dir, "commit", "-q", "--allow-empty", "-m", "b")
+
+			v := OfDir(dir)
+			got := v.String()
+			re := regexp.MustCompile(`^` + tt.prefix + `-0\.\d{14}-[0-9a-f]{12}$`)
+			testutils.Assert(t, re.MatchString(got), got)
+			testutils.Assert(t, IsValid(got), got)
+			testutils.Equal(t, 1, Compare(v, Version(tt.tag)))
+		})
+	}
+}

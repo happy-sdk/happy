@@ -434,16 +434,28 @@ func incrementPatchVersion(tag string) string {
 		return tag
 	}
 
-	major, err1 := strconv.Atoi(parts[0])
-	minor, err2 := strconv.Atoi(parts[1])
-	patch, err3 := strconv.Atoi(parts[2])
-
-	if err1 != nil || err2 != nil || err3 != nil {
-		return tag
+	for _, p := range parts {
+		if p == "" || strings.Trim(p, "0123456789") != "" {
+			return tag
+		}
 	}
 
-	// Increment patch version
-	return fmt.Sprintf("v%d.%d.%d", major, minor, patch+1)
+	// Semver sets no upper bound on the numbers, so the patch is
+	// incremented as a decimal string.
+	return "v" + parts[0] + "." + parts[1] + "." + incrementDecimal(parts[2])
+}
+
+// incrementDecimal adds one to a string of ASCII digits of any length.
+func incrementDecimal(s string) string {
+	b := []byte(s)
+	for i := len(b) - 1; i >= 0; i-- {
+		if b[i] != '9' {
+			b[i]++
+			return string(b)
+		}
+		b[i] = '0'
+	}
+	return "1" + string(b)
 }
 
 // getCommitTime gets the commit time in Go's pseudo-version format (YYYYMMDDHHMMSS)
