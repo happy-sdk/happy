@@ -179,11 +179,13 @@ func (spec *Spec) add(opt *OptionSpec) error {
 		return fmt.Errorf("%w(%s): duplicated key %s", ErrOption, spec.opts.name, key)
 	}
 
+	// Do not modify opt: it may be added to more than one spec.
 	hasDefault := opt.value != nil
+	var def any = opt.value
 	if !hasDefault {
-		opt.value = ""
+		def = ""
 	}
-	value, err := vars.NewValue(opt.value)
+	value, err := vars.NewValue(def)
 	if err != nil {
 		return fmt.Errorf("%w(%s): failed to create value for key %s: %s", ErrOption, spec.opts.name, key, err.Error())
 	}

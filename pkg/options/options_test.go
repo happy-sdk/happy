@@ -647,3 +647,36 @@ func TestErrorWrapping(t *testing.T) {
 		testutils.ErrorIs(t, err, cause)
 	})
 }
+
+func TestOptionSpecReuseWithoutDefault(t *testing.T) {
+	t.Run("validator", func(t *testing.T) {
+		calls := 0
+		os := NewOption("k", nil).Validator(func(Option) error {
+			calls++
+			return errors.New("no")
+		})
+		for _, name := range []string{"b", "c"} {
+			_, err := New(name, os)
+			testutils.NoError(t, err, name)
+		}
+		testutils.Equal(t, 0, calls)
+	})
+	t.Run("parser", func(t *testing.T) {
+		calls := 0
+		os := NewOption("k", nil).Parser(func(_ Option, v vars.Value) (vars.Value, error) {
+			calls++
+			return v, errors.New("no")
+		})
+		for _, name := range []string{"b", "c"} {
+			_, err := New(name, os)
+			testutils.NoError(t, err, name)
+		}
+		testutils.Equal(t, 0, calls)
+	})
+	t.Run("spec_unchanged", func(t *testing.T) {
+		os := NewOption("k", nil)
+		_, err := New("b", os)
+		testutils.NoError(t, err)
+		testutils.Equal(t, nil, os.value)
+	})
+}
