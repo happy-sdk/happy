@@ -50,3 +50,28 @@ func TestJSONSchemaIsValidJSON(t *testing.T) {
 	testutils.Equal(t, "https://json-schema.org/draft-07/schema#", schema["$schema"], "unexpected $schema meta-schema")
 	testutils.Equal(t, jsonSchemaID, schema["$id"], "unexpected $id")
 }
+
+func TestRenderJSONInvalidUTF8(t *testing.T) {
+	r := NewRelease()
+	r.Add("ab\xffc", "long\xfe", "au\xe9thor", "bad \xff byte", EntryType{Typ: "fix", Scope: "sc\xc3"})
+	out, err := NewDocument("Ti\xfftle").AddSection("sec\xfetion", r).Render(FormatJSON)
+	if !testutils.NoError(t, err, "invalid UTF-8 must not fail the render") {
+		return
+	}
+
+	var doc jsonDocument
+	if !testutils.NoError(t, json.Unmarshal(out, &doc), "expected valid JSON") {
+		return
+	}
+	if !testutils.Equal(t, 1, len(doc.Sections)) || !testutils.Equal(t, 1, len(doc.Sections[0].Changes)) {
+		return
+	}
+	testutils.Equal(t, "Ti�tle", doc.Title)
+	testutils.Equal(t, "sec�tion", doc.Sections[0].Title)
+	e := doc.Sections[0].Changes[0]
+	testutils.Equal(t, "bad � byte", e.Subject)
+	testutils.Equal(t, "au�thor", e.Author)
+	testutils.Equal(t, "ab�c", e.ShortHash)
+	testutils.Equal(t, "long�", e.LongHash)
+	testutils.Equal(t, "sc�", e.Scope)
+}

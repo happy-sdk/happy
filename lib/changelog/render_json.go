@@ -7,6 +7,7 @@ package changelog
 import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
+	"strings"
 )
 
 // jsonSchemaID identifies the shape produced by Document.Render(FormatJSON)
@@ -41,26 +42,32 @@ type jsonDocument struct {
 	Sections []jsonSection `json:"sections"`
 }
 
+// validUTF8 replaces invalid UTF-8 with U+FFFD. Commit data comes from git
+// and may hold arbitrary bytes, which encoding/json/v2 refuses to marshal.
+func validUTF8(s string) string {
+	return strings.ToValidUTF8(s, "\uFFFD")
+}
+
 func entryToJSON(e Entry) jsonEntry {
 	return jsonEntry{
-		ShortHash: e.ShortHash,
-		LongHash:  e.LongHash,
-		Author:    e.Author,
-		Subject:   e.Subject,
-		Type:      e.Typ.Typ,
-		Scope:     e.Typ.Scope,
+		ShortHash: validUTF8(e.ShortHash),
+		LongHash:  validUTF8(e.LongHash),
+		Author:    validUTF8(e.Author),
+		Subject:   validUTF8(e.Subject),
+		Type:      validUTF8(e.Typ.Typ),
+		Scope:     validUTF8(e.Typ.Scope),
 	}
 }
 
 func (d *Document) renderJSON() ([]byte, error) {
 	doc := jsonDocument{
 		Schema:   jsonSchemaID,
-		Title:    d.Title,
+		Title:    validUTF8(d.Title),
 		Sections: make([]jsonSection, 0, len(d.Sections)),
 	}
 
 	for _, s := range d.Sections {
-		js := jsonSection{Title: s.Title}
+		js := jsonSection{Title: validUTF8(s.Title)}
 		if s.Release != nil {
 			for _, e := range s.Release.Breaking() {
 				js.Breaking = append(js.Breaking, entryToJSON(e))
