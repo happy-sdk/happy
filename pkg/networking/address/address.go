@@ -21,6 +21,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -304,6 +305,21 @@ func validateHost(host string) error {
 	if strings.ContainsFunc(host, unicode.IsSpace) || strings.ContainsAny(host, "/?#@") {
 		return fmt.Errorf("%w: invalid host %q: must not contain whitespace, \"/\", \"?\", \"#\" or \"@\"", ErrAddr, host)
 	}
+	if i := strings.LastIndex(host, ":"); i >= 0 && !strings.HasSuffix(host, "]") {
+		return validatePort(host[i+1:])
+	}
+	return nil
+}
+
+// validatePort accepts an empty port or a decimal number in 0-65535.
+func validatePort(port string) error {
+	if port == "" {
+		return nil
+	}
+	n, err := strconv.ParseUint(port, 10, 16)
+	if err != nil || n > 65535 {
+		return fmt.Errorf("%w: invalid port %q: must be in 0-65535", ErrAddr, port)
+	}
 	return nil
 }
 
@@ -451,7 +467,10 @@ func CurrentForDepth(d int) (*Address, error) {
 // The host and the instance (first path element) are required and are
 // lower-cased; the instance must then match Regexp. The scheme is case
 // insensitive. Addresses whose path holds "." or ".." segments are rejected
-// with ErrAddr. If the address is not valid, an error is returned.
+// with ErrAddr. Userinfo ("user:pass@host") and a port outside 0-65535 are
+// rejected with ErrAddr too; the userinfo error never repeats the address, so
+// credentials do not reach logs. If the address is not valid, an error is
+// returned.
 func Parse(rawAddr string) (*Address, error) {
 	if rawAddr == "" {
 		return nil, fmt.Errorf("%w: empty address", ErrAddr)
@@ -469,6 +488,13 @@ func Parse(rawAddr string) (*Address, error) {
 	}
 	url, err := url.Parse(rawAddr)
 	if err != nil {
+		return nil, err
+	}
+	if url.User != nil {
+		// Never echo rawAddr: it holds the credentials.
+		return nil, fmt.Errorf("%w: address must not contain userinfo", ErrAddr)
+	}
+	if err := validatePort(url.Port()); err != nil {
 		return nil, err
 	}
 	// An empty host is not allowed: every address is located on a host.

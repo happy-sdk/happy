@@ -590,3 +590,43 @@ func TestFromModuleSingleCharacterModuleRejected(t *testing.T) {
 	testutils.Nil(t, a)
 	testutils.ErrorIs(t, err, ErrAddr)
 }
+
+func TestParseRejectsUserinfoAndBadPort(t *testing.T) {
+	for _, in := range []string{
+		"happy://u:p@h/inst",
+		"happy://u@h/inst",
+		"happy://:p@h/inst",
+		"happy://h:99999/inst",
+		"happy://h:65536/inst",
+		"happy://[::1]:70000/inst",
+	} {
+		a, err := Parse(in)
+		if !testutils.Error(t, err, in) || !testutils.ErrorIs(t, err, ErrAddr, in) {
+			continue
+		}
+		testutils.Assert(t, a == nil, in)
+		testutils.Assert(t, !strings.Contains(err.Error(), ":p@"), "error leaks password: %v", err)
+	}
+	for _, in := range []string{"happy://h:0/inst", "happy://h:65535/inst", "happy://h/inst", "happy://[::1]:80/inst"} {
+		_, err := Parse(in)
+		testutils.NoError(t, err, in)
+	}
+}
+
+func TestFromModuleRejectsPortOutOfRange(t *testing.T) {
+	for _, host := range []string{"h:99999", "h:65536"} {
+		_, err := FromModule(host, "x/y")
+		testutils.ErrorIs(t, err, ErrAddr, host)
+	}
+	_, err := FromModule("h:65535", "x/y")
+	testutils.NoError(t, err)
+}
+
+func TestResolveServiceRejectsUserinfo(t *testing.T) {
+	a, err := FromModule("h", "x/y")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	_, err = a.Parse("happy://u:p@h/inst")
+	testutils.ErrorIs(t, err, ErrAddr)
+}
