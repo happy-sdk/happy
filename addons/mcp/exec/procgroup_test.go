@@ -43,6 +43,12 @@ func alive(pid int) bool {
 	return !strings.HasPrefix(state, "Z") && !strings.HasPrefix(state, "X")
 }
 
+// hasProc reports whether the system exposes process state under /proc.
+func hasProc() bool {
+	_, err := os.Stat("/proc/self")
+	return err == nil
+}
+
 func TestRunKillsCommandIgnoringTerm(t *testing.T) {
 	started := time.Now()
 	res, err := Run(t.Context(), Request{
@@ -130,11 +136,30 @@ func TestAliveNeverRevivesWhileReaping(t *testing.T) {
 		}
 		pid := cmd.Process.Pid
 		_ = cmd.Process.Kill()
+		done := make(chan struct{})
+		reap := func() {
+			go func() { _ = cmd.Wait(); close(done) }()
+		}
+		// Without /proc a zombie cannot be told from a running process, so
+		// it only reads as gone once reaped: reap right away.
+		if !hasProc() {
+			reap()
+		}
+		deadline := time.Now().Add(10 * time.Second)
 		for alive(pid) {
+			if !testutils.Assert(t, time.Now().Before(deadline), "pid %d still running 10s after Kill (iteration %d)", pid, i) {
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+				if hasProc() {
+					reap()
+				}
+				<-done
+				return
+			}
 			runtime.Gosched()
 		}
-		done := make(chan struct{})
-		go func() { _ = cmd.Wait(); close(done) }()
+		if hasProc() {
+			reap()
+		}
 		for reaped := false; !reaped; {
 			select {
 			case <-done:
