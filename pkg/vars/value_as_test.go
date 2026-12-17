@@ -91,3 +91,23 @@ func TestNewValueAsNumericAccessors(t *testing.T) {
 	}
 	testutils.Equal(t, uint8(200), u)
 }
+
+func TestNewAsStringSlice(t *testing.T) {
+	for _, kind := range []vars.Kind{vars.KindSlice, vars.KindString} {
+		v, err := vars.NewAs("l", []string{"a", "b"}, true, kind)
+		if !testutils.NoError(t, err, kind.String()) {
+			continue
+		}
+		testutils.Equal(t, "a\x1fb", v.String(), kind.String())
+		val, err := vars.NewValueAs([]string{"a", "b"}, kind)
+		if testutils.NoError(t, err, kind.String()) {
+			testutils.Equal(t, "a\x1fb", val.String(), kind.String())
+		}
+	}
+	for _, kind := range []vars.Kind{vars.KindInt, vars.KindBool, vars.KindFloat64, vars.KindDuration} {
+		_, err := vars.NewAs("l", []string{"a", "b"}, true, kind)
+		testutils.Error(t, err, kind.String())
+		_, err = vars.NewValueAs([]string{"a", "b"}, kind)
+		testutils.Error(t, err, kind.String())
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -153,6 +154,15 @@ func NewValue(val any) (Value, error) {
 }
 
 func NewValueAs(val any, kind Kind) (Value, error) {
+	if ss, ok := val.([]string); ok {
+		// A []string has no builtin parser: join it with the unit separator,
+		// the same form settings.StringSlice uses.
+		if kind != KindSlice && kind != KindString {
+			return EmptyValue, fmt.Errorf("%w: %v to %s", ErrValueConv, ss, kind.String())
+		}
+		str := strings.Join(ss, "\x1f")
+		return Value{raw: str, kind: kind, str: str}, nil
+	}
 	p := getParser()
 	akind, err := p.parseValue(val)
 	if err != nil {

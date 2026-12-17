@@ -250,3 +250,34 @@ func TestPreferences_GobRoundTripKeepsValues(t *testing.T) {
 		testutils.Equal(t, want, v, k)
 	}
 }
+
+func TestProfile_SetStringSliceFromGoSlice(t *testing.T) {
+	schema := Schema{
+		version: version.Version("v1.0.0"),
+		settings: map[string]SettingSpec{
+			"l": {Key: "l", Kind: KindStringSlice, Persistent: true, Mutability: SettingMutable},
+		},
+	}
+	profile, err := schema.Profile("sl", nil)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	if !testutils.NoError(t, profile.Set("l", []string{"a", "b"})) {
+		return
+	}
+	testutils.Equal(t, "a\x1fb", profile.Get("l").String())
+
+	data, err := profile.Preferences().GobEncode()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	prefs := NewPreferences(version.Version("v1.0.0"))
+	if !testutils.NoError(t, prefs.GobDecode(data)) {
+		return
+	}
+	restored, err := schema.Profile("sl", prefs)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "a\x1fb", restored.Get("l").String())
+}
