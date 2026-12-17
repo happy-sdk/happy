@@ -115,6 +115,10 @@ func TestTranslateCommandAcceptsPositionalArgs(t *testing.T) {
 	sess, cleanup := newTestSessionInModule(t, "github.com/acme/app")
 	t.Cleanup(cleanup)
 	i18n.Initialize(language.English)
+	// The key must be registered to get past the key check.
+	if err := i18n.RegisterTranslation(language.English, "k", "K"); !testutils.NoError(t, err) {
+		return
+	}
 
 	tests := []struct {
 		name    string

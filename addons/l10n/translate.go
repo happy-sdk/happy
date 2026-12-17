@@ -59,7 +59,7 @@ func l10nTranslate() *command.Command {
 			if err := checkLangSupported(sess, lang, langFlag); err != nil {
 				return err
 			}
-			return updateTranslation(sess, lang, i18nKey, value)
+			return setTranslation(sess, lang, i18nKey, value)
 		}
 
 		if len(positionalArgs) >= 2 {
@@ -93,6 +93,24 @@ func l10nTranslate() *command.Command {
 	})
 
 	return cmd
+}
+
+// setTranslation is the non-interactive "translate --lang <l> <key> <value>" path.
+func setTranslation(sess *session.Context, lang language.Tag, key, value string) error {
+	if !isRegisteredKey(key) {
+		return fmt.Errorf("key %q not found", key)
+	}
+	return updateTranslation(sess, lang, key, value)
+}
+
+// isRegisteredKey reports whether key is a translation key known to i18n.
+func isRegisteredKey(key string) bool {
+	for _, entry := range i18n.GetAllTranslations() {
+		if entry.Key == key {
+			return true
+		}
+	}
+	return false
 }
 
 // checkLangSupported returns an error if the application restricts its
@@ -332,6 +350,9 @@ func saveTranslation(sess *session.Context, lang language.Tag, key, value string
 		// Example: "com.github.happy-sdk.happy.sdk.cli.flags.version"
 		//          -> root key: "com.github.happy-sdk.happy.sdk.cli"
 		rootKey := extractRootKeyFromDeps(key, deps)
+		if key == rootKey {
+			return "", fmt.Errorf("key %q is a dependency root, not a translation key", key)
+		}
 		keyWithoutRoot := strings.TrimPrefix(key, rootKey+".")
 		path, err = writeDependencyTranslation(l10nDir, rootKey, lang, keyWithoutRoot, value)
 	} else {

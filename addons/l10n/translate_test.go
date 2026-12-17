@@ -6,6 +6,7 @@ package l10n
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/i18n"
 	"github.com/happy-sdk/happy/sdk/session"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"golang.org/x/text/language"
@@ -279,16 +281,24 @@ func captureStdout(t *testing.T, fn func()) string {
 	old := os.Stdout
 	os.Stdout = w
 	defer func() { os.Stdout = old }()
+	// Drain concurrently: output larger than the pipe buffer would otherwise
+	// block fn forever.
+	done := make(chan string)
+	go func() {
+		b, _ := io.ReadAll(r)
+		done <- string(b)
+	}()
 	fn()
 	_ = w.Close()
-	b, _ := io.ReadAll(r)
-	return string(b)
+	return <-done
 }
 
 func TestTranslateSpecificKeyInteractive(t *testing.T) {
 	setup := func(t *testing.T) (*session.Context, string, string) {
 		t.Helper()
-		sess, cleanup := newTestSessionInModule(t, "github.com/acme/app")
+		// i18n keeps registered translations across Initialize calls, so each
+		// setup gets its own key namespace to stay independent of earlier runs.
+		sess, cleanup := newTestSessionInModule(t, uniqueTestModule())
 		t.Cleanup(cleanup)
 		prefix, err := getAppModulePrefix(sess)
 		if !testutils.NoError(t, err) {
@@ -382,4 +392,74 @@ func TestWriteTranslationRejectsKeyConflicts(t *testing.T) {
 	}
 	_, err = writeDependencyTranslation(l10nDir, "root", language.Estonian, "k.sub", "v")
 	testutils.Error(t, err, "dep: subtree under leaf must be rejected")
+}
+
+var testModuleSeq atomic.Int64
+
+// uniqueTestModule returns a module path whose translation keys no other test
+// run has registered (i18n state is process-global).
+func uniqueTestModule() string {
+	return fmt.Sprintf("github.com/acme/app%d", testModuleSeq.Add(1))
+}
+
+func TestSetTranslationRejectsUnknownKey(t *testing.T) {
+	sess, cleanup := newTestSessionInModule(t, uniqueTestModule())
+	defer cleanup()
+	prefix, err := getAppModulePrefix(sess)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	root, err := findModuleRoot(sess)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	i18n.Initialize(language.English)
+	if err := i18n.RegisterTranslation(language.English, prefix+".known", "Hello"); !testutils.NoError(t, err) {
+		return
+	}
+
+	typo := prefix + ".typo"
+	var serr error
+	captureStdout(t, func() { serr = setTranslation(sess, language.Estonian, typo, "x") })
+	if testutils.Error(t, serr, "unknown key must be rejected") {
+		testutils.ContainsString(t, serr.Error(), typo, "error must name the key")
+	}
+	_, statErr := os.Stat(filepath.Join(root, "l10n"))
+	testutils.Assert(t, os.IsNotExist(statErr), "l10n dir must not exist after rejected key, stat err: %v", statErr)
+	for _, e := range i18n.GetAllTranslations() {
+		testutils.Assert(t, e.Key != typo, "typo key must not be registered")
+	}
+
+	captureStdout(t, func() { serr = setTranslation(sess, language.Estonian, prefix+".known", "Tere") })
+	if !testutils.NoError(t, serr, "known key must save") {
+		return
+	}
+	_, statErr = os.Stat(filepath.Join(root, "l10n"))
+	testutils.NoError(t, statErr, "l10n dir must exist after saving a known key")
+}
+
+func TestSaveTranslationRejectsDependencyRootKey(t *testing.T) {
+	sess, cleanup := newTestSessionInModule(t, "github.com/acme/app", "github.com/acme/dep v1.0.0")
+	defer cleanup()
+	root, err := findModuleRoot(sess)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	deps, err := getDependencyIdentifiers(sess)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	var rootKey string
+	for id, isDep := range deps {
+		if isDep && (rootKey == "" || id < rootKey) {
+			rootKey = id
+		}
+	}
+	if !testutils.Assert(t, rootKey != "", "test module has no dependency identifiers") {
+		return
+	}
+	_, err = saveTranslation(sess, language.Estonian, rootKey, "v")
+	testutils.Error(t, err, "dependency root key must be rejected")
+	_, statErr := os.Stat(filepath.Join(root, "l10n"))
+	testutils.Assert(t, os.IsNotExist(statErr), "l10n dir must not exist, stat err: %v", statErr)
 }

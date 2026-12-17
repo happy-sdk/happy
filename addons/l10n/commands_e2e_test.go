@@ -281,6 +281,11 @@ func TestTranslateNonInteractive(t *testing.T) {
 	t.Cleanup(cleanup)
 	root, _ := findModuleRoot(sess)
 	prefix, _ := getAppModulePrefix(sess)
+	for _, k := range []string{prefix + ".cmd.hello", "other.key"} {
+		if err := i18n.RegisterTranslation(language.English, k, "source"); !testutils.NoError(t, err) {
+			return
+		}
+	}
 
 	t.Run("writes translation", func(t *testing.T) {
 		key := prefix + ".cmd.hello"
@@ -421,6 +426,9 @@ func TestTranslateUnsupportedLanguage(t *testing.T) {
 		return
 	}
 	key := prefix + ".cmd.hello"
+	if err := i18n.RegisterTranslation(language.English, key, "source"); !testutils.NoError(t, err) {
+		return
+	}
 
 	t.Run("two args", func(t *testing.T) {
 		err := execL10n(t, sess, "translate", "--lang", "fr", key, "Salut")
