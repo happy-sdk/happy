@@ -180,7 +180,9 @@ type agentsOut struct {
 
 // Save writes the marker back to disk. The write is atomic: the data goes to a
 // temporary file in the same directory which is then renamed over the marker,
-// so a crash or a full disk leaves the previous marker intact.
+// so a crash or a full disk leaves the previous marker intact. A config that
+// Load would refuse is rejected with an error wrapping ErrConfig before
+// anything is written.
 func (w *Workspace) Save() error {
 	return w.save(false)
 }
@@ -192,7 +194,10 @@ func (w *Workspace) save(exclusive bool) error {
 	// Entrypoints list ("generate none") is written as "entrypoints: []"
 	// instead of the whole section being dropped as a zero value, which Load
 	// would read back as "use the default".
-	c := w.Config
+	c := w.Config.withDefaults()
+	if err := c.Validate(); err != nil {
+		return err
+	}
 	out := struct {
 		Version string     `yaml:"version"`
 		Org     Org        `yaml:"org,omitempty"`

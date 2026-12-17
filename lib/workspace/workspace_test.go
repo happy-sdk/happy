@@ -1205,3 +1205,58 @@ func TestValidateInstructionsInsideReposStaysValid(t *testing.T) {
 	c.Agents.Instructions = "src/org/AGENTS.md"
 	testutils.NoError(t, c.Validate())
 }
+
+func TestSaveRejectsInvalidConfig(t *testing.T) {
+	valid := Config{Version: "1", Repos: []Repo{{Name: "a", Remote: "git@x:a.git"}}}
+	cases := map[string]Config{
+		"bad version":    {Version: "9"},
+		"layout escapes": {Version: "1", Layout: Layout{Repos: "../x"}},
+		"duplicate repo": {Version: "1", Repos: []Repo{{Name: "a", Remote: "git@x:a.git"}, {Name: "a", Remote: "git@x:a.git"}}},
+	}
+	for name, bad := range cases {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			ws, err := Create(root, valid)
+			if !testutils.NoError(t, err) {
+				return
+			}
+			before, err := os.ReadFile(ws.MarkerPath())
+			if !testutils.NoError(t, err) {
+				return
+			}
+			ws.Config = bad
+			err = ws.Save()
+			testutils.Assert(t, errors.Is(err, ErrConfig), "want ErrConfig, got %v", err)
+			after, err := os.ReadFile(ws.MarkerPath())
+			if !testutils.NoError(t, err) {
+				return
+			}
+			testutils.Equal(t, string(before), string(after), "marker changed")
+			entries, err := os.ReadDir(root)
+			if !testutils.NoError(t, err) {
+				return
+			}
+			for _, e := range entries {
+				testutils.Assert(t, !strings.Contains(e.Name(), ".tmp-"), "leftover %s", e.Name())
+			}
+		})
+	}
+}
+
+func TestSaveRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	ws, err := Create(root, Config{Version: "1"})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	ws.Config.Repos = append(ws.Config.Repos, Repo{Name: "extra", Remote: "git@x:extra.git"})
+	if !testutils.NoError(t, ws.Save()) {
+		return
+	}
+	got, err := Load(root)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, 1, len(got.Config.Repos))
+	testutils.Equal(t, "extra", got.Config.Repos[0].Name)
+}
