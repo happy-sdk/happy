@@ -119,10 +119,10 @@ func TestRemoveSourceFilesInaccessible(t *testing.T) {
 	testutils.NoError(t, os.Chmod(locked, 0o000))
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 
-	err := removeSourceFiles(context.Background(), []string{filepath.Join(locked, "f")}, src, make(chan struct{}, 1))
+	err := removeSourceFiles(context.Background(), []string{filepath.Join(locked, "f")}, src, false, make(chan struct{}, 1))
 	testutils.ErrorIs(t, err, Error)
 
 	// Already removed entries are not an error.
-	err = removeSourceFiles(context.Background(), []string{filepath.Join(src, "gone")}, filepath.Join(src, "gone-dir"), make(chan struct{}, 1))
+	err = removeSourceFiles(context.Background(), []string{filepath.Join(src, "gone")}, filepath.Join(src, "gone-dir"), false, make(chan struct{}, 1))
 	testutils.NoError(t, err)
 }

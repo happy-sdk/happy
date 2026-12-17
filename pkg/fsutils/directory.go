@@ -67,6 +67,11 @@ func IsDir(path string) bool {
 // when skipped paths remain. srcDir and outArchive are made absolute, so skip receives absolute
 // paths. All errors are wrapped with Error.
 //
+// If srcDir is a symlink to a directory it is resolved and the contents of the target are
+// archived; skip then receives paths below the resolved target. With removeSrc the contents
+// of the target are removed, but neither the target directory nor the symlink is, so the
+// symlink stays valid.
+//
 // Entries are written in sorted path order, parents before children, so the same tree
 // yields the same entry order. File types tar cannot represent (unix sockets) are skipped:
 // they are not archived and, with removeSrc, not removed. Names in the archive use "/".
@@ -75,6 +80,14 @@ func BackupDir(ctx context.Context, srcDir, outArchive string, removeSrc bool, s
 	srcDir, err = filepath.Abs(srcDir)
 	if err != nil {
 		return fmt.Errorf("%w: resolve source directory: %w", Error, err)
+	}
+	srcIsLink := false
+	if fi, lerr := os.Lstat(srcDir); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
+		srcIsLink = true
+		srcDir, err = filepath.EvalSymlinks(srcDir)
+		if err != nil {
+			return fmt.Errorf("%w: resolve source symlink: %w", Error, err)
+		}
 	}
 	outArchive, err = filepath.Abs(outArchive)
 	if err != nil {
@@ -203,10 +216,10 @@ func BackupDir(ctx context.Context, srcDir, outArchive string, removeSrc bool, s
 	sort.Sort(sort.Reverse(sort.StringSlice(filesToArchive)))
 
 	// Use separate context-aware removal with timeout and retries
-	return deferAll(removeSourceFiles(ctx, filesToArchive, srcDir, sem))
+	return deferAll(removeSourceFiles(ctx, filesToArchive, srcDir, srcIsLink, sem))
 }
 
-func removeSourceFiles(ctx context.Context, filesToRemove []string, srcDir string, sem chan struct{}) error {
+func removeSourceFiles(ctx context.Context, filesToRemove []string, srcDir string, keepSrcDir bool, sem chan struct{}) error {
 	// Split into non-directories (removed concurrently) and directories
 	// (removed afterwards, sequentially, deepest first), so a directory is
 	// never removed before its contents.
@@ -318,6 +331,11 @@ func removeSourceFiles(ctx context.Context, filesToRemove []string, srcDir strin
 			continue
 		}
 		return fmt.Errorf("%w: remove %s: %w", Error, path, err)
+	}
+
+	// A symlinked source keeps its target so the link does not dangle.
+	if keepSrcDir {
+		return nil
 	}
 
 	// Finally, try to remove the source directory itself

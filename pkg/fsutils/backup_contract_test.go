@@ -238,7 +238,7 @@ func TestRemoveSourceFilesCancelled(t *testing.T) {
 	writeFile(t, p, "a", 0o644)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err := removeSourceFiles(ctx, []string{p}, src, make(chan struct{}, 1))
+	err := removeSourceFiles(ctx, []string{p}, src, false, make(chan struct{}, 1))
 	testutils.ErrorIs(t, err, Error)
 	_, serr := os.Stat(p)
 	testutils.NoError(t, serr)
@@ -447,6 +447,38 @@ func TestBackupDirSkipsSockets(t *testing.T) {
 		testutils.Assert(t, info.Mode()&os.ModeSocket != 0)
 		if removeSrc {
 			assertGone(t, filepath.Join(src, "a"))
+		}
+	}
+}
+
+func TestBackupDirSymlinkedSource(t *testing.T) {
+	for _, removeSrc := range []bool{false, true} {
+		root := t.TempDir()
+		real := filepath.Join(root, "real")
+		link := filepath.Join(root, "link")
+		out := filepath.Join(root, "out.tar.gz")
+		writeFile(t, filepath.Join(real, "a"), "alpha", 0o644)
+		if !testutils.NoError(t, os.Symlink(real, link)) {
+			return
+		}
+		if !testutils.NoError(t, BackupDir(context.Background(), link, out, removeSrc, nil)) {
+			return
+		}
+		got := readArchive(t, out)
+		e, ok := got["a"]
+		if testutils.Assert(t, ok, "archive must contain a (removeSrc=%v)", removeSrc) {
+			testutils.Equal(t, "alpha", e.body)
+		}
+		testutils.Len(t, got, 1)
+
+		// The symlink must survive and still point at the directory.
+		fi, err := os.Lstat(link)
+		if testutils.NoError(t, err) {
+			testutils.Assert(t, fi.Mode()&os.ModeSymlink != 0, "link must remain a symlink")
+		}
+		if removeSrc {
+			assertGone(t, filepath.Join(real, "a"))
+			testutils.Assert(t, IsDir(link), "link must still resolve to a directory")
 		}
 	}
 }
