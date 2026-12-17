@@ -531,7 +531,8 @@ func TestNilAndZeroAddressDoNotPanic(t *testing.T) {
 			testutils.Equal(t, "", a.Path())
 			testutils.Equal(t, 0, len(a.Query()))
 			testutils.Nil(t, a.URL())
-			testutils.Equal(t, "", fmt.Sprintf("%s", a))
+			testutils.Equal(t, "", fmt.Sprint(a))
+			testutils.Equal(t, "", fmt.Sprintf("%v", a))
 		})
 	}
 	got, err := np.Parse("happy://example.com/foo")
