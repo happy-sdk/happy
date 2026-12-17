@@ -27,6 +27,13 @@ func TestIsIgnoredModule(t *testing.T) {
 		{"sibling with shared prefix nested", "addons/foo", "addons/foobar/x", false},
 		{"parent of pattern is not a match", "addons/foo", "addons", false},
 		{"one of several patterns", "a\x1fb/c", "b/c/d", true},
+		{"trailing slash", "addons/foo/", "addons/foo", true},
+		{"leading dot slash", "./addons/foo", "addons/foo", true},
+		{"double slash", "addons//foo", "addons/foo", true},
+		{"dot matches nothing", ".", "addons/foo", false},
+		{"dot slash matches nothing", "./", "addons/foo", false},
+		{"parent escape matches nothing", "../repo/addons/foo", "addons/foo", false},
+		{"absolute matches nothing", "/addons/foo", "addons/foo", false},
 		{"unrelated", "a\x1fb/c", "d", false},
 	}
 	for _, tt := range tests {

@@ -7,6 +7,7 @@ package project
 import (
 	"fmt"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -106,7 +107,13 @@ func (prj *Project) isIgnoredModule(modDir string) bool {
 		if pat == "" {
 			continue
 		}
-		pat = filepath.ToSlash(pat)
+		// Normalise so "addons/foo/", "./addons/foo" and "addons//foo"
+		// match like "addons/foo". Entries that resolve to the project
+		// root, escape it or are absolute never match.
+		pat = path.Clean(filepath.ToSlash(pat))
+		if pat == "." || pat == ".." || strings.HasPrefix(pat, "../") || strings.HasPrefix(pat, "/") {
+			continue
+		}
 		if rel == pat || strings.HasPrefix(rel, pat+"/") {
 			return true
 		}
