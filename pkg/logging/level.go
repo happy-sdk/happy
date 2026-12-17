@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"strings"
 )
 
 // Level represents a logging level, extending slog.Level with additional
@@ -96,7 +97,8 @@ func init() {
 }
 
 // LevelFromString converts a string to a Level value. It returns an error if the
-// string does not correspond to a defined level.
+// string does not correspond to a defined level. Names are matched ignoring
+// case and surrounding white space.
 //
 // Example:
 //
@@ -106,7 +108,7 @@ func init() {
 //	}
 //	// lvl is LevelInfo
 func LevelFromString(levelStr string) (Level, error) {
-	if level, ok := strToLvl[levelStr]; ok {
+	if level, ok := strToLvl[strings.ToLower(strings.TrimSpace(levelStr))]; ok {
 		return level, nil
 	}
 	return 0, fmt.Errorf("invalid level string %q", levelStr)

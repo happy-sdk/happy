@@ -66,6 +66,12 @@ func TestLevelFromString(t *testing.T) {
 		{"Out", levelOutStr, LevelOut, false},
 		{"Quiet", levelQuietStr, LevelQuiet, false},
 		{"Invalid", "invalid", 0, true},
+		{"UpperInfo", "INFO", LevelInfo, false},
+		{"MixedInfo", "Info", LevelInfo, false},
+		{"UpperNotImpl", "NOTIMPL", LevelNotImpl, false},
+		{"PaddedWarn", "  Warn\n", LevelWarn, false},
+		{"UnknownUpper", "WARNING", 0, true},
+		{"Empty", "", 0, true},
 	}
 
 	for _, tt := range tests {
@@ -160,4 +166,14 @@ func TestLevelLogValue(t *testing.T) {
 			testutils.EqualAny(t, tt.expected, got, "LogValue() returned unexpected slog.Value")
 		})
 	}
+}
+
+func TestLevelUnmarshalSettingCaseInsensitive(t *testing.T) {
+	var lvl Level
+	if !testutils.NoError(t, lvl.UnmarshalSetting([]byte("ERROR"))) {
+		return
+	}
+	testutils.Equal(t, LevelError, lvl)
+	testutils.Error(t, lvl.UnmarshalSetting([]byte("WARNING")))
+	testutils.Equal(t, LevelError, lvl, "failed unmarshal must not change the level")
 }
