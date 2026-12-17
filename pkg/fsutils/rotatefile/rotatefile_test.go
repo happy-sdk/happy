@@ -567,7 +567,22 @@ func TestSELinuxContextOpenFile(t *testing.T) {
 		testutils.Equal(t, "", v)
 		return
 	}
-	testutils.NotEqual(t, "", v)
+	if selinuxEnabled() {
+		testutils.NotEqual(t, "", v)
+		return
+	}
+	// Without SELinux the context is empty, which is not an error. A kernel
+	// may still expose a label (for example inside a container); that is fine.
+	testutils.Assert(t, v == "" || strings.Count(v, ":") >= 2, "unexpected context %q", v)
+}
+
+// selinuxEnabled reports whether the running kernel has SELinux enabled.
+func selinuxEnabled() bool {
+	if runtime.GOOS != "linux" {
+		return false
+	}
+	_, err := os.Stat("/sys/fs/selinux/enforce")
+	return err == nil
 }
 
 func TestStatAndPreviousRotation(t *testing.T) {
