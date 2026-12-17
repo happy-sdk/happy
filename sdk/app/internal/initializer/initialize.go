@@ -606,7 +606,7 @@ func (init *Initializer) initRootCommand() error {
 	}
 
 	osargs[0] = binName
-	os.Args = osargs
+	init.cliArgs = osargs
 
 	// Create root command
 	root := command.New(binName,

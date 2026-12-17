@@ -44,6 +44,9 @@ type Initializer struct {
 	mu  sync.RWMutex
 	log *logging.QueueLogger
 
+	// cliArgs are os.Args without go test flags and with the binary name.
+	cliArgs []string
+
 	// user defined logger or default logger for runtime
 	logger  *logging.Logger
 	execlvl logging.Level
@@ -466,7 +469,15 @@ func (init *Initializer) configureAddons() error {
 func (init *Initializer) configureCli() error {
 	_ = init.log.LogDepth(1, logging.LevelHappy, "configuring command line interface")
 
+	// Compile parses os.Args. Lend it the normalized arguments only for the
+	// call: os.Args[0] is how address.Current tells a test binary, so it must
+	// not stay renamed for the next app run in this process.
+	prevArgs := os.Args
+	if init.cliArgs != nil {
+		os.Args = init.cliArgs
+	}
 	cmd, cmdlog, err := command.Compile(init.main)
+	os.Args = prevArgs
 	_, logerr := init.log.Consume(cmdlog)
 	_ = cmdlog.Dispose()
 	if logerr != nil {

@@ -5,6 +5,7 @@
 package initializer_test
 
 import (
+	"os"
 	"testing"
 	"time"
 
@@ -156,3 +157,28 @@ func TestDefault(t *testing.T) {
 // 	testutils.True(t, beforeAlwaysCalled, "app.BeforeAlways was not called to effectively test the default initializer.")
 // 	testutils.True(t, doCalled, "app.Do was not called to effectively test the default initializer.")
 // }
+
+func TestRepeatedRunsKeepIdentity(t *testing.T) {
+	args := append([]string(nil), os.Args...)
+
+	var slugs, ids []string
+	for range 3 {
+		app := app.New(&happy.Settings{})
+		app.WithLogger(logging.New(logging.DefaultConfig(), logging.NewTextAdapter(logging.NewBuffer())))
+		app.Do(func(sess *session.Context, args action.Args) error {
+			slugs = append(slugs, sess.Get("app.slug").String())
+			ids = append(ids, sess.Get("app.identifier").String())
+			return nil
+		})
+		app.Run()
+	}
+
+	if !testutils.Equal(t, 3, len(slugs), "every run must execute the action") {
+		return
+	}
+	for i := 1; i < 3; i++ {
+		testutils.Equal(t, slugs[0], slugs[i], "app.slug")
+		testutils.Equal(t, ids[0], ids[i], "app.identifier")
+	}
+	testutils.Equal(t, args[0], os.Args[0], "os.Args[0] must not be changed by a run")
+}
