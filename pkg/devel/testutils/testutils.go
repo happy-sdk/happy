@@ -73,7 +73,8 @@ func ErrorIs(tt TestingIface, err, target error, msgAndArgs ...any) bool {
 	return fail(tt, fmt.Sprintf("Target error should be in err chain:\nexpected: %q\ngot chain: %s", expectedText, chain), msgAndArgs...)
 }
 
-// Equal asserts comparables.
+// Equal asserts that got equals want. The expected value comes first. Types
+// that cannot be compared with == fail the assertion; use EqualAny for them.
 //
 //	testutils.Equal(t, "hello", "hello")
 func Equal[V comparable](tt TestingIface, want, got V, msgAndArgs ...any) bool {
@@ -136,6 +137,7 @@ func failUncomparable(tt TestingIface, name string, msgAndArgs ...any) bool {
 	return fail(tt, fmt.Sprintf("uncomparable type %s, use EqualAny", name), msgAndArgs...)
 }
 
+// HasPrefix asserts that s begins with prefix.
 func HasPrefix(tt TestingIface, s, prefix string, msgAndArgs ...any) bool {
 	tt.Helper()
 	if !strings.HasPrefix(s, prefix) {
@@ -146,6 +148,7 @@ func HasPrefix(tt TestingIface, s, prefix string, msgAndArgs ...any) bool {
 	return true
 }
 
+// HasSuffix asserts that s ends with suffix.
 func HasSuffix(tt TestingIface, s, suffix string, msgAndArgs ...any) bool {
 	tt.Helper()
 	if !strings.HasSuffix(s, suffix) {
@@ -156,6 +159,8 @@ func HasSuffix(tt TestingIface, s, suffix string, msgAndArgs ...any) bool {
 	return true
 }
 
+// NotEqual asserts that got differs from want. The expected value comes
+// first. Types that cannot be compared with == fail the assertion.
 func NotEqual[V comparable](tt TestingIface, want, got V, msgAndArgs ...any) bool {
 	tt.Helper()
 	if name, bad := uncomparable(want, got); bad {
@@ -168,6 +173,10 @@ func NotEqual[V comparable](tt TestingIface, want, got V, msgAndArgs ...any) boo
 	return true
 }
 
+// EqualAny asserts that got equals want, for types Equal cannot take. The
+// expected value comes first. Values are compared with reflect.DeepEqual,
+// except []byte, which uses bytes.Equal; a nil slice is not equal to an empty
+// one. The assertion fails if want or got is a func.
 func EqualAny(tt TestingIface, want, got any, msgAndArgs ...any) bool {
 	tt.Helper()
 	if err := validateEqualArgs(want, got); err != nil {
@@ -186,6 +195,7 @@ func EqualAny(tt TestingIface, want, got any, msgAndArgs ...any) bool {
 
 }
 
+// EqualAnyf is EqualAny with msg as a format string for args.
 func EqualAnyf(tt TestingIface, want, got any, msg string, args ...any) bool {
 	tt.Helper()
 	return EqualAny(tt, want, got, append([]any{msg}, args...)...)
@@ -292,6 +302,8 @@ func Len(tt TestingIface, value any, expected int, msgAndArgs ...any) bool {
 	return true
 }
 
+// KeyValErrorMsg formats key and val as "key(k) = val(v)", for use as an
+// assertion message.
 func KeyValErrorMsg(key string, val any) string {
 	return fmt.Sprintf("key(%v) = val(%v)", key, val)
 }
@@ -886,6 +898,8 @@ func ContainsKey[K comparable, V any](tt TestingIface, m map[K]V, key K, msgAndA
 	return Contains(tt, anyMap, key, msgAndArgs...)
 }
 
+// ContainsWithEq asserts that container has an element v for which
+// eq(v, item) is true.
 func ContainsWithEq[T any](tt TestingIface, container []T, item T, eq func(T, T) bool, msgAndArgs ...any) bool {
 	tt.Helper()
 	for _, v := range container {
