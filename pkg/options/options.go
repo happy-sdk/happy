@@ -142,7 +142,7 @@ func NewValue(v any) (Value, error) {
 }
 
 // Add adds option specs to the Spec. It returns an error if the Spec is sealed
-// or an option is invalid.
+// or an option is invalid; in that case none of the options is added.
 func (spec *Spec) Add(opts ...*OptionSpec) error {
 	spec.mu.Lock()
 	defer spec.mu.Unlock()
@@ -158,25 +158,37 @@ func (spec *Spec) Add(opts ...*OptionSpec) error {
 		}
 	}
 
+	// Add is all-or-nothing: on error every option added by this call is
+	// removed again, so the Spec is left as it was.
+	spec.opts.mu.Lock()
+	defer spec.opts.mu.Unlock()
+	added := make([]string, 0, len(opts))
 	for _, opt := range opts {
-		if err := spec.add(opt); err != nil {
+		key, err := spec.add(opt)
+		if err != nil {
+			for _, k := range added {
+				delete(spec.opts.db, k)
+				delete(spec.opts.parsers, k)
+				delete(spec.opts.validators, k)
+			}
 			return err
 		}
+		added = append(added, key)
 	}
 	return nil
 }
 
-// Add adds a new option to the Options set.
-// It returns an error if the option is already set or set is sealed.
-func (spec *Spec) add(opt *OptionSpec) error {
+// add adds a new option to the Options set and returns its normalised key.
+// The caller holds spec.mu and spec.opts.mu.
+func (spec *Spec) add(opt *OptionSpec) (string, error) {
 
 	key, err := vars.ParseKey(opt.key)
 	if err != nil {
-		return errors.Join(fmt.Errorf("%w(%s): invalid key %s", ErrOption, spec.opts.name, opt.key), err)
+		return "", errors.Join(fmt.Errorf("%w(%s): invalid key %s", ErrOption, spec.opts.name, opt.key), err)
 	}
 
 	if _, set := spec.opts.db[key]; set {
-		return fmt.Errorf("%w(%s): duplicated key %s", ErrOption, spec.opts.name, key)
+		return "", fmt.Errorf("%w(%s): duplicated key %s", ErrOption, spec.opts.name, key)
 	}
 
 	// Do not modify opt: it may be added to more than one spec.
@@ -187,12 +199,12 @@ func (spec *Spec) add(opt *OptionSpec) error {
 	}
 	value, err := vars.NewValue(def)
 	if err != nil {
-		return fmt.Errorf("%w(%s): failed to create value for key %s: %s", ErrOption, spec.opts.name, key, err.Error())
+		return "", fmt.Errorf("%w(%s): failed to create value for key %s: %s", ErrOption, spec.opts.name, key, err.Error())
 	}
 
 	variable, err := vars.New(key, value, opt.flags&ReadOnly != 0)
 	if err != nil {
-		return fmt.Errorf("%w(%s): failed to create default variable for key %s: %s", ErrOption, spec.opts.name, key, err.Error())
+		return "", fmt.Errorf("%w(%s): failed to create default variable for key %s: %s", ErrOption, spec.opts.name, key, err.Error())
 	}
 
 	option := newOption(variable, variable, false, opt.flags, opt.desc)
@@ -200,11 +212,11 @@ func (spec *Spec) add(opt *OptionSpec) error {
 	if hasDefault && opt.parser != nil {
 		value, err = opt.parser(*option, value)
 		if err != nil {
-			return fmt.Errorf("%w(%s): parser failed for key %s: %w", ErrOption, spec.opts.name, key, err)
+			return "", fmt.Errorf("%w(%s): parser failed for key %s: %w", ErrOption, spec.opts.name, key, err)
 		}
 		variable, err = vars.New(key, value, opt.flags&ReadOnly != 0)
 		if err != nil {
-			return fmt.Errorf("%w(%s): failed to create default parsed variable for key %s: %s", ErrOption, spec.opts.name, key, err.Error())
+			return "", fmt.Errorf("%w(%s): failed to create default parsed variable for key %s: %s", ErrOption, spec.opts.name, key, err.Error())
 		}
 	}
 
@@ -213,7 +225,7 @@ func (spec *Spec) add(opt *OptionSpec) error {
 	option.v = variable
 	if hasDefault && opt.validator != nil {
 		if err := opt.validator(*option); err != nil {
-			return fmt.Errorf("%w(%s): failed to validate default value for key %s: %w", ErrOption, spec.opts.name, key, err)
+			return "", fmt.Errorf("%w(%s): failed to validate default value for key %s: %w", ErrOption, spec.opts.name, key, err)
 		}
 	}
 	spec.opts.db[key] = option
@@ -226,7 +238,7 @@ func (spec *Spec) add(opt *OptionSpec) error {
 		spec.opts.validators[key] = opt.validator
 	}
 
-	return nil
+	return key, nil
 }
 
 // Extend merges others into spec under their names: every key, parser,

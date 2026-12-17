@@ -680,3 +680,35 @@ func TestOptionSpecReuseWithoutDefault(t *testing.T) {
 		testutils.Equal(t, nil, os.value)
 	})
 }
+
+func TestSpecAddFailureLeavesSpecUnchanged(t *testing.T) {
+	failing := func(opt Option) error { return errors.New("rejected") }
+	tests := []struct {
+		name string
+		opts []*OptionSpec
+	}{
+		{"invalid key", []*OptionSpec{NewOption("x", 1), NewOption("", 1)}},
+		{"duplicate within call", []*OptionSpec{NewOption("x", 1), NewOption("x", 2)}},
+		{"duplicate of existing", []*OptionSpec{NewOption("x", 1), NewOption("existing", 2)}},
+		{"failing validator", []*OptionSpec{NewOption("x", 1), NewOption("y", 1).Validator(failing)}},
+		{"failing parser", []*OptionSpec{NewOption("x", 1), NewOption("y", 1).Parser(func(Option, Value) (Value, error) {
+			return vars.EmptyValue, errors.New("rejected")
+		})}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			spec, err := New("a", NewOption("existing", 1))
+			if !testutils.NoError(t, err) {
+				return
+			}
+			testutils.Error(t, spec.Add(tt.opts...))
+			testutils.Assert(t, !spec.Accepts("x"), "x must not be added")
+			testutils.Assert(t, !spec.Accepts("y"), "y must not be added")
+			testutils.Equal(t, 1, spec.opts.Len())
+			testutils.Assert(t, spec.Accepts("existing"))
+			// The spec stays usable: the same keys can be added again.
+			testutils.NoError(t, spec.Add(NewOption("x", 1), NewOption("y", 1)))
+			testutils.Equal(t, 3, spec.opts.Len())
+		})
+	}
+}
