@@ -21,7 +21,7 @@
 //     with Drop policy, ~10x in concurrent workloads) or reliable logging (~24% faster with Block
 //     policy).
 //   - Configurability: AdapterConfig tunes BufferSize (default 8192, ~5-10 MiB),
-//     BatchSize (default 2048), FlushInterval (default 512µs), and Policy (default Block).
+//     BatchSize (default 2048), FlushInterval (default 256µs), and Policy (default Block).
 //   - Resource Management: Dispose and Flush ensure proper cleanup and log syncing.
 //     Dispose MUST be called when application exits on primary logger to signal all adapters
 //     gracefully release resources.
@@ -64,7 +64,7 @@ const (
 	DefaultAdapterBufferSize int = 8192 // records
 	// DefaultAdapterBatchSize is the default batch size for buffered adapters.
 	DefaultAdapterBatchSize int = 2048 // records
-	// DefaultAdapterFlushInterval is the default flush interval (0 = immediate flush).
+	// DefaultAdapterFlushInterval is the default flush interval.
 	DefaultAdapterFlushInterval time.Duration = time.Duration(time.Microsecond * 256)
 
 	DefaultAdapterFlushTimeout time.Duration = time.Duration(time.Second * 5)
