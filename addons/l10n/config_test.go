@@ -252,3 +252,17 @@ func TestLoadL10nFileConfigInvalidLayout(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadL10nFileConfigUnreadableFile(t *testing.T) {
+	dir := t.TempDir()
+	// A directory named .happy.yaml exists but cannot be read as a file.
+	if !testutils.NoError(t, os.Mkdir(filepath.Join(dir, ".happy.yaml"), 0o755)) {
+		return
+	}
+
+	_, err := loadL10nFileConfig(dir)
+	if !testutils.Error(t, err, "unreadable .happy.yaml must be an error") {
+		return
+	}
+	testutils.Assert(t, strings.Contains(err.Error(), ".happy.yaml"), "error %q should mention .happy.yaml", err)
+}

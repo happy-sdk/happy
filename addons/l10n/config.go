@@ -5,7 +5,9 @@
 package l10n
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -99,7 +101,10 @@ func loadL10nFileConfig(moduleRoot string) (l10nFileConfig, error) {
 
 	data, err := os.ReadFile(filepath.Join(moduleRoot, ".happy.yaml"))
 	if err != nil {
-		return cnf, nil
+		if errors.Is(err, fs.ErrNotExist) {
+			return cnf, nil
+		}
+		return cnf, fmt.Errorf("l10n: failed to read .happy.yaml: %w", err)
 	}
 
 	var doc happyYAML
