@@ -159,7 +159,7 @@ in `addons/devel/project/project-config.go`. Two consequences:
    settings: profile: preferences provided key(agent.mcp.enabled) not found
    ```
    Never add a key without adding the corresponding field to `project.Config`
-   first. `project.go:251` is where it fails.
+   first. `Project.loadConfig` (`addons/devel/project/project.go`) is where it fails.
 2. **Nested lists of objects cannot be expressed.** Only scalars and string
    slices survive flattening. Structured configuration belongs in its own file
    under `.happy/`, referenced by a path setting.
@@ -207,7 +207,11 @@ stray commit behind. Underneath that, a release tags and pushes, and module
 proxies cache a published tag immediately - it is fixed by releasing again,
 never by deleting.
 
-The pipeline runs lint → test → commit → confirm → tag → push → verify. Flags:
+`Project.Release` runs, in order: the allowed checks (clean repository), lint,
+test, commit of pending changes, the Go modules step (dependency updates,
+confirmation, then per module tag and push of the commit and tag), verify
+(builds the released modules against the pushed tags, so it runs after
+publishing), changelog, and finalize. Flags:
 `--dirty`, `--skip-lint`, `--skip-tests`, `--skip-remote-checks`.
 
 Version policy is **hundred-block**, configured as
