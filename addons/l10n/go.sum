@@ -36,8 +36,8 @@ github.com/clipperhouse/uax29/v2 v2.7.0 h1:+gs4oBZ2gPfVrKPthwbMzWZDaAFPGYK72F0NJ
 github.com/clipperhouse/uax29/v2 v2.7.0/go.mod h1:EFJ2TJMRUaplDxHKj1qAEhCtQPW2tJSwu5BF98AuoVM=
 github.com/goccy/go-yaml v1.19.2 h1:PmFC1S6h8ljIz6gMRBopkjP1TVT7xuwrButHID66PoM=
 github.com/goccy/go-yaml v1.19.2/go.mod h1:XBurs7gK8ATbW4ZPGKgcbrY1Br56PdM69F7LkFRi1kA=
-github.com/happy-sdk/happy v1.300.0 h1:tdHwc7GNhRl66bgfGqzMXk6JcJ42wrnGZg0l9rpI014=
-github.com/happy-sdk/happy v1.300.0/go.mod h1:fF23KGik29xS/pZAJkj/7fsjm4UMuk8vBp2tS/6Pzxk=
+github.com/happy-sdk/happy v1.300.1 h1:vhpniAzFDkViwCEpbxEFmIS0paAdplXzFi0TQhnfXdI=
+github.com/happy-sdk/happy v1.300.1/go.mod h1:fF23KGik29xS/pZAJkj/7fsjm4UMuk8vBp2tS/6Pzxk=
 github.com/happy-sdk/happy/pkg/bitutils v1.100.1 h1:J2/2eWPWuu9ZBvevmKwUzuSY7c6aDcy0bCSB/OCFeBk=
 github.com/happy-sdk/happy/pkg/bitutils v1.100.1/go.mod h1:SFVItG1fosVikclfoPPWRR6AS2YPCOOuIgNtIf3xF0k=
 github.com/happy-sdk/happy/pkg/devel/goutils v1.100.3 h1:zQv6lJEAUnN1CQ0T5E3ElnKDQ+tg4xqIAD8vc/UrLV4=
