@@ -151,8 +151,10 @@ application runs. If a value comes from a config file, it is a setting.
 Preferences are decoded into `map[string]string` and validated against the schema
 in `addons/devel/project/project-config.go`. Two consequences:
 
-1. **An unknown key is a hard error** that breaks *every* `happyctl` command in
-   the repository, not a warning:
+1. **An unknown key is a hard error** for every command that needs the project
+   (`info`, `lint`, `test`, `release`), not a warning. They are shown as disabled
+   with the cause, and running them prints it. Project-independent commands
+   (`config`, `projects`, `--help`, `--version`) keep working:
    ```
    settings: profile: preferences provided key(agent.mcp.enabled) not found
    ```

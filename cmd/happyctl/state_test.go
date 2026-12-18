@@ -303,8 +303,19 @@ func TestDiscover(t *testing.T) {
 	}
 	testutils.Assert(t, !none.Found(), "Found() for dir without project")
 
-	// Open failure is propagated.
-	wantErr := errors.New("open failed")
+}
+
+func TestDiscoverOpenFailureIsDeferred(t *testing.T) {
+	dir := newProjectDir(t, "")
+	wantErr := errors.New("preferences provided key(foo) not found")
 	bad := &state{openProject: func(*session.Context, string) (*project.Project, error) { return nil, wantErr }}
-	testutils.ErrorIs(t, bad.discover(nil, dir), wantErr)
+	testutils.NoError(t, bad.discover(nil, dir), "discover must not fail the app")
+	testutils.Assert(t, bad.Found(), "Found()")
+	err := bad.disableUnlessProject()
+	if testutils.ErrorIs(t, err, wantErr, "disableUnlessProject") {
+		testutils.ContainsString(t, err.Error(), "key(foo)")
+	}
+	_, err = bad.Project()
+	testutils.ErrorIs(t, err, wantErr, "Project()")
+	testutils.ErrorIs(t, err, project.ErrOpeningProject, "Project()")
 }

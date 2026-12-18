@@ -136,8 +136,9 @@ type state struct {
 	mu  sync.RWMutex
 	prj *project.Project
 
-	dir   string
-	found bool
+	dir     string
+	found   bool
+	openErr error // why the project found at dir could not be opened
 
 	// openProject opens the project at dir. nil means project.Open.
 	openProject func(sess *session.Context, dir string) (*project.Project, error)
@@ -150,6 +151,9 @@ func (s *state) Project() (*project.Project, error) {
 	defer s.mu.RUnlock()
 
 	if s.prj == nil {
+		if s.openErr != nil {
+			return nil, fmt.Errorf("%w: %w", project.ErrOpeningProject, s.openErr)
+		}
 		return nil, project.ErrOpeningProject
 	}
 	return s.prj, nil
@@ -181,16 +185,20 @@ func (s *state) open(sess *session.Context) error {
 		}
 		prj, err := openFn(sess, s.dir)
 		if err != nil {
+			s.openErr = err
 			return err
 		}
 		s.prj = prj
+		s.openErr = nil
 		return nil
 	}
 	return project.ErrOpeningProject
 }
 
 // discover looks for a project from wd and, when one is found, opens it.
-// Not finding a project is not an error: commands gate themselves via Disable.
+// Neither not finding a project nor failing to open one is an error here:
+// commands that need a project gate themselves via Disable and report the
+// cause, so project-independent commands keep working.
 func (s *state) discover(sess *session.Context, wd string) error {
 	dir, found, err := project.FindProjectDir(wd)
 	if err != nil {
@@ -200,7 +208,8 @@ func (s *state) discover(sess *session.Context, wd string) error {
 		return nil
 	}
 	s.markFound(dir)
-	return s.open(sess)
+	_ = s.open(sess) // the error is kept in s.openErr
+	return nil
 }
 
 // absWorkDir resolves the --wd value to an absolute path of an existing directory.
@@ -230,6 +239,12 @@ func checkWorkDir(dir string) error {
 // disableUnlessProject is the shared first check of project command Disable
 // funcs. It must run before any call to Project().
 func (s *state) disableUnlessProject() error {
+	s.mu.RLock()
+	openErr := s.openErr
+	s.mu.RUnlock()
+	if openErr != nil {
+		return fmt.Errorf("%w: cannot open project: %w", project.Error, openErr)
+	}
 	if !s.Found() {
 		return fmt.Errorf("%w: not inside a happy project (no project found from the working directory)", project.Error)
 	}
