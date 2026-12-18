@@ -29,6 +29,7 @@ type Config struct {
 	Releaser     ReleaserConfig     `key:"releaser"`
 	Tests        TestsConfig        `key:"tests"`
 	Dependencies DependenciesConfig `key:"deps"`
+	L10n         L10nConfig         `key:"l10n"`
 }
 
 func (c *Config) Blueprint() (*settings.Blueprint, error) {
@@ -212,5 +213,19 @@ type DependenciesGoConfig struct {
 }
 
 func (c *DependenciesGoConfig) Blueprint() (*settings.Blueprint, error) {
+	return settings.New(c)
+}
+
+// L10nConfig declares the keys addons/l10n reads from the shared .happy.yaml.
+// The addon decodes and validates them itself; they are listed here only so
+// the strict project schema accepts them instead of rejecting the file.
+type L10nConfig struct {
+	// Layout is "per-lang" or "unified"; empty means the addon default.
+	Layout settings.String `key:"layout,save" default:""`
+	// Filename optionally overrides the layout's default file name pattern.
+	Filename settings.String `key:"filename,save" default:""`
+}
+
+func (c *L10nConfig) Blueprint() (*settings.Blueprint, error) {
 	return settings.New(c)
 }

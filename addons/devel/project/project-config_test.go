@@ -140,3 +140,18 @@ func TestLinterDisabledWithoutGolangCILint(t *testing.T) {
 	}
 	testutils.Equal(t, false, profile.Get("linter.enabled").Value().Bool())
 }
+
+// addons/l10n reads l10n.layout and l10n.filename from the same .happy.yaml;
+// the strict project schema must know them or every happyctl command fails
+// with "preferences provided key(l10n.layout) not found".
+func TestL10nConfigAcceptsAddonKeys(t *testing.T) {
+	profile, err := configProfile(t, map[string]string{
+		"l10n.layout":   "per-lang",
+		"l10n.filename": "{lang}.json",
+	})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "per-lang", profile.Get("l10n.layout").String())
+	testutils.Equal(t, "{lang}.json", profile.Get("l10n.filename").String())
+}

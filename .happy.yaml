@@ -99,3 +99,11 @@ releaser:
 # tests:
 #   # Default: true when the go binary is detected.
 #   enabled: true
+
+# Translation file layout, read by the l10n addon.
+# l10n:
+#   # "per-lang" (one file per language, default) or "unified" (one shared file).
+#   layout: per-lang
+#   # File name pattern; per-lang needs "{lang}" (default "{lang}.json"),
+#   # unified names the shared file (default "translations.json").
+#   filename: "{lang}.json"
