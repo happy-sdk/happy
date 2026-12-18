@@ -1872,3 +1872,90 @@ func TestTailReaderHugeNOnPlainReader(t *testing.T) {
 		testutils.Assert(t, slices.Equal(got, []string{"a", "b"}), "got %q", got)
 	}
 }
+
+// collectLines reads lines from TailFile until want lines were seen or the
+// context ends.
+func collectLines(ctx context.Context, path string, n int, want int, got chan<- string) {
+	go func() {
+		count := 0
+		for l, err := range TailFile(ctx, path, n) {
+			if err != nil {
+				return
+			}
+			got <- l
+			if count++; count >= want {
+				return
+			}
+		}
+	}()
+}
+
+func TestTailFileRemoveAndRecreate(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "a.log")
+	if !testutils.NoError(t, os.WriteFile(p, []byte("one\n"), 0o644)) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	got := make(chan string, 8)
+	collectLines(ctx, p, 0, 2, got)
+	select {
+	case l := <-got:
+		testutils.Equal(t, "one", l)
+	case <-ctx.Done():
+		t.Fatal("did not read initial line")
+	}
+	time.Sleep(200 * time.Millisecond)
+	if !testutils.NoError(t, os.Remove(p)) {
+		return
+	}
+	time.Sleep(100 * time.Millisecond)
+	if !testutils.NoError(t, os.WriteFile(p, []byte("new\n"), 0o644)) {
+		return
+	}
+	select {
+	case l := <-got:
+		testutils.Equal(t, "new", l)
+	case <-ctx.Done():
+		t.Fatal("never saw line of the recreated file")
+	}
+}
+
+func TestTailFileChmodDoesNotReopen(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "a.log")
+	if !testutils.NoError(t, os.WriteFile(p, []byte("one\n"), 0o644)) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	got := make(chan string, 8)
+	collectLines(ctx, p, 0, 2, got)
+	select {
+	case l := <-got:
+		testutils.Equal(t, "one", l)
+	case <-ctx.Done():
+		t.Fatal("did not read initial line")
+	}
+	time.Sleep(200 * time.Millisecond)
+	for _, mode := range []os.FileMode{0o600, 0o644} {
+		if !testutils.NoError(t, os.Chmod(p, mode)) {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	_, err = f.WriteString("two\n")
+	_ = f.Close()
+	if !testutils.NoError(t, err) {
+		return
+	}
+	select {
+	case l := <-got:
+		testutils.Equal(t, "two", l, "chmod must not replay lines")
+	case <-ctx.Done():
+		t.Fatal("never saw appended line")
+	}
+}

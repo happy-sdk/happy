@@ -339,7 +339,7 @@ var (
 // If n = -1, no initial lines are read, and only new lines are streamed.
 // The iterator stops when the context is canceled or an error occurs.
 //
-// On rotation (a rename or remove of the file) TailFile first yields any lines
+// On rotation (a rename or remove of the file, or the path coming to refer to another file) TailFile first yields any lines
 // still unread from the old file handle, then closes it. If the path does not
 // exist yet, which is normal for rename-then-create rotation, it waits, retrying
 // with a backoff, until the file appears or ctx is canceled, and then reads the
@@ -521,7 +521,8 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 						}
 					}
 				}
-				if event.Has(fsnotify.Rename | fsnotify.Remove) {
+				if event.Has(fsnotify.Rename|fsnotify.Remove) ||
+					(event.Has(fsnotify.Chmod) && pathReplaced(absPath, currentFile)) {
 					// Handle log rotation. First drain whatever was written to
 					// the old handle before the rename, then wait for the new
 					// file to appear and re-open it.
@@ -573,6 +574,22 @@ func TailFile(ctx context.Context, filePath string, n int) iter.Seq2[string, err
 			}
 		}
 	}
+}
+
+// pathReplaced reports whether path no longer refers to the open file f. On
+// Linux, removing a file that is still open only produces a Chmod event (the
+// link count changed); Remove follows once the last descriptor is closed.
+// Errors other than the path not existing are not treated as rotation.
+func pathReplaced(path string, f tailFile) bool {
+	pi, err := os.Stat(path)
+	if err != nil {
+		return errors.Is(err, os.ErrNotExist)
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return !os.SameFile(pi, fi)
 }
 
 // markSize is how many bytes before the read offset readMark keeps.
