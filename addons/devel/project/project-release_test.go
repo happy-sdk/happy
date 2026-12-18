@@ -5,6 +5,7 @@
 package project
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -339,4 +340,261 @@ func TestReleasableModulesSkipsIgnored(t *testing.T) {
 	}
 	testutils.Assert(t, strings.Contains(string(data), "example.com/x/tool"), "tool missing:\n%s", data)
 	testutils.Assert(t, !strings.Contains(string(data), "skipped"), "ignored module in changelog:\n%s", data)
+}
+
+// releaseRepo creates a git repository on branch "main" with one commit, an
+// upstream bare remote named "origin", and returns the work tree and the
+// remote's URL.
+func releaseRepo(t *testing.T) (dir, remoteURL string) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	base := t.TempDir()
+	dir = filepath.Join(base, "work")
+	remoteURL = filepath.Join(base, "remote.git")
+	run := func(wd string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = wd
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
+			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
+			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	for _, d := range []string{dir, remoteURL} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(remoteURL, "init", "-q", "--bare")
+	run(dir, "init", "-q", "-b", "main")
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/x\n\ngo 1.24\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run(dir, "add", ".")
+	run(dir, "commit", "-qm", "init")
+	run(dir, "remote", "add", "origin", remoteURL)
+	run(dir, "push", "-q", "-u", "origin", "main")
+	return dir, remoteURL
+}
+
+// runReleaseAllowed runs the releaseAllowed tasks followed by a sentinel task
+// and reports the run error and whether the sentinel (a dependant of the last
+// check) ran.
+func runReleaseAllowed(t *testing.T, prefs map[string]string, dir, dist string, allowDirty bool) (err error, ran bool) {
+	t.Helper()
+	profile, perr := configProfile(t, prefs)
+	if !testutils.NoError(t, perr) {
+		t.FailNow()
+	}
+	sess, _, cleanup, serr := session.CreateTestSession(nil)
+	if !testutils.NoError(t, serr) {
+		t.FailNow()
+	}
+	t.Cleanup(cleanup)
+
+	prj := &Project{cnf: profile, dir: DirInfo{Path: dir}, dist: dist}
+	r := tr.New("test")
+	last := prj.releaseAllowed(sess, r, allowDirty)
+	r.AddD(last, "sentinel", func(ex *tr.Executor) tr.Result {
+		ran = true
+		return tr.Success("reached")
+	})
+	return r.Run(), ran
+}
+
+func TestReleaseAllowed(t *testing.T) {
+	dir, remoteURL := releaseRepo(t)
+	prefs := func(kv ...string) map[string]string {
+		m := map[string]string{"git.branch": "main", "git.remote.name": "origin", "git.remote.url": remoteURL}
+		for i := 0; i < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return m
+	}
+	dist := filepath.Join(t.TempDir(), "dist")
+
+	t.Run("clean repo passes and creates dist", func(t *testing.T) {
+		err, ran := runReleaseAllowed(t, prefs(), dir, dist, false)
+		testutils.NoError(t, err)
+		testutils.Assert(t, ran, "all checks should pass")
+		st, serr := os.Stat(dist)
+		if !testutils.NoError(t, serr) {
+			return
+		}
+		testutils.Assert(t, st.IsDir(), "dist must be created as a directory")
+	})
+
+	t.Run("wrong branch fails", func(t *testing.T) {
+		err, ran := runReleaseAllowed(t, prefs("git.branch", "release"), dir, dist, false)
+		testutils.Assert(t, err != nil, "expected failure")
+		testutils.Assert(t, !ran, "later tasks must not run")
+	})
+
+	t.Run("wrong remote url fails", func(t *testing.T) {
+		err, ran := runReleaseAllowed(t, prefs("git.remote.url", "https://example.com/other.git"), dir, dist, false)
+		testutils.Assert(t, err != nil, "expected failure")
+		testutils.Assert(t, !ran, "later tasks must not run")
+	})
+
+	t.Run("wrong remote name fails", func(t *testing.T) {
+		err, ran := runReleaseAllowed(t, prefs("git.remote.name", "upstream"), dir, dist, false)
+		testutils.Assert(t, err != nil, "expected failure")
+		testutils.Assert(t, !ran, "later tasks must not run")
+	})
+
+	t.Run("dist that is a file fails", func(t *testing.T) {
+		file := filepath.Join(t.TempDir(), "dist")
+		if !testutils.NoError(t, os.WriteFile(file, []byte("x"), 0o600)) {
+			return
+		}
+		err, ran := runReleaseAllowed(t, prefs(), dir, file, false)
+		testutils.Assert(t, err != nil, "expected failure")
+		testutils.Assert(t, !ran, "later tasks must not run")
+	})
+
+	t.Run("empty dist fails", func(t *testing.T) {
+		err, ran := runReleaseAllowed(t, prefs(), dir, "", false)
+		testutils.Assert(t, err != nil, "expected failure")
+		testutils.Assert(t, !ran, "later tasks must not run")
+	})
+
+	t.Run("dirty repo", func(t *testing.T) {
+		if !testutils.NoError(t, os.WriteFile(filepath.Join(dir, "dirty.txt"), []byte("x"), 0o600)) {
+			return
+		}
+		t.Cleanup(func() { _ = os.Remove(filepath.Join(dir, "dirty.txt")) })
+
+		err, ran := runReleaseAllowed(t, prefs(), dir, dist, false)
+		testutils.Assert(t, err != nil, "dirty repo must fail without allowDirty")
+		testutils.Assert(t, !ran, "later tasks must not run")
+
+		// With allowDirty the first task is a notice, not a failure.
+		err, ran = runReleaseAllowed(t, prefs(), dir, dist, true)
+		testutils.NoError(t, err)
+		testutils.Assert(t, ran, "allowDirty must let the checks continue")
+	})
+
+	t.Run("not a git repository fails", func(t *testing.T) {
+		err, ran := runReleaseAllowed(t, prefs(), t.TempDir(), dist, false)
+		testutils.Assert(t, err != nil, "expected failure")
+		testutils.Assert(t, !ran, "later tasks must not run")
+	})
+}
+
+func TestReleaseRefusesWithoutTerminal(t *testing.T) {
+	if interactiveTerminal() {
+		t.Skip("running on a terminal")
+	}
+	profile, err := configProfile(t, map[string]string{"releaser.enabled": "true"})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	sess, _, cleanup, err := session.CreateTestSession(nil)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	t.Cleanup(cleanup)
+	dir, _ := releaseRepo(t)
+	prj := &Project{cnf: profile, dir: DirInfo{Path: dir}, dist: filepath.Join(t.TempDir(), "dist")}
+
+	err = prj.Release(sess, false, true)
+	if !testutils.Assert(t, err != nil, "expected refusal") {
+		return
+	}
+	testutils.Assert(t, errors.Is(err, Error), "got %v", err)
+	testutils.Assert(t, strings.Contains(err.Error(), "interactive terminal"), "got %v", err)
+	_, statErr := os.Stat(prj.dist)
+	testutils.Assert(t, errors.Is(statErr, os.ErrNotExist), "refusal must happen before any task ran")
+}
+
+func TestReleaseDisabled(t *testing.T) {
+	profile, err := configProfile(t, nil)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	prj := &Project{cnf: profile}
+	err = prj.Release(nil, false, true)
+	testutils.Assert(t, err != nil && strings.Contains(err.Error(), "disabled"), "got %v", err)
+}
+
+func TestReleaseGomodulesConfigErrors(t *testing.T) {
+	dir, _ := releaseRepo(t)
+	for _, key := range []string{"releaser.bump.kind", "releaser.bump.strategy"} {
+		t.Run(key, func(t *testing.T) {
+			profile, err := configProfile(t, map[string]string{key: "bogus"})
+			if !testutils.NoError(t, err) {
+				return
+			}
+			sess, _, cleanup, err := session.CreateTestSession(nil)
+			if !testutils.NoError(t, err) {
+				return
+			}
+			t.Cleanup(cleanup)
+			prj := &Project{cnf: profile, dir: DirInfo{Path: dir}}
+			dep := tr.TaskID{}
+			got, err := prj.releaseGomodules(sess, tr.New("test"), dep, true)
+			testutils.Assert(t, err != nil, "invalid %s must be rejected", key)
+			testutils.Assert(t, got == dep, "dependency must be returned unchanged on error")
+		})
+	}
+}
+
+func TestReleaseChangelogUsesReleasableModules(t *testing.T) {
+	root := t.TempDir()
+	for rel, mod := range map[string]string{"": "example.com/x", "skipped": "example.com/x/skipped"} {
+		d := filepath.Join(root, rel)
+		if !testutils.NoError(t, os.MkdirAll(d, 0o755)) {
+			return
+		}
+		if !testutils.NoError(t, os.WriteFile(filepath.Join(d, "go.mod"), []byte("module "+mod+"\n\ngo 1.24\n"), 0o600)) {
+			return
+		}
+	}
+	profile, err := configProfile(t, map[string]string{"ignore": "skipped"})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	sess, _, cleanup, err := session.CreateTestSession(nil)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	t.Cleanup(cleanup)
+
+	prj := &Project{cnf: profile, dir: DirInfo{Path: root}, dist: filepath.Join(t.TempDir(), "dist")}
+	// Release info is normally loaded by releaseGomodules; mark what the
+	// changelog needs on the modules the project hands out.
+	mods, err := prj.GoModules(sess)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	for _, m := range mods {
+		m.NeedsRelease = true
+		m.NextReleaseTag = m.TagPrefix + "v0.2.0"
+		m.Changelog = changelogWith([]string{"fix: thing"}, nil)
+	}
+
+	r := tr.New("test")
+	id, err := prj.releaseChangelog(sess, r, tr.TaskID{})
+	testutils.NoError(t, err)
+	testutils.Assert(t, id != (tr.TaskID{}), "changelog task must be returned for chaining")
+	testutils.NoError(t, r.Run())
+
+	data, err := os.ReadFile(filepath.Join(prj.dist, "v0.2.0", "CHANGELOG.md"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Assert(t, strings.Contains(string(data), "example.com/x@v0.2.0"), "root missing:\n%s", data)
+	testutils.Assert(t, !strings.Contains(string(data), "skipped"), "ignored module in changelog:\n%s", data)
+}
+
+func TestReleaseFinalize(t *testing.T) {
+	prj := &Project{}
+	r := tr.New("test")
+	id := tr.TaskID{}
+	prj.releaseFinalize(nil, r, id)
+	testutils.NoError(t, r.Run())
 }
