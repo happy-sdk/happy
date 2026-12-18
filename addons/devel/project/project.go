@@ -36,7 +36,7 @@ var (
 
 // IsProjectDir reports whether dir is a Happy project root.
 // A directory is considered a project root if it contains:
-//  1. The Happy config file (ConfigFileName = "happy.yml").
+//  1. The Happy config file (ConfigFileName = ".happy.yaml").
 //  2. A Git repository marker (via git.IsRepository).
 //
 // It returns true if either condition is met.
@@ -133,7 +133,7 @@ func Detect(dir string) (info DirInfo, found bool, err error) {
 
 // FindProjectDir locates the root of a Happy project by ascending from wd.
 // It looks for either:
-//  1. A directory containing the Happy config file (ConfigFileName = "happy.yml").
+//  1. A directory containing the Happy config file (ConfigFileName = ".happy.yaml").
 //  2. A Git repository marker (via git.IsRepository).
 //
 // Returns:
