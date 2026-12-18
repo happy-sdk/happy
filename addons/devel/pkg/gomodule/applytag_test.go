@@ -156,3 +156,76 @@ func TestPackage_ApplyTagTask(t *testing.T) {
 	testutils.Equal(t, "b/v0.1.0", strings.TrimSpace(gitIn(t, root, "tag", "-l", "b/v0.1.0")), "tag")
 	testutils.Equal(t, "", strings.TrimSpace(gitIn(t, root, "tag", "-l", "a/*")), "unexpected tag for module a")
 }
+
+func runTagTask(t *testing.T, root string, p *Package) {
+	t.Helper()
+	sess, _, cleanup, err := session.CreateTestSession(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	runner := tr.New("tag")
+	runner.Add("tag", func(ex *tr.Executor) tr.Result {
+		var none tr.TaskID
+		p.ApplyTagTask(sess, ex, none, root, []*Package{p})
+		return tr.Success("queued")
+	})
+	testutils.NoError(t, runner.Run())
+}
+
+func TestPackage_ApplyTagTask_PushesOnlyNewTagToConfiguredRemote(t *testing.T) {
+	root := newApplyTagRepo(t)
+	// Rename the remote and drop the upstream: a bare `git push` would fail.
+	gitIn(t, root, "remote", "rename", "origin", "upstream")
+	gitIn(t, root, "branch", "--unset-upstream")
+	gitIn(t, root, "tag", "unrelated/v9.9.9")
+	remote := strings.TrimSpace(gitIn(t, root, "remote", "get-url", "upstream"))
+
+	sess, _, cleanup, err := session.CreateTestSession(nil)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	t.Cleanup(cleanup)
+	b, err := Load(sess, root, filepath.Join(root, "b"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	b.NeedsRelease = true
+	b.NextReleaseTag = "b/v0.1.0"
+	b.LastReleaseTag = "b/v0.0.0"
+	b.FirstRelease = true
+	b.remoteName = "upstream"
+
+	runTagTask(t, root, b)
+
+	tags := strings.TrimSpace(gitIn(t, root, "ls-remote", "--tags", remote))
+	testutils.Assert(t, strings.Contains(tags, "refs/tags/b/v0.1.0"), "new tag missing on remote: %q", tags)
+	testutils.Assert(t, !strings.Contains(tags, "unrelated"), "unrelated tag pushed: %q", tags)
+	head := strings.TrimSpace(gitIn(t, root, "rev-parse", "HEAD"))
+	testutils.Assert(t, strings.Contains(gitIn(t, root, "ls-remote", remote, "refs/heads/main"), head), "commits not pushed")
+}
+
+func TestPackage_ApplyTagTask_FailureIncludesGitStderr(t *testing.T) {
+	root := newApplyTagRepo(t)
+	sess, _, cleanup, err := session.CreateTestSession(nil)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	t.Cleanup(cleanup)
+	b, err := Load(sess, root, filepath.Join(root, "b"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	b.NeedsRelease = true
+	b.NextReleaseTag = "b/v0.1.0"
+	b.LastReleaseTag = "b/v0.0.0"
+	b.FirstRelease = true
+	b.remoteName = "nosuchremote"
+
+	step, err := b.pushRelease(root)
+	testutils.Equal(t, "push commits", step, "failed step")
+	if !testutils.Assert(t, err != nil, "expected error") {
+		return
+	}
+	testutils.Assert(t, strings.Contains(err.Error(), "nosuchremote"), "error must carry git stderr: %v", err)
+}

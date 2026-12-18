@@ -42,6 +42,39 @@ type Package struct {
 	NextReleaseTagRemoteExists bool
 	LastReleaseTag             string
 	Changelog                  *changelog.Release
+
+	// remoteName is the git remote releases are pushed to, set by LoadReleaseInfo.
+	remoteName string
+}
+
+// pushRemote returns the remote used to push release commits and tags.
+func (p *Package) pushRemote() string {
+	if p.remoteName != "" {
+		return p.remoteName
+	}
+	return "origin"
+}
+
+// pushRelease pushes the current branch and only the release tag to the
+// configured remote. On failure it returns the failed step and an error
+// carrying git's output.
+func (p *Package) pushRelease(dir string) (step string, err error) {
+	remote := p.pushRemote()
+	if out, err := gitOutput(dir, "push", remote, "HEAD"); err != nil {
+		return "push commits", fmt.Errorf("%w: %s", err, out)
+	}
+	if out, err := gitOutput(dir, "push", remote, "refs/tags/"+p.NextReleaseTag); err != nil {
+		return "push tags", fmt.Errorf("%w: %s", err, out)
+	}
+	return "", nil
+}
+
+// gitOutput runs git in dir and returns its trimmed combined output.
+func gitOutput(dir string, args ...string) (string, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	return strings.TrimSpace(string(out)), err
 }
 
 func Load(sess *session.Context, root, path string) (pkg *Package, err error) {
@@ -275,6 +308,7 @@ func (p *Package) applySignificantBump(bumpKind BumpKind, bumpStrategy BumpStrat
 }
 
 func (p *Package) LoadReleaseInfo(sess *session.Context, rootPath, remoteName string, checkRemote bool, bumpKind BumpKind, bumpStrategy BumpStrategy) error {
+	p.remoteName = remoteName
 	sess.Log().Debug(
 		"getting latest release",
 		slog.String("package", p.Modfile.Module.Mod.Path),
@@ -557,17 +591,9 @@ func (p *Package) ApplyTagTask(sess *session.Context, r *tr.Executor, dep tr.Tas
 				failed = true
 				return tr.Failure("tag").WithDesc(err.Error())
 			}
-			pushcmd := exec.Command("git", "push")
-			pushcmd.Dir = prjwd
-			if err := pushcmd.Run(); err != nil {
+			if step, err := p.pushRelease(prjwd); err != nil {
 				failed = true
-				return tr.Failure("push commits").WithDesc(err.Error())
-			}
-			tagpushcmd := exec.Command("git", "push", "--tags")
-			tagpushcmd.Dir = prjwd
-			if err := tagpushcmd.Run(); err != nil {
-				failed = true
-				return tr.Failure("push tags").WithDesc(err.Error())
+				return tr.Failure(step).WithDesc(err.Error())
 			}
 			return tr.Success(fmt.Sprintf("tag %s created", p.NextReleaseTag))
 		})
