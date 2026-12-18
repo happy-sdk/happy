@@ -91,14 +91,15 @@ func TestCommitNoArgsIncludesUntrackedRealGit(t *testing.T) {
 		cmd.Dir = dir
 		out, err := cmd.CombinedOutput()
 		if err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
+			testutils.Assert(t, false, "git %v: %v: %s", args, err, out)
+			t.FailNow()
 		}
 		return string(out)
 	}
 	write := func(name, body string) {
 		t.Helper()
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644)) {
+			t.FailNow()
 		}
 	}
 	git("init", "-q", "-b", "master")

@@ -22,8 +22,8 @@ import (
 // that merely has something named .git in it".
 func initRepo(t *testing.T, dir string) {
 	t.Helper()
-	if _, err := git.PlainInit(dir, false); err != nil {
-		t.Fatalf("failed to init fixture repository: %v", err)
+	if _, err := git.PlainInit(dir, false); !testutils.NoError(t, err, "failed to init fixture repository") {
+		t.FailNow()
 	}
 }
 
@@ -32,7 +32,7 @@ func TestIsRepository(t *testing.T) {
 		dir := t.TempDir()
 		initRepo(t, dir)
 		if !IsRepository(dir) {
-			t.Error("expected a real git repository to be recognized as one")
+			testutils.Assert(t, false, "expected a real git repository to be recognized as one")
 		}
 	})
 
@@ -41,25 +41,19 @@ func TestIsRepository(t *testing.T) {
 		// missing HEAD, objects, refs, etc. This is the false positive
 		// IsRepository must not report.
 		dir := t.TempDir()
-		if err := os.Mkdir(filepath.Join(dir, ".git"), 0750); err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, os.Mkdir(filepath.Join(dir, ".git"), 0750)) {
+			return
 		}
-		if IsRepository(dir) {
-			t.Error("expected an empty dummy .git directory to not be recognized as a repository")
-		}
+		testutils.Assert(t, !IsRepository(dir), "expected an empty dummy .git directory to not be recognized as a repository")
 	})
 
 	t.Run("false when .git is absent", func(t *testing.T) {
 		dir := t.TempDir()
-		if IsRepository(dir) {
-			t.Error("expected a directory with no .git to not be a repository")
-		}
+		testutils.Assert(t, !IsRepository(dir), "expected a directory with no .git to not be a repository")
 	})
 
 	t.Run("false for a nonexistent path", func(t *testing.T) {
-		if IsRepository(filepath.Join(t.TempDir(), "does-not-exist")) {
-			t.Error("expected a nonexistent path to not be a repository")
-		}
+		testutils.Assert(t, !IsRepository(filepath.Join(t.TempDir(), "does-not-exist")), "expected a nonexistent path to not be a repository")
 	})
 }
 
@@ -68,28 +62,26 @@ func TestFindRepositoryRoot(t *testing.T) {
 		root := t.TempDir()
 		initRepo(t, root)
 		nested := filepath.Join(root, "a", "b", "c")
-		if err := os.MkdirAll(nested, 0750); err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, os.MkdirAll(nested, 0750)) {
+			return
 		}
 
 		dir, found, err := FindRepositoryRoot(nested)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, err) {
+			return
 		}
-		if !found {
-			t.Fatal("expected to find the repository root")
+		if !testutils.Assert(t, found, "expected to find the repository root") {
+			return
 		}
 		wantRoot, err := filepath.EvalSymlinks(root)
-		if err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, err) {
+			return
 		}
 		gotRoot, err := filepath.EvalSymlinks(dir)
-		if err != nil {
-			t.Fatal(err)
+		if !testutils.NoError(t, err) {
+			return
 		}
-		if gotRoot != wantRoot {
-			t.Errorf("expected root %s, got %s", wantRoot, gotRoot)
-		}
+		testutils.Equal(t, wantRoot, gotRoot, "repository root")
 	})
 
 	t.Run("resolves to the worktree root from inside the .git directory", func(t *testing.T) {
@@ -136,27 +128,19 @@ func TestFindRepositoryRoot(t *testing.T) {
 	t.Run("returns not found when no ancestor is a repository", func(t *testing.T) {
 		dir := t.TempDir()
 		_, found, err := FindRepositoryRoot(dir)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, err) {
+			return
 		}
-		if found {
-			t.Error("expected not to find a repository root")
-		}
+		testutils.Assert(t, !found, "expected not to find a repository root")
 	})
 }
 
 func TestNewIgnoreMatcher(t *testing.T) {
 	m := NewIgnoreMatcher([]string{"*.log", "build/"}, nil)
 
-	if !m.Match([]string{"debug.log"}, false) {
-		t.Error("expected debug.log to be matched by *.log")
-	}
-	if !m.Match([]string{"build"}, true) {
-		t.Error("expected build/ dir to be matched")
-	}
-	if m.Match([]string{"main.go"}, false) {
-		t.Error("expected main.go to not be matched")
-	}
+	testutils.Assert(t, m.Match([]string{"debug.log"}, false), "expected debug.log to be matched by *.log")
+	testutils.Assert(t, m.Match([]string{"build"}, true), "expected build/ dir to be matched")
+	testutils.Assert(t, !m.Match([]string{"main.go"}, false), "expected main.go to not be matched")
 }
 
 func TestClone(t *testing.T) {
@@ -168,22 +152,22 @@ func TestClone(t *testing.T) {
 		})
 
 		dir := filepath.Join(t.TempDir(), "nested", "repo")
-		if err := Clone(nil, "git@example.com:acme/repo.git", dir); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, Clone(nil, "git@example.com:acme/repo.git", dir)) {
+			return
 		}
 		want := []string{"git", "clone", "--", "git@example.com:acme/repo.git", dir}
-		if !slices.Equal(got, want) {
-			t.Fatalf("args = %v, want %v", got, want)
+		if !testutils.Assert(t, slices.Equal(got, want), "args = %v, want %v", got, want) {
+			return
 		}
 		// The parent is created so callers need not prepare the destination.
-		if fi, err := os.Stat(filepath.Dir(dir)); err != nil || !fi.IsDir() {
-			t.Fatalf("parent directory not created: %v", err)
+		fi, err := os.Stat(filepath.Dir(dir))
+		if !testutils.NoError(t, err, "parent directory not created") {
+			return
 		}
+		testutils.Assert(t, fi.IsDir(), "parent directory is not a directory")
 	})
 
 	t.Run("rejects an empty remote", func(t *testing.T) {
-		if err := Clone(nil, "", t.TempDir()); err == nil {
-			t.Fatal("expected an error for an empty remote")
-		}
+		testutils.Error(t, Clone(nil, "", t.TempDir()), "expected an error for an empty remote")
 	})
 }

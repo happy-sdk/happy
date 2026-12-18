@@ -106,7 +106,8 @@ func TestCurrentRemote(t *testing.T) {
 			case containsArg(cmd, "remote.origin.url"):
 				return []byte("git@github.com:happy-sdk/happy.git\n"), nil
 			}
-			t.Fatalf("unexpected command: %v", cmd.Args)
+			testutils.Assert(t, false, "unexpected command: %v", cmd.Args)
+			t.FailNow()
 			return nil, nil
 		})
 
@@ -158,7 +159,8 @@ func TestCurrentRemoteSlashName(t *testing.T) {
 		case containsArg(cmd, "remote.team/fork.url"):
 			return []byte("https://example.com/fork.git\n"), nil
 		}
-		t.Fatalf("unexpected command: %v", cmd.Args)
+		testutils.Assert(t, false, "unexpected command: %v", cmd.Args)
+		t.FailNow()
 		return nil, nil
 	})
 	name, url, err := CurrentRemote(nil, "/repo")
@@ -180,7 +182,8 @@ func TestCurrentRemoteSlashNameRealGit(t *testing.T) {
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
 		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
+			testutils.Assert(t, false, "git %v: %v: %s", args, err, out)
+			t.FailNow()
 		}
 	}
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -333,7 +336,8 @@ func TestCommit(t *testing.T) {
 			return []byte(""), nil // clean status
 		})
 		withFakeExecRun(t, func(cmd *exec.Cmd) error {
-			t.Fatal("expected no commands to run when the tree is clean")
+			testutils.Assert(t, false, "expected no commands to run when the tree is clean")
+			t.FailNow()
 			return nil
 		})
 		if !testutils.NoError(t, Commit(nil, "/repo", []string{"-A"}, "msg"), "unexpected error") {
@@ -485,7 +489,8 @@ func TestCheckTagExistsRealGit(t *testing.T) {
 		cmd := exec.Command("git", append([]string{"-c", "user.name=n", "-c", "user.email=a@b", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"}, args...)...)
 		cmd.Dir = dir
 		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
+			testutils.Assert(t, false, "git %v: %v: %s", args, err, out)
+			t.FailNow()
 		}
 	}
 	run("init", "-q")
@@ -512,7 +517,8 @@ func TestTagAndLsRemoteRealGit(t *testing.T) {
 		cmd := exec.Command("git", append([]string{"-c", "user.name=n", "-c", "user.email=a@b", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"}, args...)...)
 		cmd.Dir = dir
 		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
+			testutils.Assert(t, false, "git %v: %v: %s", args, err, out)
+			t.FailNow()
 		}
 	}
 	run("init", "-q")
