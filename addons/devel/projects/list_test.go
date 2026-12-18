@@ -140,3 +140,72 @@ func TestCreateIterator(t *testing.T) {
 		t.Fatal("nil slice must yield nothing")
 	}
 }
+
+func TestListOverlappingSearchPaths(t *testing.T) {
+	root := t.TempDir()
+	empty := t.TempDir()
+	writeFile(t, filepath.Join(root, "b", "go.mod"), fmt.Sprintf(happyMod, "b"))
+	writeFile(t, filepath.Join(root, "a", "go.mod"), fmt.Sprintf(happyMod, "a"))
+
+	sess := listSession(t, empty, root+" "+filepath.Join(root, "a"))
+	got := collect(t, New(), sess, false, true)
+	want := []string{filepath.Join(root, "a"), filepath.Join(root, "b")}
+	testutils.EqualAny(t, want, got)
+}
+
+func TestListSortsWorkingDirProject(t *testing.T) {
+	// t.TempDir numbers directories in creation order, so creating wd first
+	// makes it sort before root.
+	wd := t.TempDir()
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "b", "go.mod"), fmt.Sprintf(happyMod, "b"))
+	writeFile(t, filepath.Join(root, "a", "go.mod"), fmt.Sprintf(happyMod, "a"))
+
+	// wd is a project outside the search path, sorting before it.
+	writeFile(t, filepath.Join(wd, "go.mod"), fmt.Sprintf(happyMod, "wd"))
+	sess := listSession(t, wd, root)
+	got := collect(t, New(), sess, false, true)
+	want := []string{wd, filepath.Join(root, "a"), filepath.Join(root, "b")}
+	slices.Sort(want)
+	testutils.EqualAny(t, want, got)
+}
+
+func TestListCachedSortsWorkingDirProject(t *testing.T) {
+	wd := t.TempDir()
+	root := t.TempDir()
+	writeFile(t, filepath.Join(wd, "go.mod"), fmt.Sprintf(happyMod, "wd"))
+	var cached []project.DirInfo
+	for _, name := range []string{"a", "b"} {
+		dir := filepath.Join(root, name)
+		writeFile(t, filepath.Join(dir, "go.mod"), fmt.Sprintf(happyMod, name))
+		info, found, err := project.Detect(dir)
+		if !testutils.NoError(t, err) || !testutils.Assert(t, found, "project %s not detected", name) {
+			t.FailNow()
+		}
+		cached = append(cached, info)
+	}
+
+	sess, _, cleanup, err := session.CreateTestSession(nil,
+		options.NewOption("app.fs.path.wd", wd),
+		options.NewOption("app.fs.path.profile.cache", t.TempDir()),
+		options.NewOption("devel.projects.search_paths", root),
+		options.NewOption("devel.projects.cache_list_lifetime", "1h"),
+	)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
+	}
+	t.Cleanup(cleanup)
+	api := New()
+	if !testutils.NoError(t, api.saveToCache(sess, cached, false, true)) {
+		t.FailNow()
+	}
+	seq, err := api.List(sess, false, true, false)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
+	}
+	var got []string
+	for p := range seq {
+		got = append(got, p.Path)
+	}
+	testutils.EqualAny(t, []string{wd, filepath.Join(root, "a"), filepath.Join(root, "b")}, got)
+}

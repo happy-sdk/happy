@@ -132,10 +132,26 @@ func (api *API) ensureWorkingDirIncluded(sess *session.Context, projects []proje
 	}
 
 	if found {
-		return append(projects, info)
+		return dedupeSorted(append(projects, info))
 	}
 
 	return projects
+}
+
+// dedupeSorted drops projects with a repeated path (first one wins) and
+// returns the rest ordered by path.
+func dedupeSorted(projects []project.DirInfo) []project.DirInfo {
+	seen := make(map[string]struct{}, len(projects))
+	out := make([]project.DirInfo, 0, len(projects))
+	for _, prj := range projects {
+		if _, ok := seen[prj.Path]; ok {
+			continue
+		}
+		seen[prj.Path] = struct{}{}
+		out = append(out, prj)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	return out
 }
 
 func (api *API) generateFreshProjectList(sess *session.Context, withSubprojects, all bool) ([]project.DirInfo, error) {
@@ -226,7 +242,7 @@ func (api *API) listProjects(sess *session.Context, searchPaths, ignore []string
 		}
 	}
 
-	return prjs
+	return dedupeSorted(prjs)
 }
 
 func resolveSearchPaths(search, ignore []string, wd string) (result []string, addWD bool) {
