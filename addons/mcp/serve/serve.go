@@ -14,8 +14,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -262,18 +260,10 @@ func (s *Server) registerBaseline() {
 			if r.Instructions == "" {
 				return errorResult("repository %q declares no instructions", ns), nil
 			}
-			f, err := os.Open(r.Instructions)
-			if err != nil {
-				return errorResult("read instructions of %q: %v", ns, err), nil
-			}
-			defer func() { _ = f.Close() }()
-			data, err := io.ReadAll(io.LimitReader(f, xexec.MaxOutput+1))
-			if err != nil {
-				return errorResult("read instructions of %q: %v", ns, err), nil
-			}
-			out := string(data)
+			data := r.InstructionsText
+			out := data
 			if len(data) > xexec.MaxOutput {
-				out = string(data[:xexec.MaxOutput]) + fmt.Sprintf("\n\n[instructions truncated at %d bytes]", xexec.MaxOutput)
+				out = data[:xexec.MaxOutput] + fmt.Sprintf("\n\n[instructions truncated at %d bytes]", xexec.MaxOutput)
 			}
 			return textResult(out), nil
 		}

@@ -14,6 +14,7 @@ package discovery
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -80,6 +81,11 @@ type Repo struct {
 	// Instructions is the absolute path to the repository's agent
 	// instructions, empty when it ships none.
 	Instructions string
+	// InstructionsText is the content of Instructions, read once at load
+	// time, capped at MaxInstructions bytes. Serving this snapshot rather
+	// than reopening the path keeps a file swapped for a symlink after
+	// startup from being followed.
+	InstructionsText string
 	// Onboarded reports whether the repository declares any agent context.
 	Onboarded bool
 	// Enabled is false when the repository opts out through its project
@@ -198,8 +204,14 @@ func LoadRepo(dir string) *Repo {
 				r.Issues = append(r.Issues, Issue{Repo: r.Name, Path: filepath.ToSlash(paths.Instructions), Message: err.Error()})
 			}
 		} else if isFile(instructions) {
-			r.Instructions = instructions
-			r.Onboarded = true
+			text, rerr := readCapped(instructions, MaxInstructions)
+			if rerr != nil {
+				r.Issues = append(r.Issues, Issue{Repo: r.Name, Path: filepath.ToSlash(paths.Instructions), Message: rerr.Error()})
+			} else {
+				r.Instructions = instructions
+				r.InstructionsText = text
+				r.Onboarded = true
+			}
 		}
 	}
 
@@ -295,6 +307,19 @@ func agentPaths(r *Repo) (agentPathSet, []Issue) {
 	relocate("agent.skills", pm.Agent.Skills, &paths.Skills)
 	relocate("agent.mcp", pm.Agent.MCP, &paths.MCP)
 	return paths, issues
+}
+
+// MaxInstructions is the most bytes of an instructions file kept in memory.
+const MaxInstructions = 1<<20 + 1
+
+func readCapped(path string, limit int64) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, limit))
+	return string(data), err
 }
 
 // confine reports an error unless rel, taken relative to root, stays inside

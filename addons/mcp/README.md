@@ -145,6 +145,11 @@ path that does not is ignored, nothing is read from it, and the repository
 reports an issue naming `.happy.yaml` and the offending key, so it contributes
 nothing until fixed.
 
+Instructions are read once, when the server starts, like skills: the
+`instructions` tool serves that snapshot, so a file replaced (for example by a
+symlink pointing outside the checkout) while the server runs is not followed.
+Restart the server to pick up changes.
+
 `happyctl` validates `.happy.yaml` against a strict schema where an unknown key
 is a hard error. This addon reads only the `agent` section, and reads it
 leniently: a repository is not punished here for configuration this package has
