@@ -68,6 +68,16 @@ func l10nTranslate() *command.Command {
 
 		// Interactive mode: no arguments provided, loop through all missing translations
 		if len(positionalArgs) == 0 {
+			if langFlag != "" {
+				lang, err := language.Parse(langFlag)
+				if err != nil {
+					return fmt.Errorf("invalid language: %w", err)
+				}
+				if err := checkLangSupported(sess, lang, langFlag); err != nil {
+					return err
+				}
+				return interactiveModeForLanguages(sess, includeDeps, []language.Tag{lang})
+			}
 			return interactiveMode(sess, includeDeps)
 		}
 
@@ -127,20 +137,26 @@ func checkLangSupported(sess *session.Context, lang language.Tag, name string) e
 }
 
 func interactiveMode(sess *session.Context, includeDeps bool) error {
+	return interactiveModeForLanguages(sess, includeDeps, nil)
+}
+
+// interactiveModeForLanguages prompts for the missing translations of the
+// given languages. With none given it uses the application's supported
+// languages, falling back to every i18n language.
+func interactiveModeForLanguages(sess *session.Context, includeDeps bool, languages []language.Tag) error {
 	fmt.Println("Starting interactive translation for all missing keys...")
-	// Determine languages based on app configuration, falling back to all i18n languages.
-	appSupportedLangs := getAppSupportedLanguages(sess)
 	fallbackLang := i18n.GetFallbackLanguage()
-	var languages []language.Tag
-	if len(appSupportedLangs) > 0 {
-		languages = appSupportedLangs
-	} else {
-		all := i18n.GetLanguages()
-		for _, lang := range all {
-			if lang == fallbackLang {
-				continue
+	if len(languages) == 0 {
+		appSupportedLangs := getAppSupportedLanguages(sess)
+		if len(appSupportedLangs) > 0 {
+			languages = appSupportedLangs
+		} else {
+			for _, lang := range i18n.GetLanguages() {
+				if lang == fallbackLang {
+					continue
+				}
+				languages = append(languages, lang)
 			}
-			languages = append(languages, lang)
 		}
 	}
 

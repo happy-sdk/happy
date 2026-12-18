@@ -354,3 +354,41 @@ func TestTranslateSpecificKeyForLang(t *testing.T) {
 		testutils.Assert(t, !hasTranslation(env.appKey, language.Estonian), "failed save must not register")
 	})
 }
+
+func TestTranslateLangFlagWithoutKey(t *testing.T) {
+	t.Run("only the requested language is prompted", func(t *testing.T) {
+		env := newPromptEnv(t, false)
+		setStdin(t, "")
+		var err error
+		out := captureStdout(t, func() { err = execL10n(t, env.sess, "translate", "--lang", "et") })
+		if !testutils.NoError(t, err) {
+			return
+		}
+		testutils.ContainsString(t, out, "Missing translations for et ")
+		testutils.Assert(t, !strings.Contains(out, "Missing translations for de "), "other language prompted:\n%s", out)
+	})
+
+	t.Run("invalid language", func(t *testing.T) {
+		env := newPromptEnv(t, false)
+		setStdin(t, "")
+		var err error
+		out := captureStdout(t, func() { err = execL10n(t, env.sess, "translate", "--lang", "zz-notalang!") })
+		if !testutils.Error(t, err, "want invalid language") {
+			return
+		}
+		testutils.ContainsString(t, err.Error(), "invalid language")
+		testutils.Assert(t, !strings.Contains(out, "Missing translations"), "prompted despite invalid language:\n%s", out)
+	})
+
+	t.Run("language outside app.i18n.supported", func(t *testing.T) {
+		env := newPromptEnv(t, true)
+		setStdin(t, "")
+		var err error
+		out := captureStdout(t, func() { err = execL10n(t, env.sess, "translate", "--lang", "de") })
+		if !testutils.Error(t, err, "want unsupported language") {
+			return
+		}
+		testutils.ContainsString(t, err.Error(), "is not supported by this application")
+		testutils.Assert(t, !strings.Contains(out, "Missing translations"), "prompted despite unsupported language:\n%s", out)
+	})
+}
