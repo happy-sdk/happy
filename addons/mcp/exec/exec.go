@@ -72,6 +72,10 @@ type Request struct {
 }
 
 // ArgRule appends Add when If interpolates to a non-empty value.
+//
+// In If, a boolean false input counts as empty, so "{{ .force }}" with
+// force=false adds nothing while force=true does. Numbers are not falsy: 0 is
+// a real value and satisfies If. Outside If, false still renders as "false".
 type ArgRule struct {
 	If  string
 	Add []string
@@ -105,7 +109,7 @@ func Run(ctx context.Context, req Request) (*Result, error) {
 	}
 	argv := append([]string{exe}, rest...)
 	for _, rule := range req.Args {
-		cond, err := interpolateEntry(rule.If, req.Inputs, req.Declared)
+		cond, err := interpolateEntry(rule.If, withoutFalse(req.Inputs), req.Declared)
 		if err != nil {
 			return nil, err
 		}
@@ -237,6 +241,19 @@ func resolveCwd(repoDir, cwd string) (string, error) {
 
 // interpolateAll interpolates each entry; an entry that is exactly one
 // placeholder bound to an array expands to one argv entry per element.
+// withoutFalse returns inputs with boolean false values removed, so that a
+// declared false input renders empty in an if condition.
+func withoutFalse(inputs map[string]any) map[string]any {
+	out := make(map[string]any, len(inputs))
+	for k, v := range inputs {
+		if b, ok := v.(bool); ok && !b {
+			continue
+		}
+		out[k] = v
+	}
+	return out
+}
+
 func interpolateAll(in []string, inputs map[string]any, declared map[string]bool) ([]string, error) {
 	out := make([]string, 0, len(in))
 	for _, s := range in {

@@ -345,3 +345,31 @@ func TestRunRejectsEmptyExecutable(t *testing.T) {
 	})
 	testutils.Error(t, err)
 }
+
+func TestRunIfTreatsFalseAsEmpty(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX-only helper")
+	}
+	run := func(t *testing.T, args []ArgRule, v any) string {
+		t.Helper()
+		res, err := Run(t.Context(), Request{
+			RepoDir:  t.TempDir(),
+			Command:  []string{"echo", "x"},
+			Args:     args,
+			Inputs:   map[string]any{"flag": v},
+			Declared: map[string]bool{"flag": true},
+		})
+		if !testutils.NoError(t, err) {
+			return ""
+		}
+		return strings.TrimSpace(res.Output)
+	}
+	cond := []ArgRule{{If: "{{ .flag }}", Add: []string{"-v"}}}
+	testutils.Equal(t, "x", run(t, cond, false), "false must not satisfy if")
+	testutils.Equal(t, "x -v", run(t, cond, true), "true must satisfy if")
+	testutils.Equal(t, "x -v", run(t, cond, float64(0)), "0 is a value and satisfies if")
+
+	plain := []ArgRule{{If: "{{ .flag }}", Add: []string{"{{ .flag }}"}}}
+	testutils.Equal(t, "x true", run(t, plain, true))
+	testutils.Equal(t, "x false", run(t, []ArgRule{{If: "go", Add: []string{"{{ .flag }}"}}}, false), "false renders as an argument")
+}

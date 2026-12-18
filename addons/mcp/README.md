@@ -247,6 +247,11 @@ executable (the first `exec.command` entry), a
 nested array element, or an **object** input is rejected with an error rather
 than rendered. An `if` on an array is true when it has elements.
 
+An `if` is true when it interpolates to a non-empty value. A boolean `false`
+input counts as empty there, so `if: "{{ .force }}"` adds its arguments only
+for `force: true`. Numbers are never falsy: `0` is a real value and satisfies
+`if`. Outside `if`, a boolean still renders as `true` or `false`.
+
 Arguments are validated against `input` before anything runs: `required`,
 `type`, `enum`, `pattern` and the rest of JSON Schema are enforced, and a
 failing call returns an error without executing the command.
