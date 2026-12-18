@@ -168,7 +168,7 @@
         "tui": {
           "description": {
             "$message": {
-              "msg": "Запустить интерактивный редактор переводов",
+              "msg": "Запустить панель переводов только для чтения (для редактирования используйте `l10n translate`)",
               "description": {
                 "msg": "One-line description of the l10n tui subcommand shown in CLI help listings."
               }
@@ -176,7 +176,7 @@
           },
           "flag_lang": {
             "$message": {
-              "msg": "Открыть редактор с изначально выбранным конкретным языком",
+              "msg": "Открыть панель с изначально выбранным конкретным языком",
               "description": {
                 "msg": "Help text for the tui subcommand's --lang flag."
               }
@@ -184,7 +184,7 @@
           },
           "flag_with_deps": {
             "$message": {
-              "msg": "Включить ключи перевода зависимостей в редактор (по умолчанию отображаются только собственные ключи текущего проекта).",
+              "msg": "Включить ключи перевода зависимостей в панель (по умолчанию отображаются только собственные ключи текущего проекта).",
               "description": {
                 "msg": "Help text for the tui subcommand's --with-deps flag."
               }

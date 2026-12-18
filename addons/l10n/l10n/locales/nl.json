@@ -168,7 +168,7 @@
         "tui": {
           "description": {
             "$message": {
-              "msg": "Start de interactieve vertaaleditor",
+              "msg": "Start het alleen-lezen vertaaldashboard (bewerken doe je met `l10n translate`)",
               "description": {
                 "msg": "One-line description of the l10n tui subcommand shown in CLI help listings."
               }
@@ -176,7 +176,7 @@
           },
           "flag_lang": {
             "$message": {
-              "msg": "Open de editor met een specifieke taal initieel geselecteerd",
+              "msg": "Open het dashboard met een specifieke taal initieel geselecteerd",
               "description": {
                 "msg": "Help text for the tui subcommand's --lang flag."
               }
@@ -184,7 +184,7 @@
           },
           "flag_with_deps": {
             "$message": {
-              "msg": "Vertaalsleutels van afhankelijkheden opnemen in de editor (standaard worden alleen de eigen sleutels van het huidige project getoond).",
+              "msg": "Vertaalsleutels van afhankelijkheden opnemen in het dashboard (standaard worden alleen de eigen sleutels van het huidige project getoond).",
               "description": {
                 "msg": "Help text for the tui subcommand's --with-deps flag."
               }

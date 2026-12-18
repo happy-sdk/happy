@@ -340,11 +340,11 @@ func updateTranslation(sess *session.Context, lang language.Tag, key, value stri
 // project's configured file layout), writes the translation to the right
 // JSON file on disk, and registers it with the i18n package so it's
 // reflected immediately (see pkg/i18n.RegisterTranslation). It is the
-// shared core behind both updateTranslation (the CLI prompts) and the TUI's
-// translate view - unlike updateTranslation it never prints and never
-// wraps a lower-level error, so a caller driving a Bubble Tea program can
-// turn a failure into an inline status message instead of corrupting the
-// alt-screen renderer with stray stdout output.
+// shared core of updateTranslation (the CLI prompts of `l10n translate`, the
+// only place translations are edited; the TUI is read-only and never calls
+// it) - unlike updateTranslation it never prints and never wraps a
+// lower-level error, so a caller that must not write to stdout can turn a
+// failure into its own status message.
 func saveTranslation(sess *session.Context, lang language.Tag, key, value string) (path string, err error) {
 	moduleRoot, err := findModuleRoot(sess)
 	if err != nil {

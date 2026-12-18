@@ -168,7 +168,7 @@
         "tui": {
           "description": {
             "$message": {
-              "msg": "Launch the interactive translation editor",
+              "msg": "Launch the read-only translation dashboard (use `l10n translate` to edit)",
               "description": {
                 "msg": "One-line description of the l10n tui subcommand shown in CLI help listings."
               }
@@ -176,7 +176,7 @@
           },
           "flag_lang": {
             "$message": {
-              "msg": "Open the editor with a specific language selected initially",
+              "msg": "Open the dashboard with a specific language selected initially",
               "description": {
                 "msg": "Help text for the tui subcommand's --lang flag."
               }
@@ -184,7 +184,7 @@
           },
           "flag_with_deps": {
             "$message": {
-              "msg": "Include dependency translation keys in the editor (by default, only the current project's own keys are shown).",
+              "msg": "Include dependency translation keys in the dashboard (by default, only the current project's own keys are shown).",
               "description": {
                 "msg": "Help text for the tui subcommand's --with-deps flag."
               }

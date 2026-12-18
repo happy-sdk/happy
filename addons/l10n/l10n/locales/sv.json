@@ -168,7 +168,7 @@
         "tui": {
           "description": {
             "$message": {
-              "msg": "Starta den interaktiva översättningseditorn",
+              "msg": "Starta den skrivskyddade översättningspanelen (redigera med `l10n translate`)",
               "description": {
                 "msg": "One-line description of the l10n tui subcommand shown in CLI help listings."
               }
@@ -176,7 +176,7 @@
           },
           "flag_lang": {
             "$message": {
-              "msg": "Öppna editorn med ett specifikt språk valt från början",
+              "msg": "Öppna panelen med ett specifikt språk valt från början",
               "description": {
                 "msg": "Help text for the tui subcommand's --lang flag."
               }
@@ -184,7 +184,7 @@
           },
           "flag_with_deps": {
             "$message": {
-              "msg": "Inkludera beroendens översättningsnycklar i editorn (som standard visas endast det aktuella projektets egna nycklar).",
+              "msg": "Inkludera beroendens översättningsnycklar i panelen (som standard visas endast det aktuella projektets egna nycklar).",
               "description": {
                 "msg": "Help text for the tui subcommand's --with-deps flag."
               }

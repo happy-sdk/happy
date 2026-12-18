@@ -24,10 +24,10 @@ var newProgram = func(m tea.Model, opts ...tea.ProgramOption) *tea.Program {
 	return tea.NewProgram(m, opts...)
 }
 
-// l10nTUI builds the `l10n tui` subcommand: an interactive translation
-// editor covering the same ground as report/list/translate, but as one
-// continuously-updated Bubble Tea program instead of three one-shot CLI
-// invocations. See tui_root.go for the tab layout and tui_dashboard.go/
+// l10nTUI builds the `l10n tui` subcommand: a read-only translation
+// dashboard, browser and inspector covering the same ground as report/list,
+// but as one continuously-updated Bubble Tea program instead of one-shot CLI
+// invocations. It never writes translations; use `l10n translate` to edit. See tui_root.go for the tab layout and tui_dashboard.go/
 // tui_browse.go/tui_translate.go for each tab.
 func l10nTUI() *command.Command {
 	cmd := command.New("tui",
@@ -38,7 +38,7 @@ func l10nTUI() *command.Command {
 
 	cmd.WithFlags(
 		varflag.StringFunc("lang", "", l10np+".tui.flag_lang", "l"),
-		// By default, the editor's worklist covers only application translations.
+		// By default, the TUI's worklist covers only application translations.
 		// Use --with-deps to include dependency keys, same as report/list/translate.
 		varflag.BoolFunc("with-deps", false, l10np+".tui.flag_with_deps"),
 	)

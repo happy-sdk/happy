@@ -36,7 +36,7 @@ type dashboardRow struct {
 // (i18n.GetTranslationReport, filterReportByDependencies) so its numbers
 // never drift from the CLI command's. It renders first/by default because
 // translation coverage - "how much is left to do" - is the first thing
-// worth seeing before jumping into the editor.
+// worth seeing before jumping into the inspector.
 type dashboardModel struct {
 	sess     *session.Context
 	withDeps bool
