@@ -158,8 +158,9 @@ func TestWritePackageChangelogsNoneToWrite(t *testing.T) {
 func TestCommitRelease(t *testing.T) {
 	git := func(t *testing.T, dir string, args ...string) string {
 		t.Helper()
-		cmd := exec.Command("git", args...)
+		cmd := exec.Command("git", append([]string{"-c", "tag.gpgsign=false"}, args...)...)
 		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
 		out, err := cmd.CombinedOutput()
 		if !testutils.NoError(t, err, "git %v: %s", args, out) {
 			t.FailNow()
@@ -167,6 +168,9 @@ func TestCommitRelease(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	setup := func(t *testing.T) string {
+		// the code under test runs git too: it must not see the machine's configuration either
+		t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+		t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
 		dir := t.TempDir()
 		git(t, dir, "init", "-q")
 		git(t, dir, "config", "user.name", "Test")

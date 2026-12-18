@@ -25,8 +25,9 @@ func realExec(t *testing.T) {
 
 func gitIn(t *testing.T, d string, args ...string) string {
 	t.Helper()
-	c := exec.Command("git", args...)
+	c := exec.Command("git", append([]string{"-c", "tag.gpgsign=false"}, args...)...)
 	c.Dir = d
+	c.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
 	out, err := c.CombinedOutput()
 	if !testutils.NoError(t, err, "git %v: %s", args, out) {
 		t.FailNow()
