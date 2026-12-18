@@ -419,10 +419,17 @@ func (p *Package) ApplyTagTask(sess *session.Context, r *tr.Executor, dep tr.Tas
 		return tr.Success(msg).WithDesc(p.Import)
 	})
 
+	// A module that needs no release, or whose release is already prepared,
+	// must not be touched: skipping t1 no longer blocks the later subtasks.
+	releasing := p.NeedsRelease && !p.PendingRelease
+
 	var monorepoDeps []string
 
 	t2 := r.SubtaskD(t1, fmt.Sprintf("%s: verify deps", name),
 		func(ex *tr.Executor) tr.Result {
+			if !releasing {
+				return tr.Skip("no release to prepare")
+			}
 			for _, require := range p.Modfile.Require {
 				var dep *Package
 				if !slices.ContainsFunc(internalDeps, func(p *Package) bool {
@@ -457,8 +464,8 @@ func (p *Package) ApplyTagTask(sess *session.Context, r *tr.Executor, dep tr.Tas
 
 	t3 := r.SubtaskD(t2, fmt.Sprintf("%s: update go.mod", name),
 		func(ex *tr.Executor) tr.Result {
-			if p.PendingRelease {
-				return tr.Success(fmt.Sprintf("pending release %s -> %s", path.Base(p.LastReleaseTag), path.Base(p.NextReleaseTag))).WithDesc(p.Import)
+			if !releasing {
+				return tr.Skip("no release to prepare")
 			}
 			p.Modfile.Cleanup()
 			updatedModFile, err := p.Modfile.Format()
@@ -479,6 +486,9 @@ func (p *Package) ApplyTagTask(sess *session.Context, r *tr.Executor, dep tr.Tas
 
 	t4 := r.SubtaskD(t3, fmt.Sprintf("%s: write go.mod", name),
 		func(ex *tr.Executor) tr.Result {
+			if !releasing {
+				return tr.Skip("no release to prepare")
+			}
 			if len(monorepoDeps) > 0 {
 				for _, rep := range p.Modfile.Replace {
 					if !slices.ContainsFunc(internalDeps, func(p *Package) bool {
@@ -513,6 +523,9 @@ func (p *Package) ApplyTagTask(sess *session.Context, r *tr.Executor, dep tr.Tas
 
 	_ = r.SubtaskD(t4, fmt.Sprintf("%s: commit", name),
 		func(ex *tr.Executor) tr.Result {
+			if !releasing {
+				return tr.Skip("no release to prepare")
+			}
 			dirty, err := gitutils.CheckDirty(sess, prjwd, p.Dir)
 			if err != nil {
 				failed = true
