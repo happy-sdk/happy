@@ -171,27 +171,40 @@ func TestIsGoRun(t *testing.T) {
 }
 
 func TestIsGoRunPath(t *testing.T) {
+	// The paths do not exist, so they are built under a resolved temp
+	// directory: the result must not depend on whether the system temp
+	// directory is a symlink (/tmp on macOS).
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if !testutils.NoError(t, err) {
+		return
+	}
+	at := func(p string) string {
+		if p == "" {
+			return ""
+		}
+		return root + filepath.FromSlash(p)
+	}
 	tests := []struct {
 		name string
 		exe  string
 		tmp  string
 		want bool
 	}{
-		{"go run binary", "/tmp/go-build123/b001/exe/app", "/tmp", true},
-		{"go run binary trailing slash tmp", "/tmp/go-build123/b001/exe/app", "/tmp/", true},
-		{"tmp in home path", "/home/u/tmp/app", "/tmp", false},
-		{"tmp prefix sibling", "/tmpfoo/app", "/tmp", false},
-		{"opt tmp", "/opt/tmp/app", "/tmp", false},
-		{"installed", "/usr/local/bin/app", "/tmp", false},
-		{"built under tmp without go-build", "/tmp/artifacts/app", "/tmp", false},
-		{"go-build outside tmp", "/home/u/go-build123/b001/exe/app", "/tmp", false},
-		{"go-build substring only", "/tmp/my-go-build-tools/app", "/tmp", false},
-		{"tmp itself", "/tmp", "/tmp", false},
-		{"go-build without digits", "/tmp/go-build/b001/app", "/tmp", false},
-		{"go-build non-digit suffix", "/tmp/go-build12a/b001/app", "/tmp", false},
-		{"empty exe", "", "/tmp", false},
-		{"exe outside tmp via parent", "/etc/app", "/tmp", false},
-		{"empty tmp", "/tmp/go-build1/b001/exe/app", "", false},
+		{"go run binary", at("/go-build123/b001/exe/app"), root, true},
+		{"go run binary trailing slash tmp", at("/go-build123/b001/exe/app"), root + string(filepath.Separator), true},
+		{"tmp in home path", at("/home/u/tmp/go-build123/b001/exe/app"), at("/tmp"), false},
+		{"tmp prefix sibling", root + "foo" + string(filepath.Separator) + "app", root, false},
+		{"opt tmp", at("/opt/tmp/go-build123/b001/exe/app"), at("/tmp"), false},
+		{"installed", at("/usr/local/bin/go-build123/b001/exe/app"), at("/tmp"), false},
+		{"built under tmp without go-build", at("/artifacts/app"), root, false},
+		{"go-build outside tmp", at("/home/u/go-build123/b001/exe/app"), at("/tmp"), false},
+		{"go-build substring only", at("/my-go-build-tools/app"), root, false},
+		{"tmp itself", root, root, false},
+		{"go-build without digits", at("/go-build/b001/app"), root, false},
+		{"go-build non-digit suffix", at("/go-build12a/b001/app"), root, false},
+		{"empty exe", "", root, false},
+		{"exe outside tmp via parent", at("/etc/app"), at("/tmp"), false},
+		{"empty tmp", at("/go-build1/b001/exe/app"), "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
