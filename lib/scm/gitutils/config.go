@@ -40,10 +40,14 @@ func LoadConfig(sess *session.Context, dir string) (cnf Config, err error) {
 		return cnf, nil
 	}
 
-	if name, email, ierr := CommitterIdentity(sess, dir); ierr == nil {
+	// Read name and email separately: CommitterIdentity fails as a whole
+	// when either is missing, which would drop the one that is set.
+	if name, nerr := configValue(sess, dir, "user.name"); nerr == nil {
 		cnf.CommitterName = settings.String(name)
-		cnf.CommitterEmail = settings.String(email)
 		cnf.AuthorName = cnf.CommitterName
+	}
+	if email, eerr := configValue(sess, dir, "user.email"); eerr == nil {
+		cnf.CommitterEmail = settings.String(email)
 		cnf.AuthorEmail = cnf.CommitterEmail
 	}
 

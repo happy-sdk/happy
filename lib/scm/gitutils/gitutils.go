@@ -166,6 +166,17 @@ func CurrentRemote(sess *session.Context, wd string) (name, url string, err erro
 	return
 }
 
+// configValue reads a single `git config <key>` value for wd.
+func configValue(sess *session.Context, wd, key string) (string, error) {
+	cmd := exec.Command("git", "config", key)
+	cmd.Dir = wd
+	out, err := execRaw(sess, cmd)
+	if err != nil {
+		return "", fmt.Errorf("%w: %s: %w", Error, key, err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
 // CommitterIdentity reads the configured git committer name and email for
 // wd (i.e. `git config user.name`/`user.email`).
 func CommitterIdentity(sess *session.Context, wd string) (name, email string, err error) {

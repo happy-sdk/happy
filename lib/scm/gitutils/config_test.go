@@ -8,6 +8,8 @@ import (
 	"errors"
 	"os/exec"
 	"testing"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 func TestConfigBlueprint(t *testing.T) {
@@ -120,6 +122,35 @@ func TestLoadConfig(t *testing.T) {
 			t.Errorf("expected empty remote, got %q/%q", cnf.RemoteName, cnf.RemoteURL)
 		}
 	})
+
+	for _, tc := range []struct {
+		name, missing, wantName, wantEmail string
+	}{
+		{"keeps name when email is missing", "user.email", "Jane Doe", ""},
+		{"keeps email when name is missing", "user.name", "", "jane@example.com"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) {
+				switch {
+				case containsArg(cmd, tc.missing):
+					return nil, errors.New("no such config key")
+				case containsArg(cmd, "user.name"):
+					return []byte("Jane Doe\n"), nil
+				case containsArg(cmd, "user.email"):
+					return []byte("jane@example.com\n"), nil
+				}
+				return nil, errors.New("unavailable")
+			})
+			cnf, err := LoadConfig(nil, "/repo")
+			if !testutils.NoError(t, err) {
+				return
+			}
+			testutils.Equal(t, tc.wantName, string(cnf.CommitterName), "committer name")
+			testutils.Equal(t, tc.wantName, string(cnf.AuthorName), "author name")
+			testutils.Equal(t, tc.wantEmail, string(cnf.CommitterEmail), "committer email")
+			testutils.Equal(t, tc.wantEmail, string(cnf.AuthorEmail), "author email")
+		})
+	}
 
 	t.Run("no-op when git is not installed", func(t *testing.T) {
 		withFakeExecRaw(t, func(cmd *exec.Cmd) ([]byte, error) {
