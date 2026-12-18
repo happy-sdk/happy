@@ -285,3 +285,38 @@ func TestDoctorAndSkillLookupOnBareWorkspace(t *testing.T) {
 	bad := callArgs(t, session, Namespace+"__skill", map[string]any{"name": "nonamespace"})
 	testutils.Assert(t, strings.Contains(bad, "name must be <namespace>/<skill>"), "skill: %s", bad)
 }
+
+func TestLargeIntegerArgumentIsExact(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixture uses POSIX helpers")
+	}
+	session, _ := logServer(t, `version: "1"
+namespace: t
+tools:
+  - name: show
+    description: Echoes numbers.
+    input:
+      type: object
+      properties:
+        id:
+          type: integer
+        ratio:
+          type: number
+    exec:
+      command: ["echo", "{{ .id }}|{{ .ratio }}"]
+`)
+	for _, tc := range []struct{ name, args, want string }{
+		{"above 2^53", `{"id": 9007199254740993}`, "9007199254740993|"},
+		{"ratio", `{"id": 95, "ratio": 0.1}`, "95|0.1"},
+		{"exponent id", `{"id": 1e21}`, "1000000000000000000000|"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "t__show", Arguments: json.RawMessage(tc.args)})
+			if !testutils.NoError(t, err) {
+				t.FailNow()
+			}
+			testutils.Assert(t, !res.IsError, "unexpected error: %s", textOf(res))
+			testutils.Equal(t, tc.want, textOf(res))
+		})
+	}
+}

@@ -20,11 +20,15 @@ package exec
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"math/big"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -355,15 +359,41 @@ func valueString(v any) string {
 			return "true"
 		}
 		return "false"
+	case json.Number:
+		// Keeps the digits the caller sent, so ids above 2^53 survive.
+		return numberString(t)
 	case float64:
-		// JSON numbers decode as float64; render integers without a suffix so
-		// a threshold of 95 becomes "95" rather than "95.000000".
-		if t == float64(int64(t)) {
-			return fmt.Sprintf("%d", int64(t))
-		}
-		return fmt.Sprintf("%g", t)
+		// Never exponent notation: 95 is "95", not "95.000000" or "9.5e+01",
+		// and 1e21 is a plain digit string.
+		return formatFloat(t)
 	default:
 		// Arrays and objects are rejected before they reach here.
 		return fmt.Sprint(t)
 	}
+}
+
+// numberString renders a JSON number without exponent notation. Plain
+// integers are passed through verbatim; anything else goes through float64.
+func numberString(n json.Number) string {
+	s := n.String()
+	if i, err := strconv.ParseInt(s, 10, 64); err == nil {
+		return strconv.FormatInt(i, 10)
+	}
+	if !strings.ContainsAny(s, ".eE") {
+		return s // integer outside int64, digits intact
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return s
+	}
+	return formatFloat(f)
+}
+
+// formatFloat renders f without exponent notation. Whole values print their
+// exact digits (2^63 is 9223372036854775808, not 9223372036854776000).
+func formatFloat(f float64) string {
+	if f == math.Trunc(f) && !math.IsInf(f, 0) {
+		return new(big.Float).SetFloat64(f).Text('f', 0)
+	}
+	return strconv.FormatFloat(f, 'f', -1, 64)
 }

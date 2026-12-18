@@ -10,6 +10,7 @@
 package serve
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -349,13 +350,17 @@ func (s *Server) registerTool(r *discovery.Repo, t discovery.Tool) {
 		if err := validator.validate(args); err != nil {
 			return errorResult("%s", err.Error()), nil
 		}
+		exact, err := decodeExactArgs(req)
+		if err != nil {
+			return errorResult("%s", err.Error()), nil
+		}
 
 		res, err := xexec.Run(ctx, xexec.Request{
 			RepoDir:  r.Dir,
 			Command:  t.Exec.Command,
 			Cwd:      t.Exec.Cwd,
 			Args:     toArgRules(t.Exec.Args),
-			Inputs:   args,
+			Inputs:   exact,
 			Declared: t.DeclaredInputs(),
 			Timeout:  t.Exec.Timeout.Duration(xexec.DefaultTimeout),
 		})
@@ -412,6 +417,26 @@ func decodeArgs(req *mcp.CallToolRequest) (map[string]any, error) {
 	}
 	var args map[string]any
 	if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
+		return nil, fmt.Errorf("cannot decode arguments: %s", err.Error())
+	}
+	if args == nil {
+		args = map[string]any{}
+	}
+	return args, nil
+}
+
+// decodeExactArgs decodes like decodeArgs but keeps numbers as json.Number so
+// an integer above 2^53 reaches the command with its digits intact. The schema
+// validator needs the float64 form, so only the values handed to the command
+// use this one.
+func decodeExactArgs(req *mcp.CallToolRequest) (map[string]any, error) {
+	if req == nil || req.Params == nil || len(req.Params.Arguments) == 0 {
+		return map[string]any{}, nil
+	}
+	var args map[string]any
+	dec := json.NewDecoder(bytes.NewReader(req.Params.Arguments))
+	dec.UseNumber()
+	if err := dec.Decode(&args); err != nil {
 		return nil, fmt.Errorf("cannot decode arguments: %s", err.Error())
 	}
 	if args == nil {

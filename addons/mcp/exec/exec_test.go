@@ -6,6 +6,7 @@ package exec
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -372,4 +373,27 @@ func TestRunIfTreatsFalseAsEmpty(t *testing.T) {
 	plain := []ArgRule{{If: "{{ .flag }}", Add: []string{"{{ .flag }}"}}}
 	testutils.Equal(t, "x true", run(t, plain, true))
 	testutils.Equal(t, "x false", run(t, []ArgRule{{If: "go", Add: []string{"{{ .flag }}"}}}, false), "false renders as an argument")
+}
+
+func TestValueStringNumbers(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		in   any
+		want string
+	}{
+		{"number above 2^53", json.Number("9007199254740993"), "9007199254740993"},
+		{"number above int64", json.Number("9223372036854775808"), "9223372036854775808"},
+		{"number decimal", json.Number("0.1"), "0.1"},
+		{"number trailing zero", json.Number("95.0"), "95"},
+		{"number exponent", json.Number("1e21"), "1000000000000000000000"},
+		{"float 2^63", float64(1 << 63), "9223372036854775808"},
+		{"float 1e21", float64(1e21), "1000000000000000000000"},
+		{"float 95", float64(95), "95"},
+		{"float 0.1", 0.1, "0.1"},
+		{"float negative", float64(-3), "-3"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			testutils.Equal(t, tt.want, valueString(tt.in))
+		})
+	}
 }
