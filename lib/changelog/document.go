@@ -43,7 +43,11 @@ func (d *Document) AddSection(title string, release *Release) *Document {
 }
 
 // Empty reports whether the document has no sections with any changes.
+// A nil Document is empty.
 func (d *Document) Empty() bool {
+	if d == nil {
+		return true
+	}
 	for _, s := range d.Sections {
 		if s.Release != nil && !s.Release.Empty() {
 			return false
