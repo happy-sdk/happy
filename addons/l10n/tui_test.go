@@ -70,3 +70,29 @@ func TestTUIRootModelRunsHeadlessAndQuitsCleanly(t *testing.T) {
 		t.Fatalf("expected the final model to be a tuiRootModel, got %T", fm)
 	}
 }
+
+func TestTUIRejectsUnsupportedLanguage(t *testing.T) {
+	env := newPromptEnv(t, true) // app.i18n.supported=et
+	restore := newProgram
+	defer func() { newProgram = restore }()
+	started := false
+	newProgram = func(m tea.Model, opts ...tea.ProgramOption) *tea.Program {
+		started = true
+		return tea.NewProgram(quitModel{}, tea.WithInput(nil), tea.WithoutRenderer())
+	}
+
+	err := execL10n(t, env.sess, "tui", "--lang", "de")
+	if !testutils.Error(t, err, "want unsupported language") {
+		return
+	}
+	testutils.Equal(t, "language de is not supported by this application", err.Error())
+	testutils.Assert(t, !started, "TUI program started despite unsupported language")
+}
+
+// quitModel exits immediately, so a TUI that wrongly starts fails the test
+// instead of blocking it.
+type quitModel struct{}
+
+func (quitModel) Init() tea.Cmd                         { return tea.Quit }
+func (m quitModel) Update(tea.Msg) (tea.Model, tea.Cmd) { return m, nil }
+func (quitModel) View() tea.View                        { return tea.NewView("") }

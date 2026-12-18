@@ -53,6 +53,9 @@ func l10nTUI() *command.Command {
 			if err != nil {
 				return fmt.Errorf("invalid language: %w", err)
 			}
+			if err := checkLangSupported(sess, parsed, langFlag); err != nil {
+				return err
+			}
 			lang = parsed
 		}
 
