@@ -39,12 +39,20 @@ func NewCommit(shortHash, longHash, author, message string) Commit {
 // message, whatever it looks like, until a line starting with :COMMIT_END: or
 // :COMMIT_START: terminates it; hash and author fields are never overwritten
 // from message lines. Lines of any length are accepted.
+//
+// Truncated input is tolerated rather than rejected: a commit still open at
+// the end of the input, or one followed by :COMMIT_START: without a
+// :COMMIT_END:, is kept as it was read so that a breaking change in it is not
+// lost. A :COMMIT_END: with no open commit is ignored. No error is returned
+// for these cases.
 func ParseGitLog(log string) (*Release, error) {
 	var commits []Commit
 	reader := bufio.NewReader(strings.NewReader(log))
 	var currentCommit Commit
 	var currentField *string
 	inMessage := false
+	// pending is true while a commit has been started but not yet appended.
+	pending := false
 
 	for {
 		line, err := reader.ReadString('\n')
@@ -59,11 +67,18 @@ func ParseGitLog(log string) (*Release, error) {
 
 		switch {
 		case strings.HasPrefix(line, ":COMMIT_START:"):
+			if pending {
+				commits = append(commits, currentCommit)
+			}
+			pending = true
 			currentCommit = Commit{}
 			currentField = nil
 			inMessage = false
 		case strings.HasPrefix(line, ":COMMIT_END:"):
-			commits = append(commits, currentCommit)
+			if pending {
+				commits = append(commits, currentCommit)
+			}
+			pending = false
 			currentField = nil
 			inMessage = false
 		case inMessage:
@@ -88,6 +103,11 @@ func ParseGitLog(log string) (*Release, error) {
 		if err == io.EOF {
 			break
 		}
+	}
+
+	// Input cut off before the final :COMMIT_END: must not lose that commit.
+	if pending {
+		commits = append(commits, currentCommit)
 	}
 
 	return FromCommits(commits)

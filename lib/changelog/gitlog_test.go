@@ -257,3 +257,52 @@ func TestFromCommitsSubjectTrimmed(t *testing.T) {
 	}
 	testutils.Equal(t, "a", r.Entries()[0].Subject, "subject")
 }
+
+func TestParseGitLogUnterminatedFinalCommit(t *testing.T) {
+	log := ":COMMIT_START:\nSHORT:a\nLONG:b\nAUTHOR:c\nMESSAGE:feat!: x"
+
+	r, err := ParseGitLog(log)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, 1, len(r.Entries()), "unterminated final commit must be kept")
+	testutils.Equal(t, "x", r.Entries()[0].Subject, "unexpected subject")
+	testutils.Equal(t, "a", r.Entries()[0].ShortHash, "unexpected short hash")
+	testutils.Assert(t, r.HasMajorUpdate(), "breaking change in truncated commit must bump major")
+}
+
+func TestParseGitLogUnterminatedAfterTerminated(t *testing.T) {
+	log := commitBlock("a1", "a1full", "A", "fix: first") + "\n" +
+		":COMMIT_START:\nSHORT:b2\nLONG:b2full\nAUTHOR:B\nMESSAGE:feat: second\n"
+
+	r, err := ParseGitLog(log)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, 2, len(r.Entries()), "unexpected entry count")
+	testutils.Equal(t, "second", r.Entries()[1].Subject, "unexpected second subject")
+}
+
+func TestParseGitLogMissingEndMarkerBetweenCommits(t *testing.T) {
+	log := ":COMMIT_START:\nSHORT:a1\nLONG:a1full\nAUTHOR:A\nMESSAGE:feat!: first\n" +
+		commitBlock("b2", "b2full", "B", "fix: second")
+
+	r, err := ParseGitLog(log)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, 2, len(r.Entries()), "commit without end marker must not be dropped")
+	testutils.Equal(t, "first", r.Entries()[0].Subject, "unexpected first subject")
+	testutils.Equal(t, "second", r.Entries()[1].Subject, "unexpected second subject")
+	testutils.Assert(t, r.HasMajorUpdate(), "breaking change must be kept")
+}
+
+func TestParseGitLogStrayEndMarkerIgnored(t *testing.T) {
+	log := ":COMMIT_END:\n" + commitBlock("a1", "a1full", "A", "fix: only")
+
+	r, err := ParseGitLog(log)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, 1, len(r.Entries()), "unexpected entry count")
+}
