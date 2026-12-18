@@ -309,7 +309,11 @@ func (tr *Runner) executeTasks(originalStdout *os.File) {
 		res.id = task.id
 		res.name = task.name
 		if res.state == FAILURE || res.state == SKIPPED {
-			tr.failedTasks = append(tr.failedTasks, task.id)
+			// A task that chose to skip itself ("nothing to commit") did not
+			// fail: the tasks after it still run. Only a failure blocks them.
+			if res.state == FAILURE {
+				tr.failedTasks = append(tr.failedTasks, task.id)
+			}
 			tr.failedTasks = append(tr.failedTasks, e.skipSubtasks()...)
 			tr.program.Send(res)
 			continue
@@ -320,7 +324,7 @@ func (tr *Runner) executeTasks(originalStdout *os.File) {
 
 		res.dur += e.dur
 		tr.failedTasks = append(tr.failedTasks, failedTasks...)
-		if sstate == FAILURE || sstate == SKIPPED {
+		if sstate == FAILURE {
 			tr.failedTasks = append(tr.failedTasks, task.id)
 		}
 		if sstate > res.state {

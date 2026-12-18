@@ -206,7 +206,7 @@ func (e *Executor) runSubtasks(trFailedTasks []TaskID) (state State, failedTasks
 		if res.state > state {
 			state = res.state
 		}
-		if res.state == FAILURE || res.state == SKIPPED {
+		if res.state == FAILURE {
 			failedTasks = append(failedTasks, task.id)
 		}
 	}

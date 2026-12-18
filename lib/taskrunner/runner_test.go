@@ -693,3 +693,23 @@ func TestRunnerExecuteTasksTwiceDoesNotSumDurations(t *testing.T) {
 	newRunnerWithHeadlessProgram(t, tr, func(p *tea.Program) { tr.executeTasks(os.Stdout) })
 	testutils.Assert(t, tr.dur > 0 && tr.dur < time.Hour, "duration of an earlier run must not carry over, got %s", tr.dur)
 }
+
+func TestRunnerTasksAfterASkippedSubtaskStillRun(t *testing.T) {
+	tr := New("root")
+	out := &syncBuffer{}
+	tr.model.plain = out
+	parent := tr.Add("parent", func(ex *Executor) (res Result) {
+		ex.Subtask("nothing to commit", func(ex *Executor) (res Result) { return Skip("clean") })
+		return Success("parent ok")
+	})
+	tr.AddD(parent, "after", func(ex *Executor) (res Result) { return Success("ran") })
+
+	newRunnerWithHeadlessProgram(t, tr, func(p *tea.Program) {
+		tr.executeTasks(os.Stdout)
+	})
+
+	got := out.String()
+	testutils.Assert(t, !strings.Contains(got, "dependency not satisfied"),
+		"a task that skipped itself must not block what follows, got: %q", got)
+	testutils.Assert(t, strings.Contains(got, "ran"), "expected the dependent task to run, got: %q", got)
+}
