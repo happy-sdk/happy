@@ -5,8 +5,10 @@
 package addon
 
 import (
+	"runtime/debug"
 	"testing"
 
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/settings"
 	"github.com/happy-sdk/happy/sdk/api"
 	"github.com/happy-sdk/happy/sdk/cli/command"
@@ -132,4 +134,67 @@ func newTestCommand(t *testing.T, name string) *command.Command {
 
 func newTestService(name string) *services.Service {
 	return services.New(service.Config{Name: settings.String(name)})
+}
+
+func TestApplyBuildInfo(t *testing.T) {
+	const mod = "example.com/some/hello"
+	deps := func(v string) *debug.BuildInfo {
+		return &debug.BuildInfo{Deps: []*debug.Module{
+			{Path: "example.com/other", Version: "v9.9.9"},
+			{Path: mod, Version: v},
+		}}
+	}
+
+	t.Run("valid version", func(t *testing.T) {
+		a := &Addon{info: Info{Name: "Hello", Module: mod}}
+		a.applyBuildInfo(deps("v1.2.3"))
+		testutils.Len(t, a.errs, 0)
+		testutils.Equal(t, "v1.2.3", a.info.Version.String())
+	})
+	t.Run("devel falls back to framework version", func(t *testing.T) {
+		a := &Addon{info: Info{Name: "Hello", Module: mod}}
+		a.applyBuildInfo(deps("(devel)"))
+		testutils.Len(t, a.errs, 0)
+		testutils.NotEqual(t, "(devel)", a.info.Version.String())
+		testutils.Assert(t, a.info.Version.String() != "", "version must be set")
+	})
+	t.Run("unparsable records error and falls back", func(t *testing.T) {
+		a := &Addon{info: Info{Name: "Hello", Module: mod}}
+		a.applyBuildInfo(deps("not-a-version"))
+		testutils.Len(t, a.errs, 1)
+		testutils.NotEqual(t, "not-a-version", a.info.Version.String())
+		testutils.Assert(t, a.info.Version.String() != "", "version must be set")
+	})
+	t.Run("module absent", func(t *testing.T) {
+		a := &Addon{info: Info{Name: "Hello", Module: "example.com/missing"}}
+		a.applyBuildInfo(deps("v1.2.3"))
+		testutils.NotEqual(t, "v1.2.3", a.info.Version.String())
+	})
+}
+
+// An addon imported from another module appears in the build info Deps with
+// a valid version; loadPackageInfo must still give it a name and a slug.
+func TestLoadPackageInfoDerivesSlugWhenModuleInDeps(t *testing.T) {
+	// New runs loadPackageInfo against the real build info, which finds the
+	// module in the workspace; use it to learn the module path of the caller.
+	mod := helloAddon("Hello").info.Module
+	testutils.Assert(t, mod != "", "module must be detected")
+
+	orig := readBuildInfo
+	t.Cleanup(func() { readBuildInfo = orig })
+	readBuildInfo = func() (*debug.BuildInfo, bool) {
+		return &debug.BuildInfo{Deps: []*debug.Module{{Path: mod, Version: "v1.2.3"}}}, true
+	}
+
+	a := helloAddon("Hello")
+	testutils.Equal(t, "v1.2.3", a.info.Version.String())
+	testutils.NotEqual(t, "", a.info.Slug)
+	testutils.Equal(t, "Hello", a.info.Name)
+}
+
+func TestDeriveNamesFromModule(t *testing.T) {
+	a := &Addon{info: Info{Module: "example.com/some/hello/v2"}}
+	a.deriveNames()
+	testutils.Equal(t, "Hello", a.info.Name)
+	testutils.Equal(t, "hello", a.info.Slug)
 }

@@ -274,6 +274,9 @@ func (addon *Addon) tryConfigureAttached() bool {
 	return addon.attached
 }
 
+// readBuildInfo is replaced in tests to simulate dependency build info.
+var readBuildInfo = debug.ReadBuildInfo
+
 func (addon *Addon) loadPackageInfo() {
 	fnName, ok := callerOutsidePackage(addonPkgPath)
 	if !ok {
@@ -293,29 +296,19 @@ func (addon *Addon) loadPackageInfo() {
 	// 	pkgPath, _, _ = strings.Cut(pkgPath, "_test")
 	// }
 
-	buildInfo, ok := debug.ReadBuildInfo()
+	addon.deriveNames()
+
+	buildInfo, ok := readBuildInfo()
 	if !ok {
 		addon.perr(fmt.Errorf("%w: failed to get addon build info", Error))
 		return
 	}
-	for _, dep := range buildInfo.Deps {
-		if dep.Path == addon.info.Module {
-			v, err := version.Parse(dep.Version)
-			if err != nil {
-				if strings.Contains(dep.Version, "devel") {
-					break
-				}
-				addon.perr(fmt.Errorf("%w: failed to parse addon version %q", Error, dep.Version))
-				continue
-			}
-			addon.info.Version = v
-			return
-		}
-	}
+	addon.applyBuildInfo(buildInfo)
+}
 
-	// if we got here then addon is probably sub module of calling package
-	addon.info.Version = version.Current()
-
+// deriveNames fills in Name and Slug from the addon's module path unless
+// they are already set.
+func (addon *Addon) deriveNames() {
 	pkgName := path.Base(addon.info.Module)
 	if strings.HasPrefix(pkgName, "v") {
 		if _, err := strconv.Atoi(pkgName[1:]); err == nil {
@@ -329,6 +322,29 @@ func (addon *Addon) loadPackageInfo() {
 	if addon.info.Slug == "" {
 		addon.info.Slug = slug.Create(addon.info.Name)
 	}
+}
+
+// applyBuildInfo sets info.Version from the addon's module entry in
+// buildInfo.Deps. When the module is not listed (workspace or sub module of
+// the main module), or its version is "devel" or unparsable, the current
+// framework version is used.
+func (addon *Addon) applyBuildInfo(buildInfo *debug.BuildInfo) {
+	for _, dep := range buildInfo.Deps {
+		if dep.Path != addon.info.Module {
+			continue
+		}
+		v, err := version.Parse(dep.Version)
+		if err != nil {
+			if strings.Contains(dep.Version, "devel") {
+				break
+			}
+			addon.perr(fmt.Errorf("%w: failed to parse addon version %q", Error, dep.Version))
+			continue
+		}
+		addon.info.Version = v
+		return
+	}
+	addon.info.Version = version.Current()
 }
 
 // callerOutsidePackage returns the fully-qualified function name of the
