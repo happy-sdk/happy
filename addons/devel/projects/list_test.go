@@ -1,0 +1,142 @@
+package projects
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/happy-sdk/happy/addons/devel/project"
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
+	"github.com/happy-sdk/happy/pkg/options"
+	"github.com/happy-sdk/happy/sdk/session"
+)
+
+const happyMod = "module example.com/%s\n\ngo 1.27\n\nrequire github.com/happy-sdk/happy v1.0.0\n"
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if !testutils.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755)) {
+		t.FailNow()
+	}
+	if !testutils.NoError(t, os.WriteFile(path, []byte(content), 0o644)) {
+		t.FailNow()
+	}
+}
+
+func listSession(t *testing.T, wd string, search ...string) *session.Context {
+	t.Helper()
+	opts := []*options.OptionSpec{
+		options.NewOption("app.fs.path.wd", wd),
+		options.NewOption("app.fs.path.profile.cache", t.TempDir()),
+		options.NewOption("devel.projects.cache_list_disabled", "true"),
+	}
+	if len(search) > 0 {
+		opts = append(opts, options.NewOption("devel.projects.search_paths", search[0]))
+	}
+	sess, _, cleanup, err := session.CreateTestSession(nil, opts...)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
+	}
+	t.Cleanup(cleanup)
+	return sess
+}
+
+func collect(t *testing.T, api *API, sess *session.Context, sub, all bool) []string {
+	t.Helper()
+	seq, err := api.List(sess, sub, all, true)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
+	}
+	var got []string
+	for p := range seq {
+		got = append(got, p.Path)
+	}
+	return got
+}
+
+func TestListOverSearchPath(t *testing.T) {
+	root := t.TempDir()
+	empty := t.TempDir() // wd outside the search path and not a project
+	writeFile(t, filepath.Join(root, "b", "go.mod"), fmt.Sprintf(happyMod, "b"))
+	writeFile(t, filepath.Join(root, "a", "go.mod"), fmt.Sprintf(happyMod, "a"))
+	writeFile(t, filepath.Join(root, "a", "inner", "go.mod"), fmt.Sprintf(happyMod, "inner"))
+	writeFile(t, filepath.Join(root, "plain", "README"), "not a project")
+	writeFile(t, filepath.Join(root, "cfg", project.ConfigFileName), "")
+
+	api := New()
+
+	t.Run("top level projects", func(t *testing.T) {
+		got := collect(t, api, listSession(t, empty, root), false, true)
+		want := []string{filepath.Join(root, "a"), filepath.Join(root, "b"), filepath.Join(root, "cfg")}
+		testutils.Assert(t, slices.Equal(got, want), "got %v, want %v", got, want)
+	})
+
+	t.Run("with subprojects", func(t *testing.T) {
+		got := collect(t, api, listSession(t, empty, root), true, true)
+		want := []string{
+			filepath.Join(root, "a"), filepath.Join(root, "a", "inner"),
+			filepath.Join(root, "b"), filepath.Join(root, "cfg"),
+		}
+		testutils.Assert(t, slices.Equal(got, want), "got %v, want %v", got, want)
+	})
+
+	t.Run("working directory project is included", func(t *testing.T) {
+		wd := t.TempDir()
+		writeFile(t, filepath.Join(wd, "go.mod"), fmt.Sprintf(happyMod, "wd"))
+		got := collect(t, api, listSession(t, wd, root), false, true)
+		testutils.Assert(t, slices.Contains(got, wd), "wd %s missing from %v", wd, got)
+		testutils.Equal(t, 4, len(got))
+	})
+
+	t.Run("no duplicates when wd is inside the search path", func(t *testing.T) {
+		wd := filepath.Join(root, "a")
+		got := collect(t, api, listSession(t, wd, root), false, true)
+		seen := map[string]int{}
+		for _, p := range got {
+			seen[p]++
+		}
+		for p, n := range seen {
+			testutils.Assert(t, n == 1, "%s listed %d times: %v", p, n, got)
+		}
+	})
+}
+
+func TestListSkipsPlainGitReposUnlessAll(t *testing.T) {
+	if _, err := os.Stat("/usr/bin/git"); err != nil {
+		t.Skip("git not available")
+	}
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "plain", ".git", "HEAD"), "ref: refs/heads/main\n")
+	writeFile(t, filepath.Join(root, "happy", "go.mod"), fmt.Sprintf(happyMod, "happy"))
+	empty := t.TempDir()
+	api := New()
+
+	got := collect(t, api, listSession(t, empty, root), false, false)
+	testutils.Assert(t, slices.Equal(got, []string{filepath.Join(root, "happy")}), "got %v", got)
+
+	got = collect(t, api, listSession(t, empty, root), false, true)
+	testutils.Assert(t, slices.Contains(got, filepath.Join(root, "plain")), "all must include plain git repo: %v", got)
+}
+
+func TestCreateIterator(t *testing.T) {
+	var got []int
+	for v := range createIterator([]int{1, 2, 3}) {
+		got = append(got, v)
+	}
+	testutils.Assert(t, slices.Equal(got, []int{1, 2, 3}), "got %v", got)
+
+	got = nil
+	for v := range createIterator([]int{1, 2, 3}) {
+		got = append(got, v)
+		if v == 2 {
+			break
+		}
+	}
+	testutils.Assert(t, slices.Equal(got, []int{1, 2}), "break must stop iteration, got %v", got)
+
+	for range createIterator[int](nil) {
+		t.Fatal("nil slice must yield nothing")
+	}
+}
