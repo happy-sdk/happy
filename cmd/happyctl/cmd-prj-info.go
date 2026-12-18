@@ -25,12 +25,16 @@ func (s *state) cmdProjectInfo() *command.Command {
 			Description: "Print info about current project",
 			Category:    "project",
 		}).
-		Disable(func(sess *session.Context) error {
-			return s.disableUnlessProject()
-		}).
-		Do(func(sess *session.Context, args action.Args) error {
-			return s.doInfo(os.Stdout)
-		})
+		Disable(s.disableInfo).
+		Do(s.runInfo)
+}
+
+func (s *state) disableInfo(sess *session.Context) error {
+	return s.disableUnlessProject()
+}
+
+func (s *state) runInfo(sess *session.Context, args action.Args) error {
+	return s.doInfo(os.Stdout)
 }
 
 func (s *state) doInfo(w io.Writer) error {

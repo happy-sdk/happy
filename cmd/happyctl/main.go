@@ -19,19 +19,34 @@ import (
 	"github.com/happy-sdk/happy/addons/mcp"
 	"github.com/happy-sdk/happy/pkg/branding"
 	"github.com/happy-sdk/happy/sdk/action"
+	"github.com/happy-sdk/happy/sdk/app"
 	"github.com/happy-sdk/happy/sdk/cli"
 	"github.com/happy-sdk/happy/sdk/cli/cmd/config"
 	"github.com/happy-sdk/happy/sdk/session"
 )
 
 func main() {
+	newApp(&state{}).Run()
+}
 
-	brand := branding.New(branding.Info{
-		Name:    "Happy Theme",
-		Slug:    "happy-theme",
-		Version: "v1.0.0",
-	})
-	app := happy.New(&happy.Settings{
+// develSettings returns the settings of the devel addon used by happyctl.
+func develSettings() devel.Settings {
+	return devel.Settings{
+		Projects: projects.Settings{
+			SearchPathIgnore: []string{
+				"**/.Trash*",
+				"**/vendor/*",
+				"**/node_modules/*",
+				"**/tmp/*",
+				"**/.git/*",
+			},
+		},
+	}
+}
+
+// appSettings returns the application settings of happyctl.
+func appSettings() *happy.Settings {
+	return &happy.Settings{
 		Name:           "Happy SDK",
 		Slug:           "happyctl",
 		Description:    "Happy Prototyping Framework and SDK",
@@ -52,36 +67,14 @@ func main() {
 			WithSource: true,
 		},
 		Instance: happy.InstanceSettings{},
-	})
+	}
+}
 
-	app.AddInfo("The Happy CLI is an command-line tool designed to streamline management of Happy SDK-based projects. It simplifies project initialization, configuration, addon management, and release processes for single projects and monorepos. Additionally, it supports defining and running project-wide tasks to enhance development efficiency.")
-
-	app.WithBrand(brand)
-
-	app.WithAddons(
-		devel.Addon(
-			devel.Settings{
-				Projects: projects.Settings{
-					SearchPathIgnore: []string{
-						"**/.Trash*",
-						"**/vendor/*",
-						"**/node_modules/*",
-						"**/tmp/*",
-						"**/.git/*",
-					},
-				},
-			},
-		),
-		l10n.Addon(),
-		mcp.Addon(),
-	)
-
-	app.WithFlags(
-		cli.NewStringFlag("wd", ".", "Working directory"),
-	)
-
-	configCmdCnf := config.DefaultCommandConfig()
-	configCmdCnf.DisableKeys = []string{
+// configCommandConfig returns the configuration of the config command,
+// hiding keys that must not be changed through happyctl.
+func configCommandConfig() config.CommandConfig {
+	cnf := config.DefaultCommandConfig()
+	cnf.DisableKeys = []string{
 		"app.cli.hide_disabled_commands",
 		"app.cli.main_max_args",
 		"app.cli.main_min_args",
@@ -101,35 +94,60 @@ func main() {
 		"app.is_devel",
 		"app.main.exec.x",
 	}
+	return cnf
+}
 
-	s := &state{}
+// newApp builds the happyctl application without running it.
+func newApp(s *state) *app.Main {
+	brand := branding.New(branding.Info{
+		Name:    "Happy Theme",
+		Slug:    "happy-theme",
+		Version: "v1.0.0",
+	})
+	a := happy.New(appSettings())
 
-	app.WithCommands(
+	a.AddInfo("The Happy CLI is an command-line tool designed to streamline management of Happy SDK-based projects. It simplifies project initialization, configuration, addon management, and release processes for single projects and monorepos. Additionally, it supports defining and running project-wide tasks to enhance development efficiency.")
+
+	a.WithBrand(brand)
+
+	a.WithAddons(
+		devel.Addon(develSettings()),
+		l10n.Addon(),
+		mcp.Addon(),
+	)
+
+	a.WithFlags(
+		cli.NewStringFlag("wd", ".", "Working directory"),
+	)
+
+	a.WithCommands(
 		cmdProjects(),
-		config.Command(configCmdCnf),
+		config.Command(configCommandConfig()),
 		s.cmdProjectInfo(),
 		s.cmdProjectLint(),
 		s.cmdProjectRelease(),
 		s.cmdProjectTest(),
 	)
 
-	app.BeforeAlways(func(sess *session.Context, args action.Args) error {
+	a.BeforeAlways(s.beforeAlways)
 
-		if args.Flag("wd").Present() {
-			wd, err := absWorkDir(args.Flag("wd").String())
-			if err != nil {
-				return err
-			}
+	return a
+}
 
-			if err := sess.Opts().Set("app.fs.path.wd", wd); err != nil {
-				return err
-			}
+// beforeAlways applies the --wd flag and discovers the project to work on.
+func (s *state) beforeAlways(sess *session.Context, args action.Args) error {
+	if args.Flag("wd").Present() {
+		wd, err := absWorkDir(args.Flag("wd").String())
+		if err != nil {
+			return err
 		}
 
-		return s.discover(sess, sess.Get("app.fs.path.wd").String())
-	})
+		if err := sess.Opts().Set("app.fs.path.wd", wd); err != nil {
+			return err
+		}
+	}
 
-	app.Run()
+	return s.discover(sess, sess.Get("app.fs.path.wd").String())
 }
 
 type state struct {

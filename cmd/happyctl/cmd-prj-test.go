@@ -17,15 +17,17 @@ func (s *state) disableTest() error {
 	return requireGo()
 }
 
+func (s *state) checkTest(sess *session.Context) error {
+	return s.disableTest()
+}
+
 func (s *state) cmdProjectTest() *command.Command {
 	return command.New("test",
 		command.Config{
 			Description: "Run project tests",
 			Category:    "project",
 		}).
-		Disable(func(sess *session.Context) error {
-			return s.disableTest()
-		}).
+		Disable(s.checkTest).
 		Do(s.doTest)
 }
 

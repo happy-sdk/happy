@@ -20,9 +20,7 @@ func (s *state) cmdProjectRelease() *command.Command {
 			Description: "Release current project",
 			Category:    "project",
 		}).
-		Disable(func(sess *session.Context) error {
-			return s.disableRelease()
-		}).
+		Disable(s.checkRelease).
 		WithFlags(
 			cli.NewBoolFlag("skip-lint", false, "skip running linters"),
 			cli.NewBoolFlag("skip-tests", false, "skip running tests"),
@@ -31,6 +29,10 @@ func (s *state) cmdProjectRelease() *command.Command {
 		).
 		Before(s.beforeRelease).
 		Do(s.doRelease)
+}
+
+func (s *state) checkRelease(sess *session.Context) error {
+	return s.disableRelease()
 }
 
 func (s *state) disableRelease() error {

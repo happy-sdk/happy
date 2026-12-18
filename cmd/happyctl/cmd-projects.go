@@ -43,15 +43,17 @@ func cmdProjectsLs() *command.Command {
 		).
 		AddInfo("Use: (devel.projects.search_paths) to list paths or path patterns for project discovery").
 		AddInfo("Use: (devel.projects.search_path_ignore) configuration option to define path patterns to ignore").
-		Do(func(sess *session.Context, args action.Args) error {
-			api, err := happy.API[*devel.API](sess)
-			if err != nil {
-				return err
-			}
-			return listProjects(os.Stdout, args, func(withSubprojects, all, fresh bool) (iter.Seq[project.DirInfo], error) {
-				return api.Projects().List(sess, withSubprojects, all, fresh)
-			})
-		})
+		Do(runProjectsLs)
+}
+
+func runProjectsLs(sess *session.Context, args action.Args) error {
+	api, err := happy.API[*devel.API](sess)
+	if err != nil {
+		return err
+	}
+	return listProjects(os.Stdout, args, func(withSubprojects, all, fresh bool) (iter.Seq[project.DirInfo], error) {
+		return api.Projects().List(sess, withSubprojects, all, fresh)
+	})
 }
 
 // listProjects reads the ls flags, asks list for the projects and prints them to w.

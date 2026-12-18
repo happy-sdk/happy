@@ -27,15 +27,17 @@ func (s *state) disableLint() error {
 	return nil
 }
 
+func (s *state) checkLint(sess *session.Context) error {
+	return s.disableLint()
+}
+
 func (s *state) cmdProjectLint() *command.Command {
 	return command.New("lint",
 		command.Config{
 			Description: "Lint current project",
 			Category:    "project",
 		}).
-		Disable(func(sess *session.Context) error {
-			return s.disableLint()
-		}).
+		Disable(s.checkLint).
 		Do(s.doLint)
 }
 
