@@ -7,20 +7,20 @@ require (
 	charm.land/bubbletea/v2 v2.4.1
 	charm.land/lipgloss/v2 v2.1.1
 	github.com/goccy/go-yaml v1.19.2
-	github.com/happy-sdk/happy v1.203.1
-	github.com/happy-sdk/happy/lib/changelog v1.100.0
-	github.com/happy-sdk/happy/lib/scm/gitutils v1.101.5
-	github.com/happy-sdk/happy/lib/taskrunner v1.100.3
-	github.com/happy-sdk/happy/lib/workspace v0.1.0
-	github.com/happy-sdk/happy/pkg/devel/goutils v1.100.2
-	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.0
-	github.com/happy-sdk/happy/pkg/fsutils v1.100.2
-	github.com/happy-sdk/happy/pkg/options v1.100.3
-	github.com/happy-sdk/happy/pkg/settings v1.100.5
-	github.com/happy-sdk/happy/pkg/strings/bexp v1.100.0
-	github.com/happy-sdk/happy/pkg/strings/textfmt v1.100.0
-	github.com/happy-sdk/happy/pkg/vars v1.200.3
-	github.com/happy-sdk/happy/pkg/version v1.100.2
+	github.com/happy-sdk/happy v1.300.0
+	github.com/happy-sdk/happy/lib/changelog v1.101.0
+	github.com/happy-sdk/happy/lib/scm/gitutils v1.101.7
+	github.com/happy-sdk/happy/lib/taskrunner v1.100.4
+	github.com/happy-sdk/happy/lib/workspace v0.2.0
+	github.com/happy-sdk/happy/pkg/devel/goutils v1.100.3
+	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1
+	github.com/happy-sdk/happy/pkg/fsutils v1.101.0
+	github.com/happy-sdk/happy/pkg/options v1.200.0
+	github.com/happy-sdk/happy/pkg/settings v1.100.6
+	github.com/happy-sdk/happy/pkg/strings/bexp v1.100.1
+	github.com/happy-sdk/happy/pkg/strings/textfmt v1.100.1
+	github.com/happy-sdk/happy/pkg/vars v1.200.4
+	github.com/happy-sdk/happy/pkg/version v1.100.3
 	golang.org/x/mod v0.44.0
 	golang.org/x/term v0.49.0
 )
@@ -46,12 +46,12 @@ require (
 	github.com/go-git/go-billy/v6 v6.0.0-beta.1 // indirect
 	github.com/go-git/go-git/v6 v6.0.0-beta.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/happy-sdk/happy/pkg/bitutils v1.100.0 // indirect
-	github.com/happy-sdk/happy/pkg/i18n v1.200.3 // indirect
-	github.com/happy-sdk/happy/pkg/logging v1.100.1 // indirect
-	github.com/happy-sdk/happy/pkg/networking v1.100.0 // indirect
-	github.com/happy-sdk/happy/pkg/scheduling/cron v1.100.0 // indirect
-	github.com/happy-sdk/happy/pkg/strings/slug v1.100.0 // indirect
+	github.com/happy-sdk/happy/pkg/bitutils v1.100.1 // indirect
+	github.com/happy-sdk/happy/pkg/i18n v1.200.4 // indirect
+	github.com/happy-sdk/happy/pkg/logging v1.100.2 // indirect
+	github.com/happy-sdk/happy/pkg/networking v1.100.1 // indirect
+	github.com/happy-sdk/happy/pkg/scheduling/cron v1.101.0 // indirect
+	github.com/happy-sdk/happy/pkg/strings/slug v1.100.1 // indirect
 	github.com/kevinburke/ssh_config v1.6.0 // indirect
 	github.com/lucasb-eyer/go-colorful v1.4.1 // indirect
 	github.com/mattn/go-runewidth v0.0.33 // indirect
