@@ -26,10 +26,20 @@ func (d *Document) renderMarkdown(o renderOptions) ([]byte, error) {
 	return d.renderMarkdownDefault(), nil
 }
 
+// markdownScope returns the bold "scope: " prefix for an entry, or "" when
+// the entry has no scope.
+func markdownScope(e Entry) string {
+	if e.Typ.Scope == "" {
+		return ""
+	}
+	return "**" + e.Typ.Scope + ":** "
+}
+
 // renderMarkdownDefault is the built-in Markdown template: a top-level
 // title heading followed by one "### <section title>" heading per section,
 // with a bulleted "**Breaking Changes**" list (if any) followed by a
-// bulleted "**Changes**" list (if any).
+// bulleted "**Changes**" list (if any). Each entry shows its short hash, its
+// scope in bold when it has one, and its subject; the commit type is not shown.
 func (d *Document) renderMarkdownDefault() []byte {
 	var b strings.Builder
 
@@ -43,13 +53,13 @@ func (d *Document) renderMarkdownDefault() []byte {
 		if breaking := s.Release.Breaking(); len(breaking) > 0 {
 			b.WriteString("\n**Breaking Changes**\n")
 			for _, e := range breaking {
-				fmt.Fprintf(&b, "* %s %s\n", e.ShortHash, e.Subject)
+				fmt.Fprintf(&b, "* %s %s%s\n", e.ShortHash, markdownScope(e), e.Subject)
 			}
 		}
 		if changes := s.Release.Entries(); len(changes) > 0 {
 			b.WriteString("\n**Changes**\n")
 			for _, e := range changes {
-				fmt.Fprintf(&b, "* %s %s\n", e.ShortHash, e.Subject)
+				fmt.Fprintf(&b, "* %s %s%s\n", e.ShortHash, markdownScope(e), e.Subject)
 			}
 		}
 	}

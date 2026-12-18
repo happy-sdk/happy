@@ -41,14 +41,14 @@ code{background:#f4f4f4;padding:.1rem .3rem;border-radius:3px}
 {{if .Release.Breaking}}
 <h3>Breaking Changes</h3>
 <ul>
-{{range .Release.Breaking}}<li><code>{{.ShortHash}}</code> {{.Subject}}</li>
+{{range .Release.Breaking}}<li><code>{{.ShortHash}}</code> {{if .Typ.Scope}}<strong>{{.Typ.Scope}}:</strong> {{end}}{{.Subject}}</li>
 {{end}}
 </ul>
 {{end}}
 {{if .Release.Entries}}
 <h3>Changes</h3>
 <ul>
-{{range .Release.Entries}}<li><code>{{.ShortHash}}</code> {{.Subject}}</li>
+{{range .Release.Entries}}<li><code>{{.ShortHash}}</code> {{if .Typ.Scope}}<strong>{{.Typ.Scope}}:</strong> {{end}}{{.Subject}}</li>
 {{end}}
 </ul>
 {{end}}

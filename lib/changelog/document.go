@@ -8,6 +8,13 @@
 // composes one or more titled Releases into a renderable unit, and can be
 // rendered as Markdown, static HTML, JSON (with an accompanying JSON
 // Schema), or PDF.
+//
+// The default Markdown, HTML and PDF output lists each entry as its short
+// hash, its conventional-commit scope when it has one (bold in Markdown and
+// HTML), and its subject, e.g. "* abc1234 **api:** add x". The commit type is
+// not shown by default (entries are already grouped into breaking changes and
+// changes); it and the scope are always available to custom templates as
+// .Typ.Typ and .Typ.Scope, and in JSON output as "type" and "scope".
 package changelog
 
 // Section is a titled Release within a Document, e.g. "github.com/happy-sdk/happy@v1.2.0".

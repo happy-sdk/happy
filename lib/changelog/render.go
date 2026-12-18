@@ -30,7 +30,9 @@ func WithTemplate(src string) RenderOption {
 	return func(o *renderOptions) { o.template = src }
 }
 
-// Render produces the document in the requested Format.
+// Render produces the document in the requested Format. The default
+// Markdown, HTML and PDF output shows each entry's short hash, scope (if any)
+// and subject; see the package documentation.
 func (d *Document) Render(format Format, opts ...RenderOption) ([]byte, error) {
 	var o renderOptions
 	for _, opt := range opts {

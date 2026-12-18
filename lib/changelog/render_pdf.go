@@ -36,6 +36,14 @@ func pdfTextTranslator(pdf *fpdf.Fpdf) func(string) string {
 	}
 }
 
+// pdfEntryLine formats an entry as "- <hash> [<scope>: ]<subject>".
+func pdfEntryLine(e Entry) string {
+	if e.Typ.Scope == "" {
+		return fmt.Sprintf("- %s %s", e.ShortHash, e.Subject)
+	}
+	return fmt.Sprintf("- %s %s: %s", e.ShortHash, e.Typ.Scope, e.Subject)
+}
+
 func (d *Document) renderPDF() ([]byte, error) {
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.SetTitle(d.Title, true)
@@ -61,7 +69,7 @@ func (d *Document) renderPDF() ([]byte, error) {
 			pdf.CellFormat(0, 6, "Breaking Changes", "", 1, "L", false, 0, "")
 			pdf.SetFont("Helvetica", "", 10)
 			for _, e := range breaking {
-				pdf.MultiCell(0, 5, tr(fmt.Sprintf("- %s %s", e.ShortHash, e.Subject)), "", "L", false)
+				pdf.MultiCell(0, 5, tr(pdfEntryLine(e)), "", "L", false)
 			}
 			pdf.Ln(2)
 		}
@@ -71,7 +79,7 @@ func (d *Document) renderPDF() ([]byte, error) {
 			pdf.CellFormat(0, 6, "Changes", "", 1, "L", false, 0, "")
 			pdf.SetFont("Helvetica", "", 10)
 			for _, e := range changes {
-				pdf.MultiCell(0, 5, tr(fmt.Sprintf("- %s %s", e.ShortHash, e.Subject)), "", "L", false)
+				pdf.MultiCell(0, 5, tr(pdfEntryLine(e)), "", "L", false)
 			}
 		}
 
