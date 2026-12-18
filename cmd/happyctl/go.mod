@@ -3,10 +3,10 @@ module github.com/happy-sdk/happy/cmd/happyctl
 go 1.27.0
 
 require (
-	github.com/happy-sdk/happy v1.300.0
-	github.com/happy-sdk/happy/addons/devel v1.104.1
-	github.com/happy-sdk/happy/addons/l10n v0.1.9
-	github.com/happy-sdk/happy/addons/mcp v0.2.0
+	github.com/happy-sdk/happy v1.300.1
+	github.com/happy-sdk/happy/addons/devel v1.104.2
+	github.com/happy-sdk/happy/addons/l10n v0.1.10
+	github.com/happy-sdk/happy/addons/mcp v0.2.1
 	github.com/happy-sdk/happy/pkg/branding v1.100.1
 	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1
 	github.com/happy-sdk/happy/pkg/strings/textfmt v1.100.1
@@ -40,8 +40,8 @@ require (
 	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/google/jsonschema-go v0.4.4 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/happy-sdk/happy/lib/changelog v1.101.0 // indirect
-	github.com/happy-sdk/happy/lib/scm/gitutils v1.101.7 // indirect
+	github.com/happy-sdk/happy/lib/changelog v1.101.1 // indirect
+	github.com/happy-sdk/happy/lib/scm/gitutils v1.101.8 // indirect
 	github.com/happy-sdk/happy/lib/taskrunner v1.100.5 // indirect
 	github.com/happy-sdk/happy/lib/workspace v0.2.0 // indirect
 	github.com/happy-sdk/happy/pkg/bitutils v1.100.1 // indirect
