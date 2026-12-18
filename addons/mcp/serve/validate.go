@@ -5,12 +5,12 @@
 package serve
 
 import (
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/happy-sdk/happy/addons/mcp/discovery"
 )
 
 // inputValidator checks call arguments against a tool's declared input schema
@@ -23,15 +23,7 @@ type inputValidator struct {
 }
 
 func newInputValidator(schema map[string]any) (*inputValidator, error) {
-	data, err := json.Marshal(schema)
-	if err != nil {
-		return nil, err
-	}
-	var s jsonschema.Schema
-	if err := json.Unmarshal(data, &s); err != nil {
-		return nil, err
-	}
-	rs, err := s.Resolve(nil)
+	rs, err := discovery.ResolveSchema(schema)
 	if err != nil {
 		return nil, err
 	}

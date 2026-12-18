@@ -55,7 +55,10 @@ happyctl mcp doctor
 `doctor` matters more than it looks. A federated server fails invisibly: a
 repository whose manifest has a typo silently contributes nothing, and the only
 symptom is a tool that is not there. `doctor` names the file and the reason,
-and exits non-zero so it works as a check.
+and exits non-zero so it works as a check. It also catches mistakes that
+would otherwise only show up later: a tool whose input schema does not compile
+(for example an invalid `pattern`), and a `{{ .name }}` placeholder in
+`command`, `cwd` or `args` that is not a declared input.
 
 ---
 

@@ -119,8 +119,8 @@ func TestArrayItemsLeadingDash(t *testing.T) {
 	}
 }
 
-func TestInvalidInputSchemaIsSkipped(t *testing.T) {
-	session, logs := logServer(t, `version: "1"
+func TestInvalidInputSchemaWithholdsRepo(t *testing.T) {
+	session, _ := logServer(t, `version: "1"
 namespace: t
 tools:
   - name: broken
@@ -147,15 +147,9 @@ tools:
 		names[tool.Name] = true
 	}
 	testutils.Assert(t, !names["t__broken"], "tool with invalid schema was registered")
-	testutils.Assert(t, names["t__fine"], "valid sibling tool was not registered")
-
-	var skipped bool
-	for _, l := range logs() {
-		if strings.Contains(l, "skipping t__broken: invalid input schema") {
-			skipped = true
-		}
-	}
-	testutils.Assert(t, skipped, "no skip message in logs: %v", logs())
+	// The schema is reported as a manifest issue at load time, so the whole
+	// repository is withheld like any other manifest issue.
+	testutils.Assert(t, !names["t__fine"], "repository with a manifest issue served a tool")
 
 	_, err = session.CallTool(t.Context(), &mcp.CallToolParams{Name: "t__broken"})
 	testutils.Assert(t, err != nil, "calling an unregistered tool succeeded")

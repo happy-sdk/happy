@@ -245,3 +245,74 @@ func TestParseSkillUnreadable(t *testing.T) {
 	testutils.Error(t, err)
 	testutils.Assert(t, os.IsNotExist(err) || strings.Contains(err.Error(), "no such file"), "err: %v", err)
 }
+
+func toolManifest(tool string) string {
+	return "version: \"1\"\nnamespace: demo\ntools:\n" + tool
+}
+
+func TestLoadReportsUncompilableInputSchema(t *testing.T) {
+	ws, _ := repoFixture(t, "a", map[string]string{".happy/mcp.yaml": toolManifest(`
+  - name: find
+    description: Find things.
+    input:
+      type: object
+      properties:
+        a: {type: string, pattern: "("}
+    exec:
+      command: ["echo", "{{ .a }}"]
+`)})
+	r := loadByName(t, ws)["a"]
+
+	if !testutils.Equal(t, 1, len(r.Issues), "issues: %v", r.Issues) {
+		return
+	}
+	testutils.ContainsString(t, r.Issues[0].Message, "find")
+	testutils.ContainsString(t, r.Issues[0].Message, "input schema")
+	testutils.Assert(t, !r.Usable())
+}
+
+func TestLoadReportsUndeclaredPlaceholder(t *testing.T) {
+	for name, exec := range map[string]string{
+		"command": `command: ["echo", "{{ .typo }}"]`,
+		"cwd":     "command: [\"echo\"]\n      cwd: \"{{ .typo }}\"",
+		"args":    "command: [\"echo\"]\n      args:\n        - if: \"{{ .typo }}\"\n          add: [\"-x\"]",
+		"add":     "command: [\"echo\"]\n      args:\n        - if: \"{{ .a }}\"\n          add: [\"{{ .typo }}\"]",
+	} {
+		t.Run(name, func(t *testing.T) {
+			ws, _ := repoFixture(t, "a", map[string]string{".happy/mcp.yaml": toolManifest(`
+  - name: find
+    description: Find things.
+    input:
+      type: object
+      properties:
+        a: {type: string}
+    exec:
+      ` + exec + "\n")})
+			r := loadByName(t, ws)["a"]
+
+			if !testutils.Equal(t, 1, len(r.Issues), "issues: %v", r.Issues) {
+				return
+			}
+			testutils.ContainsString(t, r.Issues[0].Message, "typo")
+			testutils.Assert(t, !r.Usable())
+		})
+	}
+}
+
+func TestLoadAcceptsDeclaredPlaceholders(t *testing.T) {
+	ws, _ := repoFixture(t, "a", map[string]string{".happy/mcp.yaml": toolManifest(`
+  - name: find
+    description: Find things.
+    input:
+      type: object
+      properties:
+        a: {type: string, pattern: "^x"}
+    exec:
+      command: ["echo", "{{ .a }}"]
+      args:
+        - if: "{{ .a }}"
+          add: ["{{ .a }}"]
+`)})
+	r := loadByName(t, ws)["a"]
+	testutils.Equal(t, 0, len(r.Issues), "issues: %v", r.Issues)
+}

@@ -50,6 +50,16 @@ const MaxOutput = 1 << 20 // 1 MiB
 // placeholder matches {{ .field }} with optional surrounding spaces.
 var placeholder = regexp.MustCompile(`\{\{\s*\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}`)
 
+// Placeholders returns the input names referenced by {{ .name }} in s, in
+// order of appearance.
+func Placeholders(s string) []string {
+	var names []string
+	for _, m := range placeholder.FindAllStringSubmatch(s, -1) {
+		names = append(names, m[1])
+	}
+	return names
+}
+
 // Request is one command to run on behalf of a declarative tool.
 type Request struct {
 	// RepoDir is the repository root. Everything must resolve inside it.

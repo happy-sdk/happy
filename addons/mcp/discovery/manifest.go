@@ -5,12 +5,15 @@
 package discovery
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"regexp"
 	"time"
 
 	"github.com/goccy/go-yaml"
+	"github.com/google/jsonschema-go/jsonschema"
+	xexec "github.com/happy-sdk/happy/addons/mcp/exec"
 )
 
 // ManifestVersion is the only .happy/mcp.yaml schema version understood.
@@ -157,7 +160,51 @@ func validateTool(t Tool) error {
 	default:
 		return fmt.Errorf("tool %q has output %q, want \"text\" or \"json\"", t.Name, t.Output)
 	}
+	if _, err := ResolveSchema(t.InputSchema()); err != nil {
+		return fmt.Errorf("tool %q has an invalid input schema: %w", t.Name, err)
+	}
+	declared := t.DeclaredInputs()
+	check := func(where, s string) error {
+		for _, name := range xexec.Placeholders(s) {
+			if !declared[name] {
+				return fmt.Errorf("tool %q: %s uses {{ .%s }}, which is not a declared input", t.Name, where, name)
+			}
+		}
+		return nil
+	}
+	for _, c := range t.Exec.Command {
+		if err := check("exec.command", c); err != nil {
+			return err
+		}
+	}
+	if err := check("exec.cwd", t.Exec.Cwd); err != nil {
+		return err
+	}
+	for _, rule := range t.Exec.Args {
+		if err := check("exec.args if", rule.If); err != nil {
+			return err
+		}
+		for _, a := range rule.Add {
+			if err := check("exec.args add", a); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
+}
+
+// ResolveSchema compiles a tool input schema. It is shared with the server so
+// that what loads is exactly what can later be served.
+func ResolveSchema(schema map[string]any) (*jsonschema.Resolved, error) {
+	data, err := json.Marshal(schema)
+	if err != nil {
+		return nil, err
+	}
+	var s jsonschema.Schema
+	if err := json.Unmarshal(data, &s); err != nil {
+		return nil, err
+	}
+	return s.Resolve(nil)
 }
 
 // DeclaredInputs is the set of input names the tool's schema declares.
