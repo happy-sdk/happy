@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/go-git/go-git/v6 v6.0.0-beta.2
-	github.com/happy-sdk/happy v1.300.0
+	github.com/happy-sdk/happy v1.300.1
 	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1
 	github.com/happy-sdk/happy/pkg/settings v1.100.6
 )
