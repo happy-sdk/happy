@@ -1,5 +1,80 @@
+# .happy.yaml - project configuration read by happyctl and the Happy addons.
+#
+# This file is both the configuration of the happy monorepo and the reference
+# for every supported key. Uncommented keys are what this repository sets.
+# Commented keys show the built-in default as "# key: <default>"; uncomment and
+# change one to override it. Values noted as "detected" are resolved at runtime
+# when the key is not set.
+#
+# Inspect the resolved configuration with: happyctl info
+
+# Schema version of this file.
 version: "1"
 
+# Project-relative paths skipped by tooling such as lint and test.
+# Default: none.
+ignore:
+  - pkg/logging/internal/bench
+
+# Coding-agent integration. See
+# https://github.com/happy-sdk/.github/blob/main/spec/agent-manifest.md
+# agent:
+#   # Expose the repository's agent files. Default: true.
+#   enabled: true
+#   # Repository-specific agent instructions (Markdown).
+#   instructions: .happy/AGENTS.md
+#   # Directory of <name>/SKILL.md procedures.
+#   skills: .happy/skills
+#   # Tools the repository exposes (MCP declaration).
+#   mcp: .happy/mcp.yaml
+
+# Changelog generation by the releaser.
+# changelog:
+#   # Set to true to skip generating a changelog on release. Default: false.
+#   disabled: false
+
+# Dependency maintenance.
+deps:
+  go:
+    # Go modules always updated to their latest version. Default: none.
+    latest:
+      - charm.land/bubbles/v2
+      - charm.land/bubbletea/v2
+      - charm.land/lipgloss/v2
+      - github.com/fsnotify/fsnotify
+      - codeberg.org/go-pdf/fpdf
+      - github.com/go-git/go-git/v6
+
+# Git settings used when committing and releasing.
+git:
+  author:
+    email: hello@happy-sdk.dev
+    name: The Happy Authors
+  # Branch releases are made from. Default: main.
+  branch: main
+  # committer:
+  #   # Default: detected from the git configuration.
+  #   email: committer@example.com
+  #   name: Committer Name
+  remote:
+    # Default: origin.
+    # name: origin
+    url: git@github.com:happy-sdk/happy.git
+
+# Linting.
+# linter:
+#   # Default: true when golangci-lint is detected.
+#   enabled: true
+#   golangci-lint:
+#     # Default: true when golangci-lint is detected.
+#     enabled: true
+#     # Default: detected from PATH.
+#     path: /usr/bin/golangci-lint
+#     # Linters passed to golangci-lint --disable. Meant for temporary
+#     # workarounds, not permanent policy. Default: none.
+#     disable: []
+
+# Release pipeline.
 releaser:
   enabled: true
   bump:
@@ -9,26 +84,18 @@ releaser:
     # guaranteed within a block of 100 minor versions, and crossing into the
     # next block is the signal that the minimum Go version or breaking
     # changes may follow.
+    # Component bumped: "major" (default) or "minor".
     kind: minor
+    # How far it advances: "single" (+1, default), "hundred" or "thousand".
     strategy: hundred
+  # Working/build directory, relative to the project root.
+  # dist: .happy/build
+  # verify:
+  #   # Rebuild and retest released modules with go.work disabled after
+  #   # tagging. Default: true.
+  #   enabled: true
 
-deps:
-  go:
-    latest:
-      - charm.land/bubbles/v2
-      - charm.land/bubbletea/v2
-      - charm.land/lipgloss/v2
-      - github.com/fsnotify/fsnotify
-      - codeberg.org/go-pdf/fpdf
-      - github.com/go-git/go-git/v6
-
-git:
-  author:
-    email: hello@happy-sdk.dev
-    name: The Happy Authors
-  branch: main
-  remote:
-    url: git@github.com:happy-sdk/happy.git
-
-ignore:
-  - pkg/logging/internal/bench
+# Tests.
+# tests:
+#   # Default: true when the go binary is detected.
+#   enabled: true
