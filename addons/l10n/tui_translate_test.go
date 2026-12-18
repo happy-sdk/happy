@@ -6,6 +6,9 @@ package l10n
 
 import (
 	"fmt"
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -327,5 +330,113 @@ func TestBuildInspectContentNoEntry(t *testing.T) {
 	})
 	if !strings.Contains(strings.ToLower(content), "nothing to inspect") {
 		t.Errorf("expected a placeholder message when there's nothing to inspect, got:\n%s", content)
+	}
+}
+
+func TestTranslateModelRefreshWorklistClearsErrorOnSuccess(t *testing.T) {
+	sess, cleanup := newTestSessionInModule(t, "github.com/happy-sdk/translaterefresherrtest")
+	defer cleanup()
+	ensureI18nInitialized(t)
+
+	m := newTranslateModel(sess, language.French, false)
+	if m.errMsg != "" {
+		t.Fatalf("unexpected initial error: %q", m.errMsg)
+	}
+
+	gomod := filepath.Join(sess.Opts().Get("app.fs.path.wd").String(), "go.mod")
+	good, err := os.ReadFile(gomod)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	if !testutils.NoError(t, os.Remove(gomod)) {
+		return
+	}
+
+	m.cursor = 3
+	m.refreshWorklist()
+	if m.errMsg == "" {
+		t.Fatal("expected errMsg to be set while go.mod is unreadable")
+	}
+	if m.cursor != 0 {
+		t.Errorf("expected cursor reset on error, got %d", m.cursor)
+	}
+	if !strings.Contains(m.View().Content, "error:") {
+		t.Error("expected View to show the error")
+	}
+
+	if !testutils.NoError(t, os.WriteFile(gomod, good, 0644)) {
+		return
+	}
+	m.refreshWorklist()
+	if m.errMsg != "" {
+		t.Errorf("expected errMsg cleared after successful refresh, got %q", m.errMsg)
+	}
+	if strings.Contains(m.View().Content, "error:") {
+		t.Errorf("View must not show a stale error, got:\n%s", m.View().Content)
+	}
+}
+
+func TestTranslateModelUpdateNavigationAndDepsToggle(t *testing.T) {
+	sess, cleanup := newTestSessionInModule(t, "github.com/happy-sdk/translatenavtest",
+		"github.com/some/navdependency v1.0.0",
+	)
+	defer cleanup()
+	ensureI18nInitialized(t)
+
+	nonce := time.Now().UnixNano()
+	depKey := fmt.Sprintf("com.github.some.navdependency.unique.dep%d", nonce)
+	if err := i18n.RegisterTranslation(language.English, depKey, "Dep"); !testutils.NoError(t, err) {
+		return
+	}
+	for i := 0; i < 3; i++ {
+		key := fmt.Sprintf("com.github.happy-sdk.translatenavtest.unique.k%d.%d", nonce, i)
+		if err := i18n.RegisterTranslation(language.English, key, "App"); !testutils.NoError(t, err) {
+			return
+		}
+	}
+
+	m := newTranslateModel(sess, language.French, false)
+	n := len(m.worklist)
+	if n < 3 {
+		t.Fatalf("expected at least 3 worklist entries, got %d", n)
+	}
+	if containsEntryKey(m.worklist, depKey) {
+		t.Fatal("dependency key must be hidden without deps")
+	}
+
+	ctrl := func(r rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: r, Mod: tea.ModCtrl} }
+
+	m, _ = m.Update(ctrl('n'))
+	if m.cursor != 1 {
+		t.Errorf("ctrl+n: cursor = %d, want 1", m.cursor)
+	}
+	m, _ = m.Update(ctrl('p'))
+	m, _ = m.Update(ctrl('p'))
+	if m.cursor != n-1 {
+		t.Errorf("ctrl+p from 0 should wrap to %d, got %d", n-1, m.cursor)
+	}
+	m, _ = m.Update(ctrl('n'))
+	if m.cursor != 0 {
+		t.Errorf("ctrl+n from last should wrap to 0, got %d", m.cursor)
+	}
+
+	m, _ = m.Update(ctrl('d'))
+	if !m.withDeps {
+		t.Error("ctrl+d should enable withDeps")
+	}
+	if !containsEntryKey(m.worklist, depKey) {
+		t.Error("ctrl+d should add dependency keys to the worklist")
+	}
+	m, _ = m.Update(ctrl('d'))
+	if m.withDeps || containsEntryKey(m.worklist, depKey) {
+		t.Error("second ctrl+d should hide dependency keys again")
+	}
+
+	// esc with an active jump returns to the worklist and clears any error.
+	m.jumpToKey(depKey)
+	m.errMsg = "stale"
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.manualEntry != nil || m.errMsg != "" {
+		t.Errorf("esc should clear manualEntry and errMsg, got %v %q", m.manualEntry, m.errMsg)
 	}
 }

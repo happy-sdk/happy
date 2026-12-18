@@ -129,8 +129,10 @@ func (m *translateModel) refreshWorklist() {
 	if err != nil {
 		m.errMsg = err.Error()
 		m.worklist = nil
+		m.cursor = 0
 		return
 	}
+	m.errMsg = ""
 	m.worklist = items
 	if m.cursor >= len(m.worklist) {
 		m.cursor = 0
