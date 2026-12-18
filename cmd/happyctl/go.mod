@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/happy-sdk/happy v1.300.0
-	github.com/happy-sdk/happy/addons/devel v1.104.0
+	github.com/happy-sdk/happy/addons/devel v1.104.1
 	github.com/happy-sdk/happy/addons/l10n v0.1.9
 	github.com/happy-sdk/happy/addons/mcp v0.2.0
 	github.com/happy-sdk/happy/pkg/branding v1.100.1
@@ -42,7 +42,7 @@ require (
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/happy-sdk/happy/lib/changelog v1.101.0 // indirect
 	github.com/happy-sdk/happy/lib/scm/gitutils v1.101.7 // indirect
-	github.com/happy-sdk/happy/lib/taskrunner v1.100.4 // indirect
+	github.com/happy-sdk/happy/lib/taskrunner v1.100.5 // indirect
 	github.com/happy-sdk/happy/lib/workspace v0.2.0 // indirect
 	github.com/happy-sdk/happy/pkg/bitutils v1.100.1 // indirect
 	github.com/happy-sdk/happy/pkg/bytesize v1.100.1 // indirect
