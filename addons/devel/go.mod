@@ -7,9 +7,9 @@ require (
 	charm.land/bubbletea/v2 v2.4.1
 	charm.land/lipgloss/v2 v2.1.1
 	github.com/goccy/go-yaml v1.19.2
-	github.com/happy-sdk/happy v1.300.0
-	github.com/happy-sdk/happy/lib/changelog v1.101.0
-	github.com/happy-sdk/happy/lib/scm/gitutils v1.101.7
+	github.com/happy-sdk/happy v1.300.1
+	github.com/happy-sdk/happy/lib/changelog v1.101.1
+	github.com/happy-sdk/happy/lib/scm/gitutils v1.101.8
 	github.com/happy-sdk/happy/lib/taskrunner v1.100.5
 	github.com/happy-sdk/happy/lib/workspace v0.2.0
 	github.com/happy-sdk/happy/pkg/devel/goutils v1.100.3
@@ -47,11 +47,14 @@ require (
 	github.com/go-git/go-git/v6 v6.0.0-beta.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/happy-sdk/happy/pkg/bitutils v1.100.1 // indirect
+	github.com/happy-sdk/happy/pkg/branding v1.100.1 // indirect
+	github.com/happy-sdk/happy/pkg/bytesize v1.100.1 // indirect
 	github.com/happy-sdk/happy/pkg/i18n v1.200.4 // indirect
 	github.com/happy-sdk/happy/pkg/logging v1.100.2 // indirect
 	github.com/happy-sdk/happy/pkg/networking v1.100.1 // indirect
 	github.com/happy-sdk/happy/pkg/scheduling/cron v1.101.0 // indirect
 	github.com/happy-sdk/happy/pkg/strings/slug v1.100.1 // indirect
+	github.com/happy-sdk/happy/pkg/tui v1.100.1 // indirect
 	github.com/kevinburke/ssh_config v1.6.0 // indirect
 	github.com/lucasb-eyer/go-colorful v1.4.1 // indirect
 	github.com/mattn/go-runewidth v0.0.33 // indirect
