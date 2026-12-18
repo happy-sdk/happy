@@ -19,6 +19,9 @@ import (
 	"github.com/happy-sdk/happy/sdk/session"
 )
 
+// Error is the sentinel wrapped by every error this package returns from a
+// failed git operation; test for it with errors.Is. The underlying cause
+// (usually the failed git command) is wrapped alongside it.
 var Error = errors.New("gitutils")
 
 // execRaw and execRun are indirection points so tests can substitute a fake
@@ -128,6 +131,11 @@ func CurrentBranch(sess *session.Context, wd string) (string, error) {
 	return name, nil
 }
 
+// CurrentRemote returns the name and URL of the remote that the checked out
+// branch tracks. It needs an upstream configured for the branch (see
+// `git rev-parse --abbrev-ref @{u}`) and fails with an error wrapping Error
+// when there is none, when HEAD is detached, or when git cannot resolve the
+// remote or its URL. Remote names containing slashes are supported.
 func CurrentRemote(sess *session.Context, wd string) (name, url string, err error) {
 	// Get remote name
 	remoteNameCmd := exec.Command("git", "rev-parse", "--abbrev-ref", "@{u}")
@@ -260,6 +268,12 @@ func tagRefMatches(output, tag string) bool {
 	return false
 }
 
+// Commit stages and commits the changes under the paths in arg, relative to
+// wd; with no paths it uses ".". It returns nil without committing when
+// `git status --porcelain` reports those paths clean. Only arg is staged and
+// committed, so other dirty or already staged files stay out of the commit.
+// The commit carries a Signed-off-by trailer (git commit -s). Failures of
+// git status, add or commit are returned wrapping Error.
 func Commit(sess *session.Context, wd string, arg []string, commitMsg string) error {
 	// Scope everything to arg so unrelated changes (dirty or already staged)
 	// neither trigger nor join the commit.
@@ -311,6 +325,10 @@ func Clone(sess *session.Context, remote, dir string) error {
 	return nil
 }
 
+// Tag creates the annotated, GPG-signed tag (git tag -s) with message at HEAD
+// in wd. It does not push the tag. Signing needs a configured signing key
+// (user.signingkey or a default key), so Tag fails with an error wrapping
+// Error when none is available or when the tag already exists.
 func Tag(sess *session.Context, wd, tag, message string) error {
 	gitTag := exec.Command("git", "tag", "-s", "-m", message, "--", tag)
 	gitTag.Dir = wd
