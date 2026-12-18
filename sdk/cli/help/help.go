@@ -6,7 +6,6 @@ package help
 
 import (
 	"fmt"
-	"maps"
 	"regexp"
 	"sort"
 	"strings"
@@ -110,7 +109,9 @@ func (h *Help) AddCommandFlags(flags []varflag.Flag) {
 	}
 }
 func (h *Help) AddCategoryDescriptions(catdescs map[string]string) {
-	maps.Copy(catdescs, h.catdesc)
+	for cat, desc := range catdescs {
+		h.catdesc[strings.ToLower(cat)] = desc
+	}
 }
 
 func (h *Help) Print() error {

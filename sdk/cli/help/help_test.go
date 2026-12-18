@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/vars/varflag"
 )
 
@@ -255,4 +256,22 @@ func TestPrintMinimal(t *testing.T) {
 	if !strings.Contains(out, "Minimal") {
 		t.Errorf("expected output to contain %q, got:\n%s", "Minimal", out)
 	}
+}
+
+func TestPrintCategoryDescription(t *testing.T) {
+	h := New(Info{Name: "App"}, Style{})
+	descs := map[string]string{"tools": "Tool commands"}
+	h.AddCategoryDescriptions(descs)
+	h.AddCommand("tools", "build", "builds the project")
+
+	var printErr error
+	out := captureStdout(t, func() {
+		printErr = h.Print()
+	})
+	if !testutils.NoError(t, printErr) {
+		return
+	}
+	testutils.ContainsString(t, out, "Tool commands", "category description must be printed")
+	testutils.Equal(t, 1, len(descs), "caller's map must not be mutated")
+	testutils.Equal(t, "Tool commands", descs["tools"], "caller's map must not be mutated")
 }
