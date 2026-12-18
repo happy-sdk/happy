@@ -54,7 +54,7 @@ For non-file readers, use TailReader:
 The parameter 'n' controls how many recent lines to read initially:
   - n > 0: Read the last n lines initially, then stream new lines
   - n = 0: Read the last 10 lines initially (default), then stream new lines
-  - n = -1: Skip initial lines, only stream new lines as they're written
+  - n < 0 (use -1): Skip initial lines, only stream new lines as they're written
 
 For TailFile, n = -1 seeks to the end of the file and streams only data appended
 afterwards. For TailReader with an io.ReadSeeker, n = -1 likewise seeks to the end
@@ -70,11 +70,10 @@ The iterators work seamlessly with Go's standard library functions:
 	lines := slices.Collect(tail.TailLines(ctx, "app.log", 5))
 
 	// Filter lines while tailing
-	errorLines := slices.Filter(tail.TailLines(ctx, "app.log", -1), func(line string) bool {
-		return strings.Contains(line, "ERROR")
-	})
-	for line := range errorLines {
-		alert(line)
+	for line := range tail.TailLines(ctx, "app.log", -1) {
+		if strings.Contains(line, "ERROR") {
+			alert(line)
+		}
 	}
 
 # Context Cancellation
@@ -97,7 +96,11 @@ TailReader on a reader that is blocked waiting for data (see TailReader):
 
 The package is designed for efficiency:
   - Uses buffered I/O for reading
-  - Implements debouncing for rapid file writes (10ms)
+  - Debounces rapid file writes: a write event within 10ms of the previous
+    read does not read at once but arms a timer, so one trailing read still
+    happens when the window elapses and no data is left unread
+  - Lines are limited to the maximum buffer size (1 MiB by default, see
+    SetBufferSizes); a longer line makes streaming fail with bufio.ErrTooLong
   - Efficiently seeks backward to read last N lines from large files
   - Memory usage scales with the number of initial lines requested, not file size
   - Pull-based iteration provides natural backpressure
@@ -123,8 +126,12 @@ Errors can be handled in two ways:
 # Supported Platforms
 
 The package works on all platforms supported by Go, with file rotation detection
-using the fsnotify package. File birth time detection may have varying accuracy
-depending on the filesystem and platform.
+using the fsnotify package. Rotation relies on fsnotify Rename and Remove
+events. On Linux, removing a file that is still open produces only a Chmod
+event (the link count changed); TailFile then checks whether the path still
+refers to the open file and treats a missing or different file as rotation.
+Delivery of events varies with the filesystem; network filesystems may not
+report changes made by other hosts.
 */
 package tail
 
