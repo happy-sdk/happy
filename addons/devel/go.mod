@@ -10,7 +10,7 @@ require (
 	github.com/happy-sdk/happy v1.300.0
 	github.com/happy-sdk/happy/lib/changelog v1.101.0
 	github.com/happy-sdk/happy/lib/scm/gitutils v1.101.7
-	github.com/happy-sdk/happy/lib/taskrunner v1.100.4
+	github.com/happy-sdk/happy/lib/taskrunner v1.100.5
 	github.com/happy-sdk/happy/lib/workspace v0.2.0
 	github.com/happy-sdk/happy/pkg/devel/goutils v1.100.3
 	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1
