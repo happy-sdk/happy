@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/goccy/go-yaml"
 	"github.com/happy-sdk/happy/addons/devel/pkg/gomodule"
 	"github.com/happy-sdk/happy/lib/scm/gitutils"
 	"github.com/happy-sdk/happy/pkg/devel/goutils"
@@ -21,6 +20,7 @@ import (
 	"github.com/happy-sdk/happy/pkg/settings"
 	"github.com/happy-sdk/happy/pkg/version"
 	"github.com/happy-sdk/happy/sdk/session"
+	"go.yaml.in/yaml/v4"
 )
 
 const (
@@ -263,30 +263,37 @@ func (prj *Project) loadConfig(sess *session.Context) (err error) {
 		return err
 	}
 
-	pref := &settings.Preferences{}
+	var sources []settings.Source
 	if prj.dir.HasConfigFile {
-		prefFile, err := os.Open(prj.dir.ConfigFile)
+		data, err := os.ReadFile(prj.dir.ConfigFile)
 		if err != nil {
 			return err
 		}
-		defer func() {
-			if err := prefFile.Close(); err != nil {
-				sess.Log().Error(
-					"failed to close project configuration file",
-					slog.String("path", prj.dir.ConfigFile),
-					slog.String("error", err.Error()))
-			}
-		}()
-		cnfDecoder := yaml.NewDecoder(prefFile, yaml.UseJSONUnmarshaler())
-		if err := cnfDecoder.Decode(pref); err != nil {
+		var tree map[string]any
+		if err := yaml.Unmarshal(data, &tree); err != nil {
 			sess.Log().Error(
 				err.Error(),
 				slog.String("path", prj.dir.ConfigFile))
 			return err
 		}
+		if err := checkConfigVersion(tree); err != nil {
+			sess.Log().Error(
+				err.Error(),
+				slog.String("path", prj.dir.ConfigFile))
+			return err
+		}
+		delete(tree, "version")
+		pref, err := cnfSchema.Decode(tree)
+		if err != nil {
+			sess.Log().Error(
+				err.Error(),
+				slog.String("path", prj.dir.ConfigFile))
+			return err
+		}
+		sources = append(sources, settings.Source{Name: "project", Preferences: pref})
 	}
 
-	cnfProfile, err := cnfSchema.Profile("latest", pref)
+	cnfProfile, err := cnfSchema.LayeredProfile("latest", sources...)
 	if err != nil {
 		sess.Log().Error(
 			err.Error(),
@@ -295,5 +302,26 @@ func (prj *Project) loadConfig(sess *session.Context) (err error) {
 	}
 
 	prj.cnf = cnfProfile
+	return nil
+}
+
+// checkConfigVersion requires the file to name the schema version it was
+// written for, and that version to be the one this build reads.
+func checkConfigVersion(tree map[string]any) error {
+	raw, ok := tree["version"]
+	if !ok {
+		return fmt.Errorf("%w: key \"version\" is missing", settings.ErrPreferences)
+	}
+	str, ok := raw.(string)
+	if !ok {
+		return fmt.Errorf("%w: key \"version\": want string, got %T", settings.ErrPreferences, raw)
+	}
+	ver, err := version.Parse(str)
+	if err != nil {
+		return fmt.Errorf("%w: key \"version\": %w", settings.ErrPreferences, err)
+	}
+	if version.Compare(ver, ConfigVersion) != 0 {
+		return fmt.Errorf("%w: schema supports version %s, file has version %s", settings.ErrPreferences, ConfigVersion, ver)
+	}
 	return nil
 }

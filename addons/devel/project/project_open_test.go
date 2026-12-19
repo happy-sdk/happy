@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -278,6 +279,27 @@ func TestDirInfoUnmarshalErrors(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var d DirInfo
 			testutils.Assert(t, json.Unmarshal([]byte(in), &d) != nil, "expected an error for %s", in)
+		})
+	}
+}
+
+func TestOpenBrokenConfigNamesTheKey(t *testing.T) {
+	sess := testSession(t)
+	for name, tt := range map[string]struct{ content, key string }{
+		"unknown key":        {"version: \"v1.0.0\"\nagent:\n  nope: x\n", "agent.nope"},
+		"unknown top key":    {"version: \"v1.0.0\"\nno_such: 1\n", "no_such"},
+		"wrong type":         {"version: \"v1.0.0\"\ndeps:\n  go:\n    latest:\n      - a: b\n", "deps.go.latest"},
+		"version is missing": {"tests:\n  enabled: true\n", "version"},
+		"version not string": {"version: [1]\n", "version"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, filepath.Join(dir, ConfigFileName), tt.content)
+			_, err := Open(sess, dir)
+			if !testutils.Error(t, err) {
+				return
+			}
+			testutils.Assert(t, strings.Contains(err.Error(), tt.key), "error %q must name %q", err, tt.key)
 		})
 	}
 }

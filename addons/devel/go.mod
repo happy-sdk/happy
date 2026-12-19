@@ -6,7 +6,6 @@ require (
 	charm.land/bubbles/v2 v2.2.2
 	charm.land/bubbletea/v2 v2.4.1
 	charm.land/lipgloss/v2 v2.1.1
-	github.com/goccy/go-yaml v1.19.2
 	github.com/happy-sdk/happy v1.300.1
 	github.com/happy-sdk/happy/lib/changelog v1.101.1
 	github.com/happy-sdk/happy/lib/scm/gitutils v1.101.8
@@ -21,6 +20,7 @@ require (
 	github.com/happy-sdk/happy/pkg/strings/textfmt v1.100.1
 	github.com/happy-sdk/happy/pkg/vars v1.200.4
 	github.com/happy-sdk/happy/pkg/version v1.100.3
+	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/mod v0.44.0
 	golang.org/x/term v0.49.0
 )
@@ -45,6 +45,7 @@ require (
 	github.com/go-git/gcfg/v2 v2.0.3 // indirect
 	github.com/go-git/go-billy/v6 v6.0.0-beta.1 // indirect
 	github.com/go-git/go-git/v6 v6.0.0-beta.2 // indirect
+	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/happy-sdk/happy/pkg/bitutils v1.100.1 // indirect
 	github.com/happy-sdk/happy/pkg/branding v1.100.1 // indirect

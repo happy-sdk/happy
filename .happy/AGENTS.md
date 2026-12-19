@@ -165,21 +165,24 @@ application runs. If a value comes from a config file, it is a setting.
 
 ## `.happy.yaml` is strict, and flat
 
-Preferences are decoded into `map[string]string` and validated against the schema
-in `addons/devel/project/project-config.go`. Two consequences:
+The file is parsed with `go.yaml.in/yaml/v4` into a `map[string]any`, decoded with
+`Schema.Decode` against the schema in `addons/devel/project/project-config.go`, and the
+profile is built from it as the `project` source over the schema defaults. Two consequences:
 
 1. **An unknown key is a hard error** for every command that needs the project
    (`info`, `lint`, `test`, `release`), not a warning. They are shown as disabled
    with the cause, and running them prints it. Project-independent commands
    (`config`, `projects`, `--help`, `--version`) keep working:
    ```
-   settings: profile: preferences provided key(agent.mcp.enabled) not found
+   settings: profile: unknown key "agent.mcp.enabled" (known: enabled, instructions, mcp, skills)
    ```
    Never add a key without adding the corresponding field to `project.Config`
    first. `Project.loadConfig` (`addons/devel/project/project.go`) is where it fails.
-2. **Nested lists of objects cannot be expressed.** Only scalars and string
-   slices survive flattening. Structured configuration belongs in its own file
-   under `.happy/`, referenced by a path setting.
+2. **The tree is not flattened.** Nested groups are keys of the schema, and a list of
+   objects can be declared once `settings.List[T]` is part of `pkg/settings`; until a
+   setting of that kind is declared in `project.Config`, a list of objects is a
+   wrong-type error naming the key. Structured configuration that is not part of the
+   project schema belongs in its own file under `.happy/`, referenced by a path setting.
 
 ## Runtime model
 

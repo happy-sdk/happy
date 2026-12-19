@@ -37,11 +37,9 @@ func (c *Config) Blueprint() (*settings.Blueprint, error) {
 }
 
 // AgentConfig points at the files a repository uses to describe itself to
-// coding agents. It deliberately carries nothing but a toggle and paths:
-// preferences are flattened to map[string]string before validation, so a
-// nested list of skill or tool definitions cannot be expressed in this schema
-// at all. The structured definitions live in the files these keys point at and
-// are parsed by whatever consumes them, not here.
+// coding agents. It deliberately carries nothing but a toggle and paths; the
+// structured definitions live in the files these keys point at and are parsed
+// by whatever consumes them, not here.
 //
 // See https://github.com/happy-sdk/.github/blob/main/spec/agent-manifest.md
 type AgentConfig struct {
