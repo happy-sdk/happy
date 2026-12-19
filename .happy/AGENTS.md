@@ -32,6 +32,23 @@ core dependencies, not third-party ones (owner decision, HAPPY-0194). `pkg/**` a
 may require them; do not flag them as a violation of the zero-dependency rule. Every other
 module path is still third-party.
 
+## Dependency decisions are binding
+
+The owner decides which library is used for a purpose, and that is the only library for
+that purpose in this repository. The list of decided dependencies, each with what it is
+for and any note on why, is the `deps` section of the workspace and project files; read it
+before you add anything. If an entry covers your need, use it. If none does, do not add a
+library: file a proposal that names the need, the candidate and why nothing listed fits,
+and let the owner decide. Never keep a library in a module you touch that the owner has
+replaced: migrate it. This holds for every module, including tests and tools, and for
+every major version of a library.
+
+A library this repository already downloads as an indirect requirement is the first
+candidate to propose. Making it a direct requirement is preferred over adding another
+library for the same job, unless it is outdated or unmaintained, or a significantly better
+alternative exists; say which in the proposal. Do not make it direct on your own: it has
+to be listed first.
+
 ## Testing: the one thing that will fool you
 
 `go.work` spans every module, but **`./...` never crosses a nested `go.mod`
