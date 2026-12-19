@@ -248,7 +248,7 @@
 //     parse, so flat settings are validated by the same code as today. A number
 //     is not coerced into a string setting except where the flattened form
 //     already did; a version-like value written unquoted in a string field is a
-//     wrong-type error naming the key (key "mode": want string, got float64).
+//     wrong-type error naming the key (key "mode": want string, got float64; the error adds a hint to quote the value).
 //     The owner has not ruled on this detail; it is the strict reading and is
 //     pinned by tests.
 //

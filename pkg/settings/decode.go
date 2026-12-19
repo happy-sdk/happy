@@ -238,7 +238,19 @@ func decodeScalar(spec SettingSpec, val Tree, key string) (string, error) {
 			return strconv.FormatFloat(f, 'g', -1, 64), nil
 		}
 	}
+	if spec.Kind == KindString && isNumberTree(val) {
+		return "", fmt.Errorf("key %q: want string, got %s (quote the value, for example \"1.10\")", key, treeKindName(val))
+	}
 	return "", fmt.Errorf("key %q: want %s, got %s", key, spec.Kind, treeKindName(val))
+}
+
+// isNumberTree reports whether t is an integer or a float scalar.
+func isNumberTree(t Tree) bool {
+	if _, ok := t.FloatValue(); ok && t.IsScalar() {
+		return true
+	}
+	k := t.Kind()
+	return k == KindInt || k == KindUint
 }
 
 func treeScalarStringOnly(t Tree) string {

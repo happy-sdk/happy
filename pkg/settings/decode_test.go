@@ -205,7 +205,9 @@ func TestDecode_WrongType(t *testing.T) {
 		want string
 	}{
 		"list for string":  {map[string]any{"name": []any{"a"}}, `key "name": want string, got list`},
-		"number for str":   {map[string]any{"name": 1.10}, `key "name": want string, got float64`},
+		"bool for str":     {map[string]any{"name": true}, `key "name": want string, got bool`},
+		"number for str":   {map[string]any{"name": 1.10}, `key "name": want string, got float64 (quote the value, for example "1.10")`},
+		"int for str":      {map[string]any{"name": 2}, `key "name": want string, got int (quote the value, for example "1.10")`},
 		"map for int":      {map[string]any{"git": map[string]any{"remote": map[string]any{"port": map[string]any{}}}}, `key "git.remote.port": want int, got map`},
 		"string for int":   {map[string]any{"git.remote.port": "22"}, `key "git.remote.port": want int, got string`},
 		"int for bool":     {map[string]any{"git": map[string]any{"push": 1}}, `key "git.push": want bool, got int`},
@@ -382,3 +384,12 @@ type nestedBPRootExt struct {
 }
 
 func (s nestedBPRootExt) Blueprint() (*settings.Blueprint, error) { return settings.New(s) }
+
+func TestDecode_NumberForStringHint(t *testing.T) {
+	s := decodeSchema(t)
+	_, err := s.Decode(map[string]any{"name": 1.10})
+	if !testutils.Error(t, err) {
+		return
+	}
+	testutils.Equal(t, `settings: profile: key "name": want string, got float64 (quote the value, for example "1.10")`, err.Error())
+}
