@@ -263,13 +263,6 @@
 // Decision (decode name): Schema.Decode(tree) as a public method: yes.
 // Not chosen: leaving the name to the owner.
 //
-// Decision (UnmarshalJSON): Preferences.UnmarshalJSON is removed in this goal,
-// as its own breaking commit, once the project file loader no longer uses it.
-// The commit says it is breaking and carries a migration note: decode with
-// Schema.Decode. Not chosen: keep it, mark it Deprecated, remove it later.
-// Per the compatibility promise the break and the saved format change are
-// released in the next block of 100 minors.
-//
 // # Layering and provenance
 //
 // Schema.Profile(name, prefs) stays and builds a profile from one source.
@@ -334,7 +327,6 @@
 //
 // The design is additive: existing flat keys keep names, values and behaviour;
 // StringSlice, Preferences.Set, Profile.Set and Setting.Value keep working.
-// Preferences saved by the current version keep loading. The exceptions are
-// the removal of Preferences.UnmarshalJSON and the change of the unknown key
-// error text, both above.
+// Preferences saved by the current version keep loading. The exception is
+// the change of the unknown key error text, above.
 package settings

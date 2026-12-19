@@ -7,8 +7,6 @@ package settings
 import (
 	"bytes"
 	"encoding/gob"
-	"encoding/json/jsontext"
-	json "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -153,103 +151,4 @@ func decodeFormat1(data []byte) (version.Version, map[string]Tree, error) {
 // GobEncode implements gob.GobEncoder. It always writes format 2.
 func (p Preferences) GobEncode() ([]byte, error) {
 	return encodeFormat2(p.version, p.data)
-}
-
-// UnmarshalJSON implements json.Unmarshaler. Numbers are kept as their literal
-// JSON text, so integers are never turned into floating point strings. A null
-// value is an error naming the key. On error p is left unchanged.
-func (p *Preferences) UnmarshalJSON(b []byte) error {
-	prefs := make(map[string]jsontext.Value)
-	if err := json.Unmarshal(b, &prefs); err != nil {
-		return err
-	}
-
-	versionStr, ok := prefs["version"]
-	if !ok {
-		return ErrPreferences
-	}
-
-	var ver version.Version
-	if err := json.Unmarshal(versionStr, &ver); err != nil {
-		return err
-	}
-	data := make(map[string]string)
-
-	for rootKey, rootRawValue := range prefs {
-		if rootKey == "version" {
-			continue
-		}
-		if err := flattenJSON(data, rootKey, rootRawValue); err != nil {
-			return err
-		}
-	}
-
-	p.version = ver
-	p.data = make(map[string]Tree, len(data))
-	for k, v := range data {
-		p.data[k] = TreeString(v)
-	}
-	return nil
-}
-
-// flattenJSON stores raw under key in data; objects are flattened to dotted keys.
-func flattenJSON(data map[string]string, key string, raw jsontext.Value) error {
-	if raw.Kind() == '{' {
-		var obj map[string]jsontext.Value
-		if err := json.Unmarshal(raw, &obj); err != nil {
-			return err
-		}
-		for k, v := range obj {
-			if err := flattenJSON(data, key+"."+k, v); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	s, err := jsonValueToString(raw)
-	if err != nil {
-		return fmt.Errorf("%w: %s: %w", ErrPreferences, key, err)
-	}
-	data[key] = s
-	return nil
-}
-
-// jsonScalarToString converts a JSON scalar to its string form. Numbers keep
-// their literal text.
-func jsonScalarToString(raw jsontext.Value) (string, error) {
-	switch raw.Kind() {
-	case '"':
-		var s string
-		if err := json.Unmarshal(raw, &s); err != nil {
-			return "", err
-		}
-		return s, nil
-	case '0', 't', 'f':
-		return string(raw), nil
-	case 'n':
-		return "", errors.New("null is not a valid value")
-	default:
-		return "", fmt.Errorf("unsupported value %q", raw.Kind())
-	}
-}
-
-// jsonValueToString converts a JSON scalar or array of scalars to its
-// string form. Arrays use the StringSlice encoding (elements joined by "\x1f").
-func jsonValueToString(raw jsontext.Value) (string, error) {
-	if raw.Kind() != '[' {
-		return jsonScalarToString(raw)
-	}
-	var arr []jsontext.Value
-	if err := json.Unmarshal(raw, &arr); err != nil {
-		return "", err
-	}
-	elems := make([]string, len(arr))
-	for i, e := range arr {
-		s, err := jsonScalarToString(e)
-		if err != nil {
-			return "", fmt.Errorf("array element %d: %w", i, err)
-		}
-		elems[i] = s
-	}
-	return strings.Join(elems, "\x1f"), nil
 }
