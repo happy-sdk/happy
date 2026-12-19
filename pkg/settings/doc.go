@@ -22,32 +22,35 @@
 //   - Reflective Magic: We use reflection (responsibly!) to dynamically handle fields in
 //     your structs. This means less boilerplate and more action.
 //
-// The rest of this documentation is the design of structured settings (lists,
-// objects, typed preferences, decoding from a parsed tree, layering). Parts that
-// are not implemented yet are marked "planned". Everything not marked planned
-// describes the package as it is. Each decision of the owner is recorded with
-// the alternatives that were not chosen, so a later change can see what was
-// weighed.
+// The rest of this documentation is the model of structured settings (lists,
+// objects, typed preferences, decoding from a parsed tree, layering) as it is
+// implemented; the section "Deviations from the approved design" lists where it
+// differs from what was first written down. Each decision is recorded with the
+// alternatives that were not chosen, so a later change can see what was
+// weighed. Runnable examples: ExampleList, ExampleSchema_Decode,
+// ExampleSchema_Decode_errors, ExampleSchema_LayeredProfile and
+// ExamplePreferences.
 //
 // # Value model
 //
-// Today every setting holds its value as a string inside a vars.Variable, and
-// Preferences is a flat map of key to string. Three kinds of value exist in the
-// model:
+// A scalar setting holds its value as a string inside a vars.Variable.
+// Preferences holds a typed value per key: a string, or a Tree for a structured
+// value. Three kinds of value exist in the model:
 //
 //   - Scalar: String, Bool, Int, Uint, Duration and the other fields that
 //     implement the Setting interface. A scalar is stored and validated as its
 //     canonical string form. Unchanged.
 //   - List: an ordered sequence of values of one type. The existing StringSlice
 //     is a list of strings (entries joined by the unit separator \x1f when held
-//     as one string). Planned: List[T], below.
+//     as one string), and so is List[T], below.
 //   - Object: an ordered set of named fields, each a scalar, a list or an
-//     object. Planned: an object is a struct described by the same tags as a
+//     object. An object is a struct described by the same tags as a
 //     group; it is the item type of a List[T].
 //
-// Planned: a structured value is held as a normalized value tree (string, bool,
-// signed and unsigned integers and floats as decoded, list, object) next to the
-// string form used by scalars. The new kinds use a constant range separate from
+// A structured value is held as a normalized value tree (type Tree: string,
+// bool, signed and unsigned integers and floats as decoded, list, object) next
+// to the string form used by scalars. The new kinds (KindList, KindObject) use
+// a constant range separate from
 // the vars.Kind numbering that KindStringSlice and KindSettings borrow, so no
 // existing switch on Kind changes meaning. Values returned to callers are
 // copies, never aliases of internal state.
@@ -161,7 +164,7 @@
 // lists of other item types inside an item are allowed. Decision: no. Not
 // chosen: recursive item types.
 //
-// # Item shorthand (planned)
+// # Item shorthand
 //
 // Where an item is expected, a bare scalar stands for the item with only its
 // id field set and every other field at its default:
@@ -224,7 +227,7 @@
 // need the application that wrote them); switching the saved file to JSON (it
 // changes the file that the initializer and every application use).
 //
-// # Decoding from a parsed tree (planned)
+// # Decoding from a parsed tree
 //
 // This package does not parse files and imports no YAML or JSON parser beyond
 // the standard library. The caller parses and hands over a tree:
@@ -232,7 +235,8 @@
 //	func (s *Schema) Decode(tree map[string]any) (*Preferences, error)
 //
 // Accepted tree: map[string]any, and map[any]any with string keys; []any;
-// string, bool, and every Go integer and float type. nil is an error naming the key. The trees of
+// string, bool, and every Go integer and float type. nil is an error naming the
+// key, and so is a map key that is not a string. The trees of
 // encoding/json and of the YAML libraries are both accepted.
 //
 //   - Nested maps follow groups: git: {remote: {name: x}} is the key
@@ -244,8 +248,9 @@
 //     parse, so flat settings are validated by the same code as today. A number
 //     is not coerced into a string setting except where the flattened form
 //     already did; a version-like value written unquoted in a string field is a
-//     wrong-type error naming the key. This last detail is not decided by the
-//     owner; whoever implements decoding asks instead of assuming it.
+//     wrong-type error naming the key (key "mode": want string, got float64).
+//     The owner has not ruled on this detail; it is the strict reading and is
+//     pinned by tests.
 //
 // Errors wrap ErrProfile and name the key path and what was wrong:
 //
@@ -312,7 +317,7 @@
 // alias of a list of strings now (changes the stored form and costs a
 // migration); deprecate it now (there is no equal replacement yet).
 //
-// # Addressing in the config command (planned)
+// # Addressing in the config command
 //
 // A list item is addressed as key[id] and a field of it as key[id].field.
 // remove takes key[id].
@@ -322,6 +327,23 @@
 //
 // Decision (add arguments): the fields of a new item are given as repeated
 // field=value arguments to add. Not chosen: one JSON argument; both forms.
+//
+// The command lives in sdk/cli/cmd/config and uses Profile.SetItemField,
+// Profile.AddItem and Profile.RemoveItem.
+//
+// # Deviations from the approved design
+//
+//   - Provenance of item fields: Schema.Decode fills the defaults of an item's
+//     fields, so a field of an item that a source defined is attributed to that
+//     source even when the source did not write it. Item.FieldSource reports
+//     "default" only for fields of an item that comes from the schema defaults.
+//   - Item fields are as immutable as their mutation tag says: AddItem and
+//     SetItemField on a field without mutation:"mutable" or "once" fail with
+//     "field is immutable", the same rule as a scalar setting.
+//   - An unquoted number in a string field is a wrong-type error; the design
+//     left this open (see Decoding).
+//   - Tree.MarshalJSON uses encoding/json/jsontext from the standard library;
+//     no parser outside it is imported.
 //
 // # Compatibility
 //
