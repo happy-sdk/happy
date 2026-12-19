@@ -270,10 +270,10 @@
 // Per the compatibility promise the break and the saved format change are
 // released in the next block of 100 minors.
 //
-// # Layering and provenance (planned)
+// # Layering and provenance
 //
 // Schema.Profile(name, prefs) stays and builds a profile from one source.
-// Planned: Schema.LayeredProfile(name, sources ...Source) with
+// Schema.LayeredProfile(name, sources ...Source) takes
 // Source{Name string; Preferences *Preferences}. The defaults of the schema are
 // implicitly the first source, named "default". Sources are ordered from lowest
 // to highest priority (default, base, project). Merge per key:
@@ -293,6 +293,12 @@
 // field. Profile.Preferences() writes only values whose winning source is the
 // profile's own writable source, so base values are never copied into the
 // project file by a set.
+//
+// The last source is the writable one. Provenance of an item is kept per item
+// (the source that defined it) and per top-level field of an item (the source
+// that set it; a field no source set comes from "default"). A profile made by
+// Schema.Profile has one source named after the profile, and a saved list
+// replaces the default list whole.
 //
 // Removal: no source can remove an item that a lower source defined. A higher
 // source can only change its fields. This is deliberate for this goal, so

@@ -16,6 +16,7 @@ import (
 type Item struct {
 	id   string
 	tree Tree
+	prov itemProv
 }
 
 // ID returns the identity of the item: the value of its id field, or the
@@ -53,7 +54,7 @@ func (s Setting) Items() []Item {
 	out := make([]Item, len(items))
 	for i, t := range items {
 		id, _ := s.item.itemID(t)
-		out[i] = Item{id: id, tree: t}
+		out[i] = Item{id: id, tree: t, prov: s.prov[id]}
 	}
 	return out
 }
@@ -482,7 +483,7 @@ func (p *Profile) updateList(key string, store bool, fn func(is *ItemSchema, cur
 	}
 	if setting.mutability == SettingImmutable {
 		return fmt.Errorf("setting is immutable %s", key)
-	} else if store && setting.isSet && setting.mutability == SettingOnce {
+	} else if store && setting.isSet && setting.source == p.own && setting.mutability == SettingOnce {
 		return fmt.Errorf("setting can only be set once %s", key)
 	}
 	is := spec.Item
@@ -497,6 +498,10 @@ func (p *Profile) updateList(key string, store bool, fn func(is *ItemSchema, cur
 		return fmt.Errorf("%w: %w", ErrProfile, err)
 	}
 	same := nt.Equal(setting.tree)
+	prov, err := nextProv(is, spec.Merge, p.replace, p.own, key, setting.tree, setting.prov, nt)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrProfile, err)
+	}
 	if err := setting.setTree(nt); err != nil {
 		return fmt.Errorf("%w: key(%s) %s", ErrProfile, key, err.Error())
 	}
@@ -515,6 +520,8 @@ func (p *Profile) updateList(key string, store bool, fn func(is *ItemSchema, cur
 		p.changed = true
 	}
 	setting.isSet = true
+	setting.source = p.own
+	setting.prov = prov
 	p.settings[key] = setting
 	return nil
 }

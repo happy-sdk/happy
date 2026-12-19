@@ -50,9 +50,11 @@ func (s *Schema) set(key string, spec SettingSpec) error {
 // as if bound to the schema's version, but keep their empty version.
 func (s *Schema) Profile(name string, pref *Preferences) (*Profile, error) {
 	profile := &Profile{
-		name:   name,
-		schema: *s,
-		lang:   language.English,
+		name:    name,
+		schema:  *s,
+		lang:    language.English,
+		own:     name,
+		replace: true,
 	}
 
 	if pref != nil {
@@ -69,6 +71,53 @@ func (s *Schema) Profile(name string, pref *Preferences) (*Profile, error) {
 		return nil, err
 	}
 
+	return profile, nil
+}
+
+// Source is a named set of saved values. Sources are layered by
+// Schema.LayeredProfile.
+type Source struct {
+	Name        string
+	Preferences *Preferences
+}
+
+// SourceDefault is the name of the implicit first source: the defaults of
+// the schema.
+const SourceDefault = "default"
+
+// LayeredProfile creates the profile name from the schema and the sources,
+// ordered from the lowest to the highest priority. The defaults of the schema
+// are the implicit first source, named "default". The last source is the
+// writable one of the profile: values changed on it come from it and only they
+// are saved by Profile.Preferences. Without sources the profile name is the
+// name of the writable source.
+//
+// Per key a scalar is taken from the last source that sets it; a list of
+// objects is merged by the id field of its items, an item field by field; a
+// list of plain values follows its merge tag. A source cannot remove an item of
+// a lower one. Setting.Source tells where a value came from. Keys of an
+// immutable setting are ignored and unknown keys are errors, as in Profile.
+func (s *Schema) LayeredProfile(name string, sources ...Source) (*Profile, error) {
+	seen := map[string]bool{SourceDefault: true}
+	for i, src := range sources {
+		if src.Name == "" {
+			return nil, fmt.Errorf("%w: source %d has no name", ErrProfile, i)
+		}
+		if seen[src.Name] {
+			return nil, fmt.Errorf("%w: source name %q is used twice or reserved", ErrProfile, src.Name)
+		}
+		seen[src.Name] = true
+		if pref := src.Preferences; pref != nil && pref.version != "" && version.Compare(pref.version, s.version) != 0 {
+			return nil, fmt.Errorf("%w: schema supports version %s, source %q has preferences version %s", ErrPreferences, s.version.String(), src.Name, pref.version.String())
+		}
+	}
+	profile := &Profile{name: name, schema: *s, lang: language.English, own: name}
+	if len(sources) > 0 {
+		profile.own = sources[len(sources)-1].Name
+	}
+	if err := profile.loadLayers(sources); err != nil {
+		return nil, err
+	}
 	return profile, nil
 }
 

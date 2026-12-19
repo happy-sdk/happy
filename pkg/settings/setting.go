@@ -153,6 +153,7 @@ func (s SettingSpec) setting() (Setting, error) {
 		isI18n:     s.isI18n,
 		i18nKey:    s.i18nKey,
 		isSecret:   s.Secret,
+		source:     SourceDefault,
 	}
 
 	var err error
@@ -187,6 +188,8 @@ type Setting struct {
 	tree       Tree        // value of a list, never changed in place
 	item       *ItemSchema // item schema of a list
 	dvv        vars.Variable
+	source     string              // name of the winning source
+	prov       map[string]itemProv // provenance of list items by id, never changed in place
 	kind       Kind
 	isSet      bool
 	mutability Mutability
