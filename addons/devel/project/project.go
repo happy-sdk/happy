@@ -24,8 +24,11 @@ import (
 )
 
 const (
-	ConfigFileName   = ".happy.yaml"
-	ConfigVersion    = version.Version("v1.0.0")
+	ConfigFileName = ".happy.yaml"
+	// ConfigVersion is the newest project file schema version this build reads.
+	ConfigVersion = version.Version("v1.0.0")
+	// ConfigVersionMin is the oldest project file schema version this build
+	// still reads. Files between it and ConfigVersion are accepted.
 	ConfigVersionMin = version.Version("v1.0.0")
 )
 
@@ -306,7 +309,7 @@ func (prj *Project) loadConfig(sess *session.Context) (err error) {
 }
 
 // checkConfigVersion requires the file to name the schema version it was
-// written for, and that version to be the one this build reads.
+// written for, and that version to be within [ConfigVersionMin, ConfigVersion].
 func checkConfigVersion(tree map[string]any) error {
 	raw, ok := tree["version"]
 	if !ok {
@@ -320,8 +323,8 @@ func checkConfigVersion(tree map[string]any) error {
 	if err != nil {
 		return fmt.Errorf("%w: key \"version\": %w", settings.ErrPreferences, err)
 	}
-	if version.Compare(ver, ConfigVersion) != 0 {
-		return fmt.Errorf("%w: schema supports version %s, file has version %s", settings.ErrPreferences, ConfigVersion, ver)
+	if version.Compare(ver, ConfigVersionMin) < 0 || version.Compare(ver, ConfigVersion) > 0 {
+		return fmt.Errorf("%w: key \"version\": schema supports versions %s to %s, file has version %s", settings.ErrPreferences, ConfigVersionMin, ConfigVersion, ver)
 	}
 	return nil
 }

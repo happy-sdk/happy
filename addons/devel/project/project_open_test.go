@@ -335,3 +335,32 @@ func TestOpenRepositoryProjectFile(t *testing.T) {
 	testutils.Equal(t, "main", cnf.Get("git.branch").String())
 	testutils.Equal(t, ".happy/build", cnf.Get("releaser.dist").String())
 }
+
+func TestOpenConfigVersion(t *testing.T) {
+	sess := testSession(t)
+	for name, tt := range map[string]struct {
+		content string
+		ok      bool
+	}{
+		"short form":      {"version: \"1\"\n", true},
+		"full":            {"version: \"v1.0.0\"\n", true},
+		"unquoted number": {"version: 1\n", false},
+		"newer patch":     {"version: \"v1.0.1\"\n", false},
+		"newer major":     {"version: \"v2.0.0\"\n", false},
+		"missing version": {"tests:\n  enabled: true\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, filepath.Join(dir, ConfigFileName), tt.content)
+			_, err := Open(sess, dir)
+			if tt.ok {
+				testutils.NoError(t, err)
+				return
+			}
+			if !testutils.Error(t, err) {
+				return
+			}
+			testutils.Assert(t, strings.Contains(err.Error(), "version"), "error %q must name version", err)
+		})
+	}
+}
