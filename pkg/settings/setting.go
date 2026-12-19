@@ -6,6 +6,7 @@ package settings
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/happy-sdk/happy/pkg/i18n"
 	"github.com/happy-sdk/happy/pkg/vars"
@@ -52,16 +53,61 @@ type SettingSpec struct {
 	Marchaler   Marshaller
 	Settings    *Blueprint
 	Secret      bool // true if field has secret:"true" tag
-	validators  []validator
-	i18n        map[language.Tag]string
-	isI18n      bool   // true if field has i18n:"true" tag
-	i18nKey     string // the i18n key to use for translation
+	// Item describes the items of a list (Kind == KindList); nil otherwise.
+	Item *ItemSchema
+	// Merge tells how sources of a list of plain values merge.
+	Merge      MergeMode
+	validators []validator
+	i18n       map[language.Tag]string
+	isI18n     bool   // true if field has i18n:"true" tag
+	i18nKey    string // the i18n key to use for translation
 }
 
 // Validate reports whether the spec itself is well formed.
 func (s SettingSpec) Validate() error {
 	if s.Mutability > SettingImmutable || s.Mutability < SettingMutable {
 		return fmt.Errorf("%w: invalid mutability setting %d for %s", ErrSpec, s.Mutability, s.Key)
+	}
+	if s.Kind == KindList && s.Item == nil {
+		return fmt.Errorf("%w: list %s has no item schema", ErrSpec, s.Key)
+	}
+	return nil
+}
+
+// specListFromField sets the list parts of spec from field: the item schema
+// of a List and the merge mode of a list of plain values.
+func specListFromField(spec *SettingSpec, field reflect.StructField) error {
+	switch spec.Kind {
+	case KindList:
+		is, mm, err := listItemSchema(spec.Key, field)
+		if err != nil {
+			return fmt.Errorf("%w: %s", ErrBlueprint, err)
+		}
+		spec.Item, spec.Merge = is, mm
+	case KindStringSlice:
+		mm, err := parseMerge(field.Tag, true)
+		if err != nil {
+			return fmt.Errorf("%w: setting %q: %s", ErrBlueprint, spec.Key, err)
+		}
+		spec.Merge = mm
+	default:
+		_, err := parseMerge(field.Tag, false)
+		return fmt.Errorf("%w: setting %q: %s", ErrBlueprint, spec.Key, err)
+	}
+	return nil
+}
+
+// checkListDefault refuses a default of another item type for a list; a nil
+// value is not checked here.
+func (s SettingSpec) checkListDefault(key string, value Value) error {
+	if s.Item == nil || value == nil {
+		return nil
+	}
+	if lt, ok := value.(listType); ok && lt.itemType() != s.Item.typ {
+		return fmt.Errorf("%w: list %q: default has item type %s, want %s", ErrBlueprint, key, lt.itemType(), s.Item.typ)
+	}
+	if err := s.Item.validateDefault(key, value.String()); err != nil {
+		return err
 	}
 	return nil
 }
@@ -110,11 +156,15 @@ func (s SettingSpec) setting() (Setting, error) {
 	}
 
 	var err error
-	setting.vv, err = vars.NewAs(s.Key, s.Value, true, vars.Kind(s.Kind))
+	vk := vars.Kind(s.Kind)
+	if s.Kind == KindList {
+		vk = vars.KindString // held as canonical JSON until lists are typed in Setting
+	}
+	setting.vv, err = vars.NewAs(s.Key, s.Value, true, vk)
 	if err != nil {
 		return Setting{}, fmt.Errorf("%w: key(%s)  %s", ErrProfile, s.Key, err.Error())
 	}
-	setting.dvv, err = vars.NewAs(s.Key, s.Default, true, vars.Kind(s.Kind))
+	setting.dvv, err = vars.NewAs(s.Key, s.Default, true, vk)
 	if err != nil {
 		return Setting{}, fmt.Errorf("%w: key(%s)  %s", ErrProfile, s.Key, err.Error())
 	}

@@ -52,7 +52,7 @@
 // existing switch on Kind changes meaning. Values returned to callers are
 // copies, never aliases of internal state.
 //
-// # List[T] (planned)
+// # List[T]
 //
 // List[T] is a field type like String. It implements SettingKind,
 // MarshalSetting and UnmarshalSetting, so the existing rule that a field must
@@ -103,7 +103,7 @@
 //
 // Fields that implement Settings are treated as nested groups.
 //
-// Planned additions, the schema stays one tag language:
+// List tags (implemented; the schema stays one tag language):
 //
 //	id:"true"           on one field of an item type: the field that identifies an
 //	                    item. Exactly one per item type; its value must be unique
@@ -142,10 +142,7 @@
 // A nested group is a field whose type implements Settings. It is flattened into
 // the schema with dotted keys (git.remote.name). Groups are unchanged.
 //
-// Planned: the rest of this section, which concerns list fields inside groups
-// and the item schema, describes behaviour that is not implemented yet.
-//
-// An object (the item type of a List[T], planned) is described by the same tags
+// An object (the item type of a List[T]) is described by the same tags
 // as a group, but it is not part of the dotted key space. Its fields are
 // addressed by selector from the list, key[id].field (rules[acme/x].version),
 // never by a dotted key. So the list is one spec in Schema, carrying an item
@@ -158,7 +155,7 @@
 // belongs to the spec and is not merged across extensions: two extensions
 // cannot add fields to one item type.
 //
-// Rule (item nesting, planned): an item type may not contain a list of its own type,
+// Rule (item nesting): an item type may not contain a list of its own type,
 // directly or through another item type. Declaring one is an error naming the
 // field, raised when the blueprint is built. Nested groups and
 // lists of other item types inside an item are allowed. Decision: no. Not

@@ -183,7 +183,16 @@ func settingSpecFromField(field reflect.StructField, value reflect.Value) (Setti
 			spec.Secret = true
 		}
 
+		if _, ok := field.Tag.Lookup("merge"); ok || spec.Kind == KindList {
+			if err := specListFromField(&spec, field); err != nil {
+				return spec, err
+			}
+		}
+
 		spec.Default = field.Tag.Get("default")
+		if spec.Kind == KindList && spec.Default != "" {
+			return spec, fmt.Errorf("%w: list %q: the default of a list comes from Go (the field value or Blueprint.SetDefault), not from a tag", ErrBlueprint, spec.Key)
+		}
 		if spec.Kind == KindBool && (spec.Default != "" && spec.Default != "false") {
 			return spec, fmt.Errorf("boolean field %q can have default value only false", spec.Key)
 		}
@@ -195,6 +204,12 @@ func settingSpecFromField(field reflect.StructField, value reflect.Value) (Setti
 			spec.Default = val
 		} else {
 			spec.Value = spec.Default
+		}
+
+		if spec.Item != nil {
+			if err := spec.Item.validateDefault(spec.Key, spec.Default); err != nil {
+				return spec, err
+			}
 		}
 
 		// A zero value is a legitimate unset state: numeric kinds cannot parse
@@ -359,6 +374,9 @@ func (b *Blueprint) SetDefault(key string, value Value) error {
 	if !ok {
 		return fmt.Errorf("%w: SetDefault key %s not found", ErrBlueprint, key)
 	}
+	if err := spec.checkListDefault(key, value); err != nil {
+		return err
+	}
 	spec.Default = value.String()
 	if spec.Value == "" || spec.Value == "0" {
 		spec.Value = value.String()
@@ -380,6 +398,14 @@ func (b *Blueprint) SetDefaultFromString(key string, value string) error {
 	spec, ok := b.specs[key]
 	if !ok {
 		return fmt.Errorf("%w: SetDefault key %s not found", ErrBlueprint, key)
+	}
+	if err := spec.checkListDefault(key, nil); err != nil {
+		return err
+	}
+	if spec.Item != nil {
+		if err := spec.Item.validateDefault(key, value); err != nil {
+			return err
+		}
 	}
 	spec.Default = value
 	if spec.Value == "" || spec.Value == "0" {
