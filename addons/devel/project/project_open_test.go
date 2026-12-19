@@ -303,3 +303,35 @@ func TestOpenBrokenConfigNamesTheKey(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenRepositoryProjectFile(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", ".happy.yaml"))
+	if !testutils.NoError(t, err) {
+		return
+	}
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, ".happy.yaml"), string(data))
+
+	prj, err := Open(testSession(t), dir)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	cnf := prj.Config()
+	if !testutils.Assert(t, cnf != nil, "Config must be loaded") {
+		return
+	}
+
+	testutils.Equal(t, "pkg/logging/internal/bench", strings.Join(cnf.Get("ignore").Value().Fields(), ","))
+	testutils.Equal(t, strings.Join([]string{
+		"charm.land/bubbles/v2",
+		"charm.land/bubbletea/v2",
+		"charm.land/lipgloss/v2",
+		"github.com/fsnotify/fsnotify",
+		"codeberg.org/go-pdf/fpdf",
+		"github.com/go-git/go-git/v6",
+	}, ","), strings.Join(cnf.Get("deps.go.latest").Value().Fields(), ","))
+	testutils.Equal(t, "The Happy Authors", cnf.Get("git.author.name").String())
+	testutils.Equal(t, "hello@happy-sdk.dev", cnf.Get("git.author.email").String())
+	testutils.Equal(t, "main", cnf.Get("git.branch").String())
+	testutils.Equal(t, ".happy/build", cnf.Get("releaser.dist").String())
+}

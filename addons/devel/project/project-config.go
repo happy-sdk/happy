@@ -207,7 +207,7 @@ func (c *DependenciesConfig) Blueprint() (*settings.Blueprint, error) {
 }
 
 type DependenciesGoConfig struct {
-	Latest settings.StringSlice `key:"latest"`
+	Latest settings.StringSlice `key:"latest,save"`
 }
 
 func (c *DependenciesGoConfig) Blueprint() (*settings.Blueprint, error) {
