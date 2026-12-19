@@ -25,6 +25,8 @@ func TestKind_String(t *testing.T) {
 		{"Duration", KindDuration, "duration"},
 		{"StringSlice", KindStringSlice, "slice"},
 		{"Invalid", KindInvalid, "invalid"},
+		{"List", KindList, "list"},
+		{"Object", KindObject, "object"},
 	}
 
 	for _, tt := range tests {

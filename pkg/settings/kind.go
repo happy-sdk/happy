@@ -28,6 +28,15 @@ const (
 	KindStringSlice = Kind(vars.KindSlice)
 )
 
+// Kinds of structured values. They live far above the range borrowed from
+// vars.Kind so they can never collide with it.
+const (
+	// KindList is a list of values, scalars or objects.
+	KindList Kind = 0xF0
+	// KindObject is an object: named fields in a stable order.
+	KindObject Kind = 0xF1
+)
+
 // String returns the kind name.
 func (k Kind) String() string {
 	switch k {
@@ -35,6 +44,10 @@ func (k Kind) String() string {
 		return "custom"
 	case KindSettings:
 		return "settings"
+	case KindList:
+		return "list"
+	case KindObject:
+		return "object"
 	}
 	return vars.Kind(k).String()
 }
