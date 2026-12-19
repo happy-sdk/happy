@@ -2,47 +2,6 @@
 //
 // Copyright © 2023 The Happy Authors
 
-// Package settings is like a Swiss Army knife for handling app configurations in Go.
-// It's designed to make your life easier when dealing with all sorts of settings -
-// think of it as your go-to toolkit for configuration management.
-//
-// Here's the lowdown on what this package brings to the table:
-//   - Marshaller and Unmarshaller: These interfaces are your friends for transforming
-//     settings to and from byte slices. They're super handy for storage or network transmission.
-//   - String, Bool, Int, Uint etc.: Meet the fundamental building blocks for your settings.
-//   - Blueprint: This is the brains of the operation. It lets you define and manage
-//     settings schemas, validate inputs, and even extend configurations with more settings.
-//   - Schema: This is the blueprint's state. It's a collection of settings that can be compiled
-//     into a schema to store schema version. It also provides a way to create profiles.
-//   - Profile: Think of it as your settings' memory. It keeps track of user preferences
-//     and application settings, making sure everything's in place and up-to-date.
-//   - Preferences: This is the profile's state. It's a collection of settings that can be
-//     compiled into a profile to store user preferences.
-//   - Struct tags: see below.
-//   - Reflective Magic: We use reflection (responsibly!) to dynamically handle fields in
-//     your structs. This means less boilerplate and more action.
-//
-// # Struct tags
-//
-// New reads these tags from exported fields of a settings struct:
-//
-//	key:"name[,save]"   setting key; defaults to the field name converted to
-//	                    snake_case: an underscore goes before each word start, and
-//	                    an acronym stays one word (ServerName -> server_name,
-//	                    HTTPPort -> http_port, UserID -> user_id, URL -> url).
-//	                    ",save" persists the value in user preferences.
-//	default:"value"     default value as string. Bool settings may only default to false.
-//	desc:"text"         English description.
-//	required:"bool"     the setting must not be empty once defaults and preferences
-//	                    are applied, otherwise the profile fails to load with
-//	                    ErrProfile. Required when the tag is present and "" or
-//	                    "true"; not required when absent or any other value.
-//	mutation:"mode"     "once" (settable once), "mutable" (changeable). Otherwise
-//	                    the setting is immutable, or "once" when persisted via ",save".
-//	secret:"true"       marks the value as secret.
-//	i18n:"true"         marks description as translatable.
-//
-// Fields that implement Settings are treated as nested groups.
 package settings
 
 import (
