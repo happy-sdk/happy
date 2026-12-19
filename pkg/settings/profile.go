@@ -125,6 +125,11 @@ func (p *Profile) Set(key string, val any) (err error) {
 	if !p.Has(key) {
 		return fmt.Errorf("setting not found %s", key)
 	}
+	if p.isList(key) {
+		return p.updateList(key, true, func(is *ItemSchema, _ Tree) (Tree, error) {
+			return listValueTree(is, key, val)
+		})
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	setting := p.settings[key]
@@ -174,6 +179,11 @@ func (p *Profile) Changed() bool {
 func (p *Profile) ValidatePreference(key string, val any) (err error) {
 	if !p.Has(key) {
 		return fmt.Errorf("setting not found %s", key)
+	}
+	if p.isList(key) {
+		return p.updateList(key, false, func(is *ItemSchema, _ Tree) (Tree, error) {
+			return listValueTree(is, key, val)
+		})
 	}
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -274,9 +284,19 @@ func (p *Profile) load(prefs *Preferences) (err error) {
 			if s.mutability == SettingImmutable {
 				continue
 			}
-			s.vv, err = vars.NewAs(lkey, val, true, vars.Kind(s.kind))
-			if err != nil {
-				return fmt.Errorf("%w: preferences key(%s) %s", ErrProfile, lkey, err.Error())
+			if s.kind == KindList && s.item != nil {
+				t, err := s.item.listFromString(lkey, val)
+				if err == nil {
+					err = s.setTree(t)
+				}
+				if err != nil {
+					return fmt.Errorf("%w: preferences key(%s) %s", ErrProfile, lkey, err.Error())
+				}
+			} else {
+				s.vv, err = vars.NewAs(lkey, val, true, vars.Kind(s.kind))
+				if err != nil {
+					return fmt.Errorf("%w: preferences key(%s) %s", ErrProfile, lkey, err.Error())
+				}
 			}
 			s.isSet = true
 

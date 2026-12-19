@@ -164,6 +164,16 @@ func (s SettingSpec) setting() (Setting, error) {
 	if err != nil {
 		return Setting{}, fmt.Errorf("%w: key(%s)  %s", ErrProfile, s.Key, err.Error())
 	}
+	if s.Kind == KindList && s.Item != nil {
+		setting.item = s.Item
+		t, err := s.Item.listFromString(s.Key, s.Value)
+		if err != nil {
+			return Setting{}, fmt.Errorf("%w: %s", ErrProfile, err.Error())
+		}
+		if err := setting.setTree(t); err != nil {
+			return Setting{}, fmt.Errorf("%w: key(%s)  %s", ErrProfile, s.Key, err.Error())
+		}
+	}
 	setting.dvv, err = vars.NewAs(s.Key, s.Default, true, vk)
 	if err != nil {
 		return Setting{}, fmt.Errorf("%w: key(%s)  %s", ErrProfile, s.Key, err.Error())
@@ -174,6 +184,8 @@ func (s SettingSpec) setting() (Setting, error) {
 type Setting struct {
 	key        string
 	vv         vars.Variable
+	tree       Tree        // value of a list, never changed in place
+	item       *ItemSchema // item schema of a list
 	dvv        vars.Variable
 	kind       Kind
 	isSet      bool
