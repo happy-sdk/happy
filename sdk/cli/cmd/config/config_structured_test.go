@@ -121,3 +121,67 @@ func TestGetSelectorOfUnknownKey(t *testing.T) {
 	res := newEnv(t).run(config.DefaultCommandConfig(), hooks{}, "config", "get", "cfg.nope[a]")
 	failed(t, res, "cfg.nope")
 }
+
+func TestSetItemField(t *testing.T) {
+	env := newEnv(t)
+	res := env.run(config.DefaultCommandConfig(), withRules(), "config", "set", "cfg.rules[acme/x].version", "2.0")
+	if !saved(t, res) {
+		return
+	}
+	assertContains(t, res.prefs["cfg.rules"], `"version":"2.0"`)
+	assertContains(t, res.prefs["cfg.rules"], `"name":"acme/y"`)
+	assertContains(t, res.prefs["cfg.rules"], `"token":"s3cr3t-x"`)
+
+	// loading what was saved, get shows the new value (the application
+	// removes its profile directory on exit, so the saved list is preloaded)
+	savedRules := res.prefs["cfg.rules"]
+	load := hooks{pre: func(sess *session.Context) error { return sess.Settings().Set("cfg.rules", savedRules) }}
+	res = env.run(config.DefaultCommandConfig(), load, "config", "get", "cfg.rules[acme/x].version")
+	testutils.Equal(t, 0, res.code, res.log)
+	testutils.Equal(t, "2.0\n", res.out)
+}
+
+func TestSetItemFieldTypedValue(t *testing.T) {
+	res := newEnv(t).run(config.DefaultCommandConfig(), withRules(), "config", "set", "cfg.rules[acme/y].uses", "7")
+	if !saved(t, res) {
+		return
+	}
+	assertContains(t, res.prefs["cfg.rules"], `"uses":7`)
+}
+
+func TestSetItemFieldRejected(t *testing.T) {
+	for _, tt := range []struct{ name, sel, value, want string }{
+		{"wrong type", "cfg.rules[acme/x].uses", "many", `cfg.rules[acme/x].uses`},
+		{"immutable field", "cfg.rules[acme/x].origin", "remote", `cfg.rules[acme/x].origin`},
+		{"id field", "cfg.rules[acme/x].name", "acme/z", `cfg.rules[acme/x].name`},
+		{"unknown id", "cfg.rules[nope].version", "1", `list \"cfg.rules\" has no item \"nope\"`},
+		{"unknown field", "cfg.rules[acme/x].nope", "1", `cfg.rules[acme/x].nope`},
+		{"no field", "cfg.rules[acme/x]", "1", `needs a field`},
+		{"not a list", "cfg.name[a].b", "1", `key \"cfg.name\" is not a list`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			res := newEnv(t).run(config.DefaultCommandConfig(), withRules(), "config", "set", tt.sel, tt.value)
+			failed(t, res, tt.want)
+		})
+	}
+}
+
+func TestResetKeepsSavedList(t *testing.T) {
+	env := newEnv(t)
+	pre := hooks{pre: func(sess *session.Context) error {
+		if err := withRules().pre(sess); err != nil {
+			return err
+		}
+		return sess.Settings().Set("cfg.name", "bob")
+	}}
+	res := env.run(config.DefaultCommandConfig(), pre, "config", "reset", "cfg.name")
+	if !saved(t, res) {
+		return
+	}
+	_, hasName := res.prefs["cfg.name"]
+	testutils.Assert(t, !hasName, "cfg.name must be reset: %v", res.prefs)
+	assertContains(t, res.prefs["cfg.rules"], `"name":"acme/x"`)
+	assertContains(t, res.prefs["cfg.rules"], `"name":"acme/y"`)
+	// a list, not the JSON text of a list stored as a string
+	testutils.Equal(t, "list", res.prefs["kind:cfg.rules"])
+}

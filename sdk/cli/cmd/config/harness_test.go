@@ -26,6 +26,8 @@ type cfgRule struct {
 	Name    settings.String `key:"name" id:"true" desc:"rule name"`
 	Version settings.String `key:"version" default:"latest" mutation:"mutable" desc:"rule version"`
 	Token   settings.String `key:"token" secret:"true" mutation:"mutable" desc:"access token"`
+	Origin  settings.String `key:"origin" default:"local" mutation:"immutable" desc:"rule origin"`
+	Uses    settings.Int    `key:"uses" default:"0" mutation:"mutable" desc:"use count"`
 }
 
 // cfgSettings is the application settings the config command works on.
@@ -120,6 +122,9 @@ func readPrefs(path string) (map[string]string, error) {
 		out[k] = v.String()
 		if str, ok := v.StringValue(); ok {
 			out[k] = str
+		} else {
+			// structured values are marked, so a list differs from its text
+			out["kind:"+k] = v.Kind().String()
 		}
 	}
 	if len(data) > 0 {

@@ -311,7 +311,11 @@ func configSet(disabledKeys []string) *command.Command {
 	cmd.AddUsage(i18np + ".usage")
 
 	cmd.Do(func(sess *session.Context, args action.Args) error {
-		key := args.Arg(0).String()
+		arg := args.Arg(0).String()
+		if strings.Contains(arg, "[") {
+			return setItemField(sess, disabledKeys, arg, args.Arg(1).String())
+		}
+		key := arg
 		if slices.Contains(disabledKeys, key) || !sess.Settings().Has(key) {
 			return errors.New(i18n.T(i18np+".set.error_not_exists", "key", key))
 		}
@@ -328,6 +332,33 @@ func configSet(disabledKeys []string) *command.Command {
 	})
 
 	return cmd
+}
+
+// setItemField sets one field of the list item addressed by arg
+// (key[id].field). The item must exist; adding items is done by add.
+func setItemField(sess *session.Context, disabledKeys []string, arg, value string) error {
+	sel, err := parseSelector(arg)
+	if err != nil {
+		return err
+	}
+	key := sel.Key
+	if slices.Contains(disabledKeys, key) || !sess.Settings().Has(key) {
+		return errors.New(i18n.T(i18np+".set.error_not_exists", "key", key))
+	}
+	setting := sess.Settings().Get(key)
+	if setting.Kind() != settings.KindList {
+		return fmt.Errorf("unknown selector %q: key %q is not a list", sel, key)
+	}
+	if sel.Field == "" {
+		return fmt.Errorf("unknown selector %q: item %q of list %q needs a field to set (key[id].field)", sel, sel.ID, key)
+	}
+	if _, ok := setting.Item(sel.ID); !ok {
+		return fmt.Errorf("unknown selector %q: list %q has no item %q (use add to add an item)", sel, key, sel.ID)
+	}
+	if err := sess.Settings().SetItemField(key, sel.ID, sel.Field, value); err != nil {
+		return err
+	}
+	return savePreferences(sess, sess.Settings().Preferences())
 }
 
 func configAdd(disabledKeys []string) *command.Command {
@@ -554,9 +585,17 @@ func configReset() *command.Command {
 		newPrefs := settings.NewPreferences(prefs.SchemaVersion())
 		for setting := range sess.Settings().All() {
 			if setting.Persistent() && setting.IsSet() {
-				if setting.Key() != key {
-					newPrefs.Set(setting.Key(), setting.Value().String())
+				if setting.Key() == key {
+					continue
 				}
+				if setting.Kind() == settings.KindList {
+					// a list is kept as its value tree, not as its JSON text
+					if err := newPrefs.SetValue(setting.Key(), setting.Tree()); err != nil {
+						return err
+					}
+					continue
+				}
+				newPrefs.Set(setting.Key(), setting.Value().String())
 			}
 		}
 
