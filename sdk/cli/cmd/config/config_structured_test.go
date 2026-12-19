@@ -185,3 +185,87 @@ func TestResetKeepsSavedList(t *testing.T) {
 	// a list, not the JSON text of a list stored as a string
 	testutils.Equal(t, "list", res.prefs["kind:cfg.rules"])
 }
+
+func TestAddItemWithFields(t *testing.T) {
+	res := newEnv(t).run(config.DefaultCommandConfig(), hooks{}, "config", "add", "cfg.rules", "name=acme/x", "uses=3")
+	if !saved(t, res) {
+		return
+	}
+	assertContains(t, res.prefs["cfg.rules"], `"name":"acme/x"`)
+	assertContains(t, res.prefs["cfg.rules"], `"uses":3`)
+	assertContains(t, res.prefs["cfg.rules"], `"version":"latest"`)
+}
+
+func TestAddItemShorthandTakesDefaults(t *testing.T) {
+	res := newEnv(t).run(config.DefaultCommandConfig(), hooks{}, "config", "add", "cfg.rules", "acme/z")
+	if !saved(t, res) {
+		return
+	}
+	assertContains(t, res.prefs["cfg.rules"], `"name":"acme/z"`)
+	assertContains(t, res.prefs["cfg.rules"], `"origin":"local"`)
+}
+
+func TestAddItemRefused(t *testing.T) {
+	for _, tt := range []struct {
+		name, want string
+		args       []string
+	}{
+		{"duplicate id", `item \"acme/x\" already exists`, []string{"cfg.rules", "name=acme/x"}},
+		{"duplicate shorthand", `item \"acme/x\" already exists`, []string{"cfg.rules", "acme/x"}},
+		{"missing id", `cfg.rules`, []string{"cfg.rules", "version=1", "uses=2"}},
+		{"unknown field", `nope`, []string{"cfg.rules", "name=a", "nope=1"}},
+		{"bad type", `uses`, []string{"cfg.rules", "name=a", "uses=many"}},
+		{"not field=value", `not field=value`, []string{"cfg.rules", "name=a", "b"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			args := append([]string{"config", "add"}, tt.args...)
+			failed(t, newEnv(t).run(config.DefaultCommandConfig(), withRules(), args...), tt.want)
+		})
+	}
+}
+
+func TestRemoveItem(t *testing.T) {
+	res := newEnv(t).run(config.DefaultCommandConfig(), withRules(), "config", "remove", "cfg.rules[acme/x]")
+	if !saved(t, res) {
+		return
+	}
+	testutils.Assert(t, !strings.Contains(res.prefs["cfg.rules"], "acme/x"), "acme/x still saved: %s", res.prefs["cfg.rules"])
+	assertContains(t, res.prefs["cfg.rules"], `"name":"acme/y"`)
+}
+
+func TestRemoveItemRefused(t *testing.T) {
+	failed(t, newEnv(t).run(config.DefaultCommandConfig(), withRules(), "config", "remove", "cfg.rules[nope]"), `cfg.rules[nope]`)
+	failed(t, newEnv(t).run(config.DefaultCommandConfig(), withRules(), "config", "remove", "cfg.rules"), `cfg.rules`)
+	failed(t, newEnv(t).run(config.DefaultCommandConfig(), withRules(), "config", "remove", "cfg.rules[acme/x].version"), `cfg.rules[acme/x].version`)
+}
+
+func TestAddedItemRoundTrips(t *testing.T) {
+	env := newEnv(t)
+	res := env.run(config.DefaultCommandConfig(), hooks{}, "config", "add", "cfg.rules", "name=acme/x", "version=2.0")
+	if !saved(t, res) {
+		return
+	}
+	savedRules := res.prefs["cfg.rules"]
+	load := hooks{pre: func(sess *session.Context) error { return sess.Settings().Set("cfg.rules", savedRules) }}
+	res = env.run(config.DefaultCommandConfig(), load, "config", "get", "cfg.rules[acme/x].version")
+	testutils.Equal(t, "2.0\n", res.out)
+}
+
+func TestScalarListAddRemove(t *testing.T) {
+	env := newEnv(t)
+	res := env.run(config.DefaultCommandConfig(), hooks{}, "config", "add", "cfg.tags", "a")
+	if !saved(t, res) {
+		return
+	}
+	assertContains(t, res.prefs["cfg.tags"], `a`)
+
+	pre := hooks{pre: func(sess *session.Context) error { return sess.Settings().AddItem("cfg.tags", "a") }}
+	failed(t, env.run(config.DefaultCommandConfig(), pre, "config", "add", "cfg.tags", "a"), `value \"a\" already exists`)
+
+	res = env.run(config.DefaultCommandConfig(), pre, "config", "remove", "cfg.tags", "a")
+	if !saved(t, res) {
+		return
+	}
+	testutils.Assert(t, !strings.Contains(res.prefs["cfg.tags"], "a"), "a still saved: %q", res.prefs["cfg.tags"])
+	failed(t, env.run(config.DefaultCommandConfig(), pre, "config", "remove", "cfg.tags", "zz"), `zz`)
+}

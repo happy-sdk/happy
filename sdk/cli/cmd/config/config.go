@@ -366,6 +366,7 @@ func configAdd(disabledKeys []string) *command.Command {
 		command.Config{
 			Description: settings.String(i18np + ".add.description"),
 			MinArgs:     2,
+			MaxArgs:     64, // key and the field=value pairs of an item
 		})
 
 	cmd.AddUsage(i18np + ".usage")
@@ -374,6 +375,12 @@ func configAdd(disabledKeys []string) *command.Command {
 		key := args.Arg(0).String()
 		if slices.Contains(disabledKeys, key) || !sess.Settings().Has(key) {
 			return errors.New(i18n.T(i18np+".add.error_not_exists", "key", key))
+		}
+		if sess.Settings().Get(key).Kind() == settings.KindList {
+			return addListItem(sess, key, args)
+		}
+		if args.Argn() > 2 {
+			return fmt.Errorf("add %q: want one value, got %d", key, args.Argn()-1)
 		}
 		value := args.Arg(1).String()
 
@@ -400,19 +407,102 @@ func configAdd(disabledKeys []string) *command.Command {
 	return cmd
 }
 
+// addListItem adds an item to the list setting key. Arguments after the key
+// are field=value pairs for a list of objects, or one bare id (the item takes
+// every default); a list of plain values takes the value itself.
+func addListItem(sess *session.Context, key string, args action.Args) error {
+	setting := sess.Settings().Get(key)
+	rest := args.Args()[1:]
+	var item any
+	if setting.ItemSchema().IsScalar() {
+		if len(rest) != 1 {
+			return fmt.Errorf("add %q: want one value, got %d", key, len(rest))
+		}
+		value := rest[0].String()
+		if _, ok := setting.Item(value); ok {
+			return fmt.Errorf("key %q: value %q already exists", key, value)
+		}
+		item = value
+	} else if len(rest) == 1 && !strings.Contains(rest[0].String(), "=") {
+		id := rest[0].String()
+		if _, ok := setting.Item(id); ok {
+			return fmt.Errorf("key %q: item %q already exists", key, id)
+		}
+		item = id
+	} else {
+		fields := make(map[string]any, len(rest))
+		for _, a := range rest {
+			f, v, ok := strings.Cut(a.String(), "=")
+			if !ok || f == "" {
+				return fmt.Errorf("add %q: argument %q is not field=value", key, a.String())
+			}
+			if _, dup := fields[f]; dup {
+				return fmt.Errorf("add %q: field %q given twice", key, f)
+			}
+			fields[f] = v
+		}
+		if idf, ok := setting.ItemSchema().IDField(); ok {
+			if id, ok := fields[idf.Key].(string); ok {
+				if _, exists := setting.Item(id); exists {
+					return fmt.Errorf("key %q: item %q already exists", key, id)
+				}
+			}
+		}
+		item = fields
+	}
+	if err := sess.Settings().AddItem(key, item); err != nil {
+		return err
+	}
+	return savePreferences(sess, sess.Settings().Preferences())
+}
+
+// removeListItem removes the item key[id] (or, for a list of plain values,
+// the value given as second argument).
+func removeListItem(sess *session.Context, sel selector, args action.Args) error {
+	setting := sess.Settings().Get(sel.Key)
+	id := sel.ID
+	switch {
+	case sel.Field != "":
+		return fmt.Errorf("remove %q: only a whole item can be removed", sel)
+	case setting.ItemSchema().IsScalar() && !sel.HasID && args.Argn() == 2:
+		id = args.Arg(1).String()
+	case !sel.HasID:
+		return fmt.Errorf("remove %q: name the item as key[id]", sel.Key)
+	}
+	if err := sess.Settings().RemoveItem(sel.Key, id); err != nil {
+		return err
+	}
+	return savePreferences(sess, sess.Settings().Preferences())
+}
+
 func configRemove(disabledKeys []string) *command.Command {
 	cmd := command.New("remove",
 		command.Config{
 			Description: settings.String(i18np + ".remove.description"),
-			MinArgs:     2,
+			MinArgs:     1,
+			MaxArgs:     2,
 		})
 
 	cmd.AddUsage(i18np + ".usage")
 
 	cmd.Do(func(sess *session.Context, args action.Args) error {
-		key := args.Arg(0).String()
+		arg := args.Arg(0).String()
+		sel := selector{Key: arg}
+		if strings.Contains(arg, "[") {
+			var err error
+			if sel, err = parseSelector(arg); err != nil {
+				return err
+			}
+		}
+		key := sel.Key
 		if slices.Contains(disabledKeys, key) || !sess.Settings().Has(key) {
 			return errors.New(i18n.T(i18np+".remove.error_not_exists", "key", key))
+		}
+		if sess.Settings().Get(key).Kind() == settings.KindList {
+			return removeListItem(sess, sel, args)
+		}
+		if args.Argn() < 2 {
+			return fmt.Errorf("remove %q: missing the value to remove", key)
 		}
 		value := args.Arg(1).String()
 

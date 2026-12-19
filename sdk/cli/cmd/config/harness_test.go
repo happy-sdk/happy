@@ -32,17 +32,18 @@ type cfgRule struct {
 
 // cfgSettings is the application settings the config command works on.
 type cfgSettings struct {
-	Name   settings.String        `key:"cfg.name,save" default:"alice" mutation:"mutable" desc:"a name"`
-	Count  settings.Int           `key:"cfg.count,save" default:"1" mutation:"mutable" desc:"a count"`
-	Once   settings.String        `key:"cfg.once,save" default:"first" mutation:"once"`
-	Fixed  settings.String        `key:"cfg.fixed,save" default:"fix" mutation:"mutable"`
-	Locked settings.String        `key:"cfg.locked" default:"locked"`
-	Token  settings.String        `key:"cfg.token,save" default:"tok-default" mutation:"mutable" secret:"true"`
-	Pass   settings.String        `key:"cfg.pass,save" default:"pass-default" mutation:"mutable"`
-	List   settings.StringSlice   `key:"cfg.list,save" mutation:"mutable"`
-	Hidden settings.String        `key:"cfg.hidden,save" default:"hid" mutation:"mutable"`
-	Off    settings.String        `key:"cfg.off,save" default:"off" mutation:"mutable"`
-	Rules  settings.List[cfgRule] `key:"cfg.rules,save" mutation:"mutable" desc:"dependency rules"`
+	Name   settings.String                `key:"cfg.name,save" default:"alice" mutation:"mutable" desc:"a name"`
+	Count  settings.Int                   `key:"cfg.count,save" default:"1" mutation:"mutable" desc:"a count"`
+	Once   settings.String                `key:"cfg.once,save" default:"first" mutation:"once"`
+	Fixed  settings.String                `key:"cfg.fixed,save" default:"fix" mutation:"mutable"`
+	Locked settings.String                `key:"cfg.locked" default:"locked"`
+	Token  settings.String                `key:"cfg.token,save" default:"tok-default" mutation:"mutable" secret:"true"`
+	Pass   settings.String                `key:"cfg.pass,save" default:"pass-default" mutation:"mutable"`
+	List   settings.StringSlice           `key:"cfg.list,save" mutation:"mutable"`
+	Hidden settings.String                `key:"cfg.hidden,save" default:"hid" mutation:"mutable"`
+	Off    settings.String                `key:"cfg.off,save" default:"off" mutation:"mutable"`
+	Rules  settings.List[cfgRule]         `key:"cfg.rules,save" mutation:"mutable" desc:"dependency rules"`
+	Tags   settings.List[settings.String] `key:"cfg.tags,save" mutation:"mutable"`
 }
 
 func (s cfgSettings) Blueprint() (*settings.Blueprint, error) {

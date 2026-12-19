@@ -6,6 +6,8 @@ package initializer_test
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -248,4 +250,66 @@ func TestTickAndTockAreAccepted(t *testing.T) {
 	})
 	testutils.Assert(t, res.did, "main action must run: %s", res.logs)
 	testutils.Assert(t, !strings.Contains(res.logs, "level=error"), "unexpected error: %s", res.logs)
+}
+
+type ruleItem struct {
+	Name    settings.String `key:"name" id:"true"`
+	Version settings.String `key:"version" default:"latest" mutation:"mutable"`
+}
+
+type listSettings struct {
+	Rules settings.List[ruleItem] `key:"rules,save" mutation:"mutable"`
+}
+
+func (s listSettings) Blueprint() (*settings.Blueprint, error) { return settings.New(s) }
+
+func TestSavedListLoadsOnNextRun(t *testing.T) {
+	home := t.TempDir()
+	var data []byte
+	var path string
+	first := runIn(t, home, &happy.Settings{}, nil, func(a *app.Main) {
+		a.WithSettings(listSettings{}).
+			BeforeAlways(func(sess *session.Context, _ action.Args) error {
+				key := sess.Get("app.slug").String() + ".rules"
+				if err := sess.Settings().AddItem(key, map[string]any{"name": "acme/x", "version": "2.0"}); err != nil {
+					return err
+				}
+				if err := sess.Settings().AddItem(key, "acme/y"); err != nil {
+					return err
+				}
+				var err error
+				data, err = sess.Settings().Preferences().GobEncode()
+				path = filepath.Join(sess.Get("app.fs.path.profile.config").String(), "profile.preferences")
+				return err
+			})
+	})
+	if !testutils.Assert(t, first.did, "first run must succeed: %s", first.logs) {
+		return
+	}
+	if !testutils.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750)) ||
+		!testutils.NoError(t, os.WriteFile(path, data, 0o600)) {
+		return
+	}
+
+	var version, other string
+	res := runIn(t, home, &happy.Settings{}, nil, func(a *app.Main) {
+		a.WithSettings(listSettings{}).
+			BeforeAlways(func(sess *session.Context, _ action.Args) error {
+				s := sess.Settings().Get(sess.Get("app.slug").String() + ".rules")
+				if it, ok := s.Item("acme/x"); ok {
+					if v, ok := it.Field("version"); ok {
+						version = v.String()
+					}
+				}
+				if it, ok := s.Item("acme/y"); ok {
+					if v, ok := it.Field("version"); ok {
+						other = v.String()
+					}
+				}
+				return nil
+			})
+	})
+	testutils.Assert(t, res.did, "second run must succeed: %s", res.logs)
+	testutils.Equal(t, `"2.0"`, version)
+	testutils.Equal(t, `"latest"`, other)
 }
