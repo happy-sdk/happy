@@ -94,7 +94,7 @@ func TestCurrentRemoteBranchErrors(t *testing.T) {
 			switch {
 			case containsArg(cmd, "@{u}"):
 				return []byte("origin/main\n"), nil
-			case containsArg(cmd, "HEAD"):
+			case containsArg(cmd, "--show-current"):
 				return []byte("main\n"), nil
 			}
 			return nil, cause

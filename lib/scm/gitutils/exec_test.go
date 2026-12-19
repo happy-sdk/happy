@@ -99,7 +99,7 @@ func TestCurrentRemote(t *testing.T) {
 			switch {
 			case containsArg(cmd, "@{u}"):
 				return []byte("origin/main\n"), nil
-			case containsArg(cmd, "HEAD"):
+			case containsArg(cmd, "--show-current"):
 				return []byte("main\n"), nil
 			case containsArg(cmd, "branch.main.remote"):
 				return []byte("origin\n"), nil
@@ -135,7 +135,7 @@ func TestCurrentRemote(t *testing.T) {
 			switch {
 			case containsArg(cmd, "@{u}"):
 				return []byte("origin/main\n"), nil
-			case containsArg(cmd, "HEAD"):
+			case containsArg(cmd, "--show-current"):
 				return []byte("main\n"), nil
 			case containsArg(cmd, "branch.main.remote"):
 				return []byte("origin\n"), nil
@@ -152,7 +152,7 @@ func TestCurrentRemoteSlashName(t *testing.T) {
 		switch {
 		case containsArg(cmd, "@{u}"):
 			return []byte("team/fork/master\n"), nil
-		case containsArg(cmd, "HEAD"):
+		case containsArg(cmd, "--show-current"):
 			return []byte("master\n"), nil
 		case containsArg(cmd, "branch.master.remote"):
 			return []byte("team/fork\n"), nil
@@ -537,4 +537,30 @@ func TestTagAndLsRemoteRealGit(t *testing.T) {
 		return
 	}
 	testutils.Assert(t, !strings.Contains(err.Error(), "unknown option"), "tag treated as option: %v", err)
+}
+
+func TestCurrentBranchRealGit(t *testing.T) {
+	realExec(t)
+	t.Setenv("GIT_CEILING_DIRECTORIES", t.TempDir())
+
+	t.Run("unborn branch", func(t *testing.T) {
+		d := t.TempDir()
+		gitIn(t, d, "init", "-q", "-b", "trunk", ".")
+		got, err := CurrentBranch(nil, d)
+		if !testutils.NoError(t, err, "unborn branch must resolve") {
+			t.FailNow()
+		}
+		testutils.Equal(t, "trunk", got)
+	})
+
+	t.Run("detached HEAD", func(t *testing.T) {
+		d := t.TempDir()
+		gitIn(t, d, "init", "-q", "-b", "trunk", ".")
+		gitIn(t, d, "-c", "user.name=a", "-c", "user.email=a@acme.test", "-c", "commit.gpgsign=false",
+			"commit", "-q", "--allow-empty", "-m", "x")
+		gitIn(t, d, "checkout", "-q", "--detach")
+		got, err := CurrentBranch(nil, d)
+		testutils.ErrorIs(t, err, Error, "expected error wrapping Error")
+		testutils.Equal(t, "", got)
+	})
 }

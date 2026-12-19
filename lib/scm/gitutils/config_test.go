@@ -29,7 +29,7 @@ func TestLoadConfig(t *testing.T) {
 				return []byte("Jane Doe\n"), nil
 			case containsArg(cmd, "user.email"):
 				return []byte("jane@example.com\n"), nil
-			case containsArg(cmd, "HEAD"):
+			case containsArg(cmd, "--show-current"):
 				return []byte("main\n"), nil
 			case containsArg(cmd, "@{u}"):
 				return []byte("origin/main\n"), nil
@@ -61,7 +61,7 @@ func TestLoadConfig(t *testing.T) {
 			switch {
 			case containsArg(cmd, "user.name"), containsArg(cmd, "user.email"):
 				return nil, errors.New("no such config key")
-			case containsArg(cmd, "HEAD"):
+			case containsArg(cmd, "--show-current"):
 				return []byte("main\n"), nil
 			case containsArg(cmd, "@{u}"):
 				return []byte("origin/main\n"), nil
@@ -91,7 +91,7 @@ func TestLoadConfig(t *testing.T) {
 				return []byte("Jane Doe\n"), nil
 			case containsArg(cmd, "user.email"):
 				return []byte("jane@example.com\n"), nil
-			case containsArg(cmd, "HEAD"):
+			case containsArg(cmd, "--show-current"):
 				return []byte("main\n"), nil
 			case containsArg(cmd, "@{u}"):
 				return nil, errors.New("no upstream configured")

@@ -114,10 +114,11 @@ func CheckDirty(sess *session.Context, wd string, path string) (bool, error) {
 	return len(bytes.TrimSpace(status)) > 0, nil
 }
 
-// CurrentBranch returns the checked out branch name. It returns an error
+// CurrentBranch returns the checked out branch name, also on an unborn
+// branch (a repository without commits). It returns an error
 // wrapping Error when HEAD is detached.
 func CurrentBranch(sess *session.Context, wd string) (string, error) {
-	branchCmd := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD")
+	branchCmd := exec.Command("git", "branch", "--show-current")
 	branchCmd.Dir = wd
 	branch, err := execRaw(sess, branchCmd)
 	if err != nil {
@@ -125,7 +126,9 @@ func CurrentBranch(sess *session.Context, wd string) (string, error) {
 	}
 
 	name := strings.TrimSpace(string(branch))
-	if name == "HEAD" {
+	// --show-current prints nothing on a detached HEAD; "HEAD" is what
+	// older callers and fakes report for it.
+	if name == "" || name == "HEAD" {
 		return "", fmt.Errorf("%w: current branch: detached HEAD", Error)
 	}
 	return name, nil
