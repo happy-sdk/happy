@@ -198,7 +198,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profiili-nimi>",
+                  "msg": "--profile=<profiili-nimi> <key> <value> | <key>[<id>].<field> <value>",
                   "description": {
                     "msg": "Käyttörivi, joka näytetään set-alikomennolle."
                   }
@@ -229,7 +229,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profiili-nimi>",
+                  "msg": "--profile=<profiili-nimi> <key> | <key>[<id>].<field>",
                   "description": {
                     "msg": "Käyttörivi, joka näytetään get-alikomennolle."
                   }
@@ -284,7 +284,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profiili-nimi>",
+                  "msg": "--profile=<profiili-nimi> <key> <value> | <key> <field>=<value>...",
                   "description": {
                     "msg": "Käyttörivi, joka näytetään add-alikomennolle."
                   }
@@ -344,7 +344,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profiili-nimi>",
+                  "msg": "--profile=<profiili-nimi> <key> <value> | <key>[<id>]",
                   "description": {
                     "msg": "Käyttörivi, joka näytetään remove-alikomennolle."
                   }
@@ -404,7 +404,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profiili-nimi>",
+                  "msg": "--profile=<profiili-nimi> <key> | <key>[<id>].<field>",
                   "description": {
                     "msg": "Käyttörivi, joka näytetään reset-alikomennolle."
                   }

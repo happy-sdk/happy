@@ -198,7 +198,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profile-name>",
+                  "msg": "--profile=<profile-name> <key> <value> | <key>[<id>].<field> <value>",
                   "description": {
                     "msg": "Usage line shown for the set subcommand."
                   }
@@ -229,7 +229,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profile-name>",
+                  "msg": "--profile=<profile-name> <key> | <key>[<id>].<field>",
                   "description": {
                     "msg": "Usage line shown for the get subcommand."
                   }
@@ -284,7 +284,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profile-name>",
+                  "msg": "--profile=<profile-name> <key> <value> | <key> <field>=<value>...",
                   "description": {
                     "msg": "Usage line shown for the add subcommand."
                   }
@@ -344,7 +344,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profile-name>",
+                  "msg": "--profile=<profile-name> <key> <value> | <key>[<id>]",
                   "description": {
                     "msg": "Usage line shown for the remove subcommand."
                   }
@@ -404,7 +404,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profile-name>",
+                  "msg": "--profile=<profile-name> <key> | <key>[<id>].<field>",
                   "description": {
                     "msg": "Usage line shown for the reset subcommand."
                   }

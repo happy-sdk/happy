@@ -198,7 +198,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profil-name>",
+                  "msg": "--profile=<profil-name> <key> <value> | <key>[<id>].<field> <value>",
                   "description": {
                     "msg": "Verwendungszeile, die für den Unterbefehl set angezeigt wird."
                   }
@@ -229,7 +229,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profil-name>",
+                  "msg": "--profile=<profil-name> <key> | <key>[<id>].<field>",
                   "description": {
                     "msg": "Verwendungszeile, die für den Unterbefehl get angezeigt wird."
                   }
@@ -284,7 +284,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profil-name>",
+                  "msg": "--profile=<profil-name> <key> <value> | <key> <field>=<value>...",
                   "description": {
                     "msg": "Verwendungszeile, die für den Unterbefehl add angezeigt wird."
                   }
@@ -344,7 +344,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profil-name>",
+                  "msg": "--profile=<profil-name> <key> <value> | <key>[<id>]",
                   "description": {
                     "msg": "Verwendungszeile, die für den Unterbefehl remove angezeigt wird."
                   }
@@ -404,7 +404,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profil-name>",
+                  "msg": "--profile=<profil-name> <key> | <key>[<id>].<field>",
                   "description": {
                     "msg": "Verwendungszeile, die für den Unterbefehl reset angezeigt wird."
                   }

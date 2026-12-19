@@ -198,7 +198,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profiili-nimi>",
+                  "msg": "--profile=<profiili-nimi> <key> <value> | <key>[<id>].<field> <value>",
                   "description": {
                     "msg": "Kasutusrida, mida kuvatakse alamkäsu set jaoks."
                   }
@@ -229,7 +229,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profiili-nimi>",
+                  "msg": "--profile=<profiili-nimi> <key> | <key>[<id>].<field>",
                   "description": {
                     "msg": "Kasutusrida, mida kuvatakse alamkäsu get jaoks."
                   }
@@ -284,7 +284,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profiili-nimi>",
+                  "msg": "--profile=<profiili-nimi> <key> <value> | <key> <field>=<value>...",
                   "description": {
                     "msg": "Kasutusrida, mida kuvatakse alamkäsu add jaoks."
                   }
@@ -344,7 +344,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profiili-nimi>",
+                  "msg": "--profile=<profiili-nimi> <key> <value> | <key>[<id>]",
                   "description": {
                     "msg": "Kasutusrida, mida kuvatakse alamkäsu remove jaoks."
                   }
@@ -404,7 +404,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profiili-nimi>",
+                  "msg": "--profile=<profiili-nimi> <key> | <key>[<id>].<field>",
                   "description": {
                     "msg": "Kasutusrida, mida kuvatakse alamkäsu reset jaoks."
                   }

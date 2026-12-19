@@ -308,7 +308,7 @@ func configSet(disabledKeys []string) *command.Command {
 			MinArgs:     2,
 		})
 
-	cmd.AddUsage(i18np + ".usage")
+	cmd.AddUsage(i18np + ".set.usage")
 
 	cmd.Do(func(sess *session.Context, args action.Args) error {
 		arg := args.Arg(0).String()
@@ -381,7 +381,7 @@ func configAdd(disabledKeys []string) *command.Command {
 			MaxArgs:     64, // key and the field=value pairs of an item
 		})
 
-	cmd.AddUsage(i18np + ".usage")
+	cmd.AddUsage(i18np + ".add.usage")
 
 	cmd.Do(func(sess *session.Context, args action.Args) error {
 		key := args.Arg(0).String()
@@ -495,7 +495,7 @@ func configRemove(disabledKeys []string) *command.Command {
 			MaxArgs:     2,
 		})
 
-	cmd.AddUsage(i18np + ".usage")
+	cmd.AddUsage(i18np + ".remove.usage")
 
 	cmd.Do(func(sess *session.Context, args action.Args) error {
 		arg := args.Arg(0).String()
@@ -546,7 +546,7 @@ func configGet(disabledKeys, secrets []string, secretsPassword string) *command.
 			MinArgs:     1,
 		})
 
-	cmd.AddUsage(i18np + ".usage")
+	cmd.AddUsage(i18np + ".get.usage")
 
 	cmd.WithFlags(
 		cli.NewBoolFlag("secret", false, i18np+".get.flag_secret"),
@@ -663,7 +663,7 @@ func configReset() *command.Command {
 			MinArgs:     1,
 		})
 
-	cmd.AddUsage(i18np + ".usage")
+	cmd.AddUsage(i18np + ".reset.usage")
 
 	cmd.WithFlags(varflag.BoolFunc("all", false, i18np+".reset.flag_all", "a"))
 

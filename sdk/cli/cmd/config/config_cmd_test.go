@@ -510,3 +510,26 @@ func TestDisabledSubcommands(t *testing.T) {
 		})
 	}
 }
+
+// The usage of each subcommand shows how to address a list item and its fields.
+func TestHelpShowsItemSelectors(t *testing.T) {
+	tests := []struct {
+		sub  string
+		want []string
+	}{
+		{"set", []string{"<key>[<id>].<field> <value>"}},
+		{"get", []string{"<key>[<id>].<field>"}},
+		{"add", []string{"<key> <field>=<value>..."}},
+		{"remove", []string{"<key>[<id>]"}},
+		{"reset", []string{"<key>[<id>].<field>"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.sub, func(t *testing.T) {
+			res := newEnv(t).run(config.DefaultCommandConfig(), hooks{}, "config", tt.sub, "--help")
+			assertNotContains(t, res.out, "com.github.happy-sdk")
+			for _, want := range tt.want {
+				assertContains(t, res.out, want)
+			}
+		})
+	}
+}

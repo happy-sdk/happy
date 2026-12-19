@@ -198,7 +198,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<nom-profil>",
+                  "msg": "--profile=<nom-profil> <key> <value> | <key>[<id>].<field> <value>",
                   "description": {
                     "msg": "Ligne d'utilisation affichée pour la sous-commande set."
                   }
@@ -229,7 +229,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<nom-profil>",
+                  "msg": "--profile=<nom-profil> <key> | <key>[<id>].<field>",
                   "description": {
                     "msg": "Ligne d'utilisation affichée pour la sous-commande get."
                   }
@@ -284,7 +284,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<nom-profil>",
+                  "msg": "--profile=<nom-profil> <key> <value> | <key> <field>=<value>...",
                   "description": {
                     "msg": "Ligne d'utilisation affichée pour la sous-commande add."
                   }
@@ -344,7 +344,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<nom-profil>",
+                  "msg": "--profile=<nom-profil> <key> <value> | <key>[<id>]",
                   "description": {
                     "msg": "Ligne d'utilisation affichée pour la sous-commande remove."
                   }
@@ -404,7 +404,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<nom-profil>",
+                  "msg": "--profile=<nom-profil> <key> | <key>[<id>].<field>",
                   "description": {
                     "msg": "Ligne d'utilisation affichée pour la sous-commande reset."
                   }

@@ -198,7 +198,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profil-namn>",
+                  "msg": "--profile=<profil-namn> <key> <value> | <key>[<id>].<field> <value>",
                   "description": {
                     "msg": "Användningsrad som visas för set-underkommandot."
                   }
@@ -229,7 +229,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profil-namn>",
+                  "msg": "--profile=<profil-namn> <key> | <key>[<id>].<field>",
                   "description": {
                     "msg": "Användningsrad som visas för get-underkommandot."
                   }
@@ -284,7 +284,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profil-namn>",
+                  "msg": "--profile=<profil-namn> <key> <value> | <key> <field>=<value>...",
                   "description": {
                     "msg": "Användningsrad som visas för add-underkommandot."
                   }
@@ -344,7 +344,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profil-namn>",
+                  "msg": "--profile=<profil-namn> <key> <value> | <key>[<id>]",
                   "description": {
                     "msg": "Användningsrad som visas för remove-underkommandot."
                   }
@@ -404,7 +404,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profil-namn>",
+                  "msg": "--profile=<profil-namn> <key> | <key>[<id>].<field>",
                   "description": {
                     "msg": "Användningsrad som visas för reset-underkommandot."
                   }

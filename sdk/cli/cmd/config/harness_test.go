@@ -158,7 +158,9 @@ func (e *env) run(cnf config.CommandConfig, h hooks, args ...string) result {
 	os.Args = append([]string{"prog"}, args...)
 	defer func() { os.Args = prev }()
 
-	app := happy.New(&happy.Settings{Name: "T", Slug: "cfg-test", Logging: happy.LoggingSettings{Level: logging.LevelHappy}}, cfgSettings{})
+	appSettings := &happy.Settings{Name: "T", Slug: "cfg-test", Logging: happy.LoggingSettings{Level: logging.LevelHappy}}
+	appSettings.CLI.WithGlobalFlags = true // --help
+	app := happy.New(appSettings, cfgSettings{})
 	// The command logs "saved profile" right after it wrote the preferences
 	// and the application removes its temporary profile directory on exit,
 	// so the file is read from the log write.

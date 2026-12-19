@@ -198,7 +198,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profiel-naam>",
+                  "msg": "--profile=<profiel-naam> <key> <value> | <key>[<id>].<field> <value>",
                   "description": {
                     "msg": "Gebruiksregel die wordt getoond voor het set-subcommando."
                   }
@@ -229,7 +229,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profiel-naam>",
+                  "msg": "--profile=<profiel-naam> <key> | <key>[<id>].<field>",
                   "description": {
                     "msg": "Gebruiksregel die wordt getoond voor het get-subcommando."
                   }
@@ -284,7 +284,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profiel-naam>",
+                  "msg": "--profile=<profiel-naam> <key> <value> | <key> <field>=<value>...",
                   "description": {
                     "msg": "Gebruiksregel die wordt getoond voor het add-subcommando."
                   }
@@ -344,7 +344,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profiel-naam>",
+                  "msg": "--profile=<profiel-naam> <key> <value> | <key>[<id>]",
                   "description": {
                     "msg": "Gebruiksregel die wordt getoond voor het remove-subcommando."
                   }
@@ -404,7 +404,7 @@
               },
               "usage": {
                 "$message": {
-                  "msg": "--profile=<profiel-naam>",
+                  "msg": "--profile=<profiel-naam> <key> | <key>[<id>].<field>",
                   "description": {
                     "msg": "Gebruiksregel die wordt getoond voor het reset-subcommando."
                   }
