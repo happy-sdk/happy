@@ -396,7 +396,7 @@
             "reset": {
               "description": {
                 "$message": {
-                  "msg": "Lähtesta seade vaikeväärtusele",
+                  "msg": "Lähtesta seade vaikeväärtusele (key[id].field lähtestab loendi kirje välja; kirje eemaldamiseks kasuta remove)",
                   "description": {
                     "msg": "Alamkäsu config reset üherealine kirjeldus, mida kuvatakse CLI abiloendites."
                   }

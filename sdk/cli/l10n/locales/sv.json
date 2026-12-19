@@ -396,7 +396,7 @@
             "reset": {
               "description": {
                 "$message": {
-                  "msg": "Återställ en inställning till dess standardvärde",
+                  "msg": "Återställ en inställning till dess standardvärde (key[id].field återställer ett fält i ett listobjekt; använd remove för att ta bort ett helt objekt)",
                   "description": {
                     "msg": "Enradig beskrivning av underkommandot config reset som visas i CLI-hjälplistor."
                   }

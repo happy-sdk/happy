@@ -396,7 +396,7 @@
             "reset": {
               "description": {
                 "$message": {
-                  "msg": "Réinitialiser un paramètre à sa valeur par défaut",
+                  "msg": "Réinitialiser un paramètre à sa valeur par défaut (key[id].field réinitialise un champ d'un élément de liste ; utilisez remove pour supprimer un élément)",
                   "description": {
                     "msg": "Description en une ligne de la sous-commande config reset affichée dans les listes d'aide de la CLI."
                   }

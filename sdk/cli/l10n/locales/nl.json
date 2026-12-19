@@ -396,7 +396,7 @@
             "reset": {
               "description": {
                 "$message": {
-                  "msg": "Herstel een instelling naar de standaardwaarde",
+                  "msg": "Herstel een instelling naar de standaardwaarde (key[id].field herstelt een veld van een lijstitem; gebruik remove om een item te verwijderen)",
                   "description": {
                     "msg": "Eenregelige beschrijving van het config reset subcommando, getoond in CLI-helplijsten."
                   }

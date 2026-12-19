@@ -396,7 +396,7 @@
             "reset": {
               "description": {
                 "$message": {
-                  "msg": "Palauta asetus oletusarvoon",
+                  "msg": "Palauta asetus oletusarvoon (key[id].field palauttaa listan kohteen kentän; poista kohde komennolla remove)",
                   "description": {
                     "msg": "Alikomennon config reset yksirivinen kuvaus, joka näytetään CLI-ohjelistauksissa."
                   }

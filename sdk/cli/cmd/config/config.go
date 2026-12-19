@@ -665,6 +665,9 @@ func configReset() *command.Command {
 		}
 
 		key := args.Arg(0).String()
+		if strings.Contains(key, "[") {
+			return resetItemField(sess, key)
+		}
 		if !sess.Settings().Has(key) {
 			return errors.New(i18n.T(i18np+".reset.error_not_exists", "key", key))
 		}
@@ -693,6 +696,63 @@ func configReset() *command.Command {
 	})
 
 	return cmd
+}
+
+// resetItemField returns one field of the list item addressed by arg
+// (key[id].field) to its schema default. A whole item is not reset: it is
+// removed with remove.
+func resetItemField(sess *session.Context, arg string) error {
+	sel, err := parseSelector(arg)
+	if err != nil {
+		return err
+	}
+	key := sel.Key
+	if !sess.Settings().Has(key) {
+		return errors.New(i18n.T(i18np+".reset.error_not_exists", "key", key))
+	}
+	setting := sess.Settings().Get(key)
+	if setting.Kind() != settings.KindList {
+		return fmt.Errorf("unknown selector %q: key %q is not a list", sel, key)
+	}
+	if _, ok := setting.Item(sel.ID); !ok {
+		return fmt.Errorf("unknown selector %q: list %q has no item %q", sel, key, sel.ID)
+	}
+	if sel.Field == "" {
+		return fmt.Errorf("can not reset %q: an item has no default, use remove to remove it or key[id].field to reset a field", sel)
+	}
+	is := setting.ItemSchema()
+	if is == nil || is.IsScalar() {
+		return fmt.Errorf("unknown selector %q: items of list %q are plain values and have no fields", sel, key)
+	}
+	var field settings.ItemField
+	fields := is.Fields()
+	parts := strings.Split(sel.Field, ".")
+	for n, part := range parts {
+		f, ok := findField(fields, part)
+		if !ok {
+			return fmt.Errorf("unknown selector %q: item %q of list %q has no field %q (fields: %s)", sel, sel.ID, key, strings.Join(parts[:n+1], "."), fieldKeys(fields))
+		}
+		field = f
+		if n < len(parts)-1 {
+			if f.Item == nil || f.Kind != settings.KindObject {
+				return fmt.Errorf("unknown selector %q: field %q of item %q of list %q is not an object", sel, strings.Join(parts[:n+1], "."), sel.ID, key)
+			}
+			fields = f.Item.Fields()
+		}
+		if f.ID {
+			return fmt.Errorf("can not reset %q: the id of an item can not be changed", sel)
+		}
+		if f.Mutability != settings.SettingMutable {
+			return fmt.Errorf("can not reset %q: the field is not mutable", sel)
+		}
+	}
+	if field.Kind == settings.KindList || field.Kind == settings.KindObject {
+		return fmt.Errorf("can not reset %q: reset its fields one by one", sel)
+	}
+	if err := sess.Settings().SetItemField(key, sel.ID, sel.Field, field.Default); err != nil {
+		return err
+	}
+	return savePreferences(sess, sess.Settings().Preferences())
 }
 
 func savePreferences(sess *session.Context, prefs *settings.Preferences) error {

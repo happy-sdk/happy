@@ -269,3 +269,36 @@ func TestScalarListAddRemove(t *testing.T) {
 	testutils.Assert(t, !strings.Contains(res.prefs["cfg.tags"], "a"), "a still saved: %q", res.prefs["cfg.tags"])
 	failed(t, env.run(config.DefaultCommandConfig(), pre, "config", "remove", "cfg.tags", "zz"), `zz`)
 }
+
+func TestResetItemField(t *testing.T) {
+	res := newEnv(t).run(config.DefaultCommandConfig(), withRules(), "config", "set", "cfg.rules[acme/x].version", "2.0")
+	if !saved(t, res) {
+		return
+	}
+	res = newEnv(t).run(config.DefaultCommandConfig(), withRules(), "config", "reset", "cfg.rules[acme/x].version")
+	if !saved(t, res) {
+		return
+	}
+	assertContains(t, res.prefs["cfg.rules"], `"version":"latest"`)
+	assertNotContains(t, res.prefs["cfg.rules"], `"version":"1.2"`)
+	assertContains(t, res.prefs["cfg.rules"], `"token":"s3cr3t-x"`)
+	assertContains(t, res.prefs["cfg.rules"], `"name":"acme/y"`)
+	testutils.Equal(t, "list", res.prefs["kind:cfg.rules"])
+}
+
+func TestResetItemFieldRejected(t *testing.T) {
+	for _, tt := range []struct{ name, sel, want string }{
+		{"immutable field", "cfg.rules[acme/x].origin", `cfg.rules[acme/x].origin`},
+		{"id field", "cfg.rules[acme/x].name", `cfg.rules[acme/x].name`},
+		{"unknown id", "cfg.rules[nope].version", `list \"cfg.rules\" has no item \"nope\"`},
+		{"unknown field", "cfg.rules[acme/x].nope", `cfg.rules[acme/x].nope`},
+		{"unknown key", "cfg.nope[a].b", `cfg.nope`},
+		{"not a list", "cfg.name[a].b", `key \"cfg.name\" is not a list`},
+		{"whole item", "cfg.rules[acme/x]", `use remove`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			res := newEnv(t).run(config.DefaultCommandConfig(), withRules(), "config", "reset", tt.sel)
+			failed(t, res, tt.want)
+		})
+	}
+}
