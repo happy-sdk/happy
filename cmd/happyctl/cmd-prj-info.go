@@ -9,8 +9,10 @@ import (
 	"github.com/happy-sdk/happy/addons/devel/project"
 	"io"
 	"os"
+	"strings"
 	"unicode/utf8"
 
+	"github.com/happy-sdk/happy/pkg/settings"
 	"github.com/happy-sdk/happy/pkg/strings/textfmt"
 	"github.com/happy-sdk/happy/pkg/vars"
 	"github.com/happy-sdk/happy/pkg/version"
@@ -73,13 +75,71 @@ func infoTable(prj *project.Project) (string, error) {
 	}
 	infotbl.AddRow("CONFIG", fmt.Sprintf("Schema version: %s", verstr))
 	infotbl.AddDivider()
-	infotbl.AddRow("KEY", "VALUE", "KIND", "IS SET", "DEFAULT")
+	infotbl.AddRow("KEY", "VALUE", "KIND", "IS SET", "DEFAULT", "SOURCE")
 	infotbl.AddDivider()
-	for c := range cnf.All() {
-		infotbl.AddRow(configRow(fmt.Sprintf("config.%s", c.Key()), c.Value(), c.Kind(), c.IsSet(), c.Default())...)
+	for _, row := range settingRows("config.", cnf) {
+		infotbl.AddRow(row...)
 	}
 
 	return infotbl.String(), nil
+}
+
+// settingRows renders every setting of the profile as table rows. A list of
+// objects gets a row of its own followed by one row per item, keyed by the
+// identity of the item; the SOURCE column names the layer a value came from.
+func settingRows(prefix string, p *settings.Profile) [][]string {
+	var rows [][]string
+	for c := range p.All() {
+		key := prefix + c.Key()
+		schema := c.ItemSchema()
+		if c.Kind() != settings.KindList || schema == nil {
+			row := configRow(key, c.Value(), c.Kind(), c.IsSet(), c.Default())
+			rows = append(rows, append(row, c.Source()))
+			continue
+		}
+		items := c.Items()
+		summary := fmt.Sprintf("%d items", len(items))
+		if schema.IsScalar() {
+			ids := make([]string, len(items))
+			for i, it := range items {
+				ids[i] = it.ID()
+			}
+			summary = strings.Join(ids, " ")
+		}
+		rows = append(rows, []string{key, summary, c.Kind().String(), fmt.Sprint(c.IsSet()), listDefault(c.Default()), c.Source()})
+		if schema.IsScalar() {
+			continue
+		}
+		for _, it := range items {
+			rows = append(rows, []string{key + "[" + it.ID() + "]", itemFields(it), "object", "", "", it.Source()})
+		}
+	}
+	return rows
+}
+
+// itemFields renders the fields of an item as key=value pairs.
+func itemFields(it settings.Item) string {
+	var parts []string
+	for _, f := range it.Tree().Fields() {
+		v := f.Value.String()
+		if str, ok := f.Value.StringValue(); ok {
+			v = str
+		}
+		parts = append(parts, f.Key+"="+v)
+	}
+	return strings.Join(parts, " ")
+}
+
+// listDefault summarises the default of a list without cutting its JSON.
+func listDefault(def vars.Variable) string {
+	var t settings.Tree
+	if def.String() == "" {
+		return "0 items"
+	}
+	if err := t.UnmarshalJSON([]byte(def.String())); err != nil {
+		return "?"
+	}
+	return fmt.Sprintf("%d items", t.Len())
 }
 
 // configRow renders a config entry as table columns using human readable values.
