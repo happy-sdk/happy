@@ -33,7 +33,12 @@ func WithTemplate(src string) RenderOption {
 // Render produces the document in the requested Format. The default
 // Markdown, HTML and PDF output shows each entry's short hash, scope (if any)
 // and subject; see the package documentation.
+//
+// Rendering a nil Document returns an error and no output, in every format.
 func (d *Document) Render(format Format, opts ...RenderOption) ([]byte, error) {
+	if d == nil {
+		return nil, fmt.Errorf("changelog: cannot render a nil document")
+	}
 	var o renderOptions
 	for _, opt := range opts {
 		opt(&o)

@@ -42,3 +42,26 @@ func TestDefaultRenderersShowScope(t *testing.T) {
 	}
 	testutils.Assert(t, strings.Contains(string(pdfContent(t, p)), "abc1234 api: add x"), "pdf missing scope")
 }
+
+func TestRenderNilDocument(t *testing.T) {
+	var d *Document
+	for _, f := range []Format{FormatMarkdown, FormatHTML, FormatJSON, FormatPDF} {
+		t.Run(string(f), func(t *testing.T) {
+			var out []byte
+			var err error
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						t.Errorf("Render panicked on a nil document: %v", r)
+					}
+				}()
+				out, err = d.Render(f)
+			}()
+			if !testutils.Error(t, err) {
+				return
+			}
+			testutils.Assert(t, strings.Contains(err.Error(), "nil document"), "error %q should name the nil document", err)
+			testutils.Assert(t, out == nil, "expected no output for a nil document")
+		})
+	}
+}
