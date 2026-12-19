@@ -163,7 +163,7 @@ that looks right and fits badly.
 Settings are declared once and validated at load. Options change while the
 application runs. If a value comes from a config file, it is a setting.
 
-## `.happy.yaml` is strict, and flat
+## `.happy.yaml` is strict, and typed
 
 The file is parsed with `go.yaml.in/yaml/v4` into a `map[string]any`, decoded with
 `Schema.Decode` against the schema in `addons/devel/project/project-config.go`, and the
@@ -179,10 +179,28 @@ profile is built from it as the `project` source over the schema defaults. Two c
    Never add a key without adding the corresponding field to `project.Config`
    first. `Project.loadConfig` (`addons/devel/project/project.go`) is where it fails.
 2. **The tree is not flattened.** Nested groups are keys of the schema, and a list of
-   objects can be declared once `settings.List[T]` is part of `pkg/settings`; until a
-   setting of that kind is declared in `project.Config`, a list of objects is a
-   wrong-type error naming the key. Structured configuration that is not part of the
-   project schema belongs in its own file under `.happy/`, referenced by a path setting.
+   objects is a `settings.List[T]` field of `project.Config`. `T` is a struct of settings
+   types with one field tagged `id:"true"`, which identifies an item; `merge:"union"` on a
+   list of plain values merges sources by union instead of replacing. For example:
+   ```go
+   type rule struct {
+   	Name settings.String `key:"name" id:"true" mutation:"once" desc:"rule name"`
+   	Mode settings.String `key:"mode" default:"strict" mutation:"mutable"`
+   }
+
+   Rules settings.List[rule] `key:"rules,save" mutation:"mutable"`
+   ```
+   An item field is settable from `config` only with `mutation:"mutable"` or
+   `mutation:"once"` (once: given when the item is added); without a mutation tag it
+   takes only its Go default.
+   Items are decoded, defaulted and validated like any other group, so an unknown key or a
+   wrong type inside an item is an error naming the key. Merging two sources matches items
+   by the `id` field and merges each object per field. `config add` and `config remove`
+   change items, `key[id].field` addresses one. Until a field of that kind is declared in
+   `project.Config`, a list of objects in `.happy.yaml` is a wrong-type error naming the
+   key. See the `pkg/settings` package documentation for the full model. Structured
+   configuration that is not part of the project schema belongs in its own file under
+   `.happy/`, referenced by a path setting.
 
 ## Runtime model
 
