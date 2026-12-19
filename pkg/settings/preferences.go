@@ -15,30 +15,64 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/happy-sdk/happy/pkg/vars"
 	"github.com/happy-sdk/happy/pkg/version"
 )
 
+// Preferences are the saved values of a profile, by setting key. A value is a
+// string for a scalar setting or a Tree for a structured one. See the package
+// documentation for the saved format.
 type Preferences struct {
 	version version.Version
-	data    map[string]string
+	data    map[string]Tree
 }
 
 // NewPreferences returns empty Preferences bound to schemaVersion.
 func NewPreferences(schemaVersion version.Version) *Preferences {
 	p := &Preferences{
-		data:    make(map[string]string),
+		data:    make(map[string]Tree),
 		version: schemaVersion,
 	}
 	return p
 }
 
-// Set stores value under key. The zero value of Preferences is ready to use.
+// Set stores the string value under key. The zero value of Preferences is
+// ready to use.
 func (p *Preferences) Set(key, value string) {
 	if p.data == nil {
-		p.data = make(map[string]string)
+		p.data = make(map[string]Tree)
 	}
-	p.data[key] = value
+	p.data[key] = TreeString(value)
+}
+
+// SetValue stores value under key. value is converted with NewTree, so
+// strings, numbers, bools, lists and maps are accepted; anything else, and nil,
+// is an error naming the key. On error the preferences are unchanged.
+func (p *Preferences) SetValue(key string, value any) error {
+	t, err := NewTree(value)
+	if err != nil {
+		return fmt.Errorf("%w: key %q: %w", ErrPreferences, key, err)
+	}
+	if p.data == nil {
+		p.data = make(map[string]Tree)
+	}
+	p.data[key] = t
+	return nil
+}
+
+// Value returns a copy of the value stored under key.
+func (p *Preferences) Value(key string) (Tree, bool) {
+	t, ok := p.data[key]
+	return t.Clone(), ok
+}
+
+// Keys returns the keys that hold a value, sorted.
+func (p *Preferences) Keys() []string {
+	keys := make([]string, 0, len(p.data))
+	for k := range p.data {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
 }
 
 // SchemaVersion returns the schema version the preferences are bound to.
@@ -46,30 +80,45 @@ func (p *Preferences) SchemaVersion() version.Version {
 	return p.version
 }
 
-// GobDecode implements gob.GobDecoder.
+// GobDecode implements gob.GobDecoder. It reads the typed format (format 2,
+// detected by its leading marker) and the key=value list of earlier versions
+// (format 1). Empty input gives empty preferences. On error p is unchanged.
 func (p *Preferences) GobDecode(data []byte) error {
-	var (
-		temp []string
-	)
-
-	// Handle empty file - return empty preferences
 	if len(data) == 0 {
-		p.data = make(map[string]string)
+		p.data = make(map[string]Tree)
 		p.version = version.Version("v1.0.0")
 		return nil
 	}
+	var (
+		ver  version.Version
+		vals map[string]Tree
+		err  error
+	)
+	if hasMarker(data) {
+		ver, vals, err = decodeFormat2(data)
+	} else {
+		ver, vals, err = decodeFormat1(data)
+	}
+	if err != nil {
+		return err
+	}
+	p.version, p.data = ver, vals
+	return nil
+}
 
+// decodeFormat1 reads the gob []string of key=value entries.
+func decodeFormat1(data []byte) (version.Version, map[string]Tree, error) {
+	empty := func() (version.Version, map[string]Tree, error) {
+		return version.Version("v1.0.0"), make(map[string]Tree), nil
+	}
+	var temp []string
 	// Don't trim data - gob encoding is binary and trimming would corrupt it
-	buf := bytes.NewBuffer(data)
-	decoder := gob.NewDecoder(buf)
-	if err := decoder.Decode(&temp); err != nil {
+	if err := gob.NewDecoder(bytes.NewReader(data)).Decode(&temp); err != nil {
 		if errors.Is(err, io.EOF) {
 			// Empty or incomplete file - return empty preferences
-			p.data = make(map[string]string)
-			p.version = version.Version("v1.0.0")
-			return nil
+			return empty()
 		}
-		return fmt.Errorf("%w: failed to decode preferences: %s (data length: %d)", ErrPreferences, err.Error(), len(data))
+		return "", nil, fmt.Errorf("%w: failed to decode preferences (format 1): %s (data length: %d)", ErrPreferences, err.Error(), len(data))
 	}
 
 	// Split at the first "=" and keep both sides verbatim: vars parsing
@@ -78,56 +127,32 @@ func (p *Preferences) GobDecode(data []byte) error {
 	for _, kv := range temp {
 		key, val, ok := strings.Cut(kv, "=")
 		if !ok || key == "" {
-			return fmt.Errorf("%w: invalid preferences entry %q", ErrPreferences, kv)
+			return "", nil, fmt.Errorf("%w: invalid preferences entry %q", ErrPreferences, kv)
 		}
 		prefsMap[key] = val
 	}
 
-	p.data = make(map[string]string)
-
-	versionStr := prefsMap["version"]
-	if versionStr == "" {
-		p.version = version.Version("v1.0.0")
-	} else {
-		ver, err := version.Parse(versionStr)
+	ver := version.Version("v1.0.0")
+	if versionStr := prefsMap["version"]; versionStr != "" {
+		v, err := version.Parse(versionStr)
 		if err != nil {
-			return err
+			return "", nil, err
 		}
-		p.version = ver
+		ver = v
 	}
-
+	vals := make(map[string]Tree, len(prefsMap))
 	for k, v := range prefsMap {
 		if k == "version" {
 			continue
 		}
-		p.data[k] = v
+		vals[k] = TreeString(v)
 	}
-
-	return nil
+	return ver, vals, nil
 }
 
-// GobEncode implements gob.GobEncoder.
+// GobEncode implements gob.GobEncoder. It always writes format 2.
 func (p Preferences) GobEncode() ([]byte, error) {
-
-	data := make([]string, 0, len(p.data)+1)
-	for k, v := range p.data {
-		// Keys are validated and normalised as vars keys; values are
-		// written verbatim.
-		key, err := vars.ParseKey(k)
-		if err != nil {
-			return nil, err
-		}
-		data = append(data, key+"="+v)
-	}
-	slices.Sort(data)
-	data = append(data, "version="+p.version.String())
-	var buf bytes.Buffer
-	encoder := gob.NewEncoder(&buf)
-	if err := encoder.Encode(data); err != nil {
-		return nil, err
-	}
-
-	return buf.Bytes(), nil
+	return encodeFormat2(p.version, p.data)
 }
 
 // UnmarshalJSON implements json.Unmarshaler. Numbers are kept as their literal
@@ -160,7 +185,10 @@ func (p *Preferences) UnmarshalJSON(b []byte) error {
 	}
 
 	p.version = ver
-	p.data = data
+	p.data = make(map[string]Tree, len(data))
+	for k, v := range data {
+		p.data[k] = TreeString(v)
+	}
 	return nil
 }
 

@@ -232,8 +232,8 @@ func TestPreferences_Gob_RoundTrip(t *testing.T) {
 	}
 	testutils.Equal(t, version.Version("v1.2.3"), q.SchemaVersion())
 	testutils.Equal(t, 2, len(q.data))
-	testutils.Equal(t, "1", q.data["a"])
-	testutils.Equal(t, "two words", q.data["g.b"])
+	testutils.Equal(t, "1", strOf(q.data, "a"))
+	testutils.Equal(t, "two words", strOf(q.data, "g.b"))
 	_, hasVersion := q.data["version"]
 	testutils.Assert(t, !hasVersion, "version must not leak into data")
 
@@ -242,12 +242,12 @@ func TestPreferences_Gob_RoundTrip(t *testing.T) {
 	testutils.NoError(t, gob.NewEncoder(&buf).Encode(p))
 	var r Preferences
 	testutils.NoError(t, gob.NewDecoder(&buf).Decode(&r))
-	testutils.Equal(t, "1", r.data["a"])
+	testutils.Equal(t, "1", strOf(r.data, "a"))
 }
 
 func TestPreferences_GobDecode_Errors(t *testing.T) {
 	// empty data yields empty prefs with default version
-	q := Preferences{data: map[string]string{"x": "y"}}
+	q := Preferences{data: map[string]Tree{"x": TreeString("y")}}
 	testutils.NoError(t, q.GobDecode(nil))
 	testutils.Equal(t, 0, len(q.data))
 	testutils.Equal(t, version.Version("v1.0.0"), q.SchemaVersion())
@@ -270,7 +270,7 @@ func TestPreferences_GobDecode_Errors(t *testing.T) {
 	var m Preferences
 	testutils.NoError(t, m.GobDecode(encode([]string{"a=b"})))
 	testutils.Equal(t, version.Version("v1.0.0"), m.SchemaVersion())
-	testutils.Equal(t, "b", m.data["a"])
+	testutils.Equal(t, "b", strOf(m.data, "a"))
 }
 
 func TestPreferences_GobEncode_Errors(t *testing.T) {

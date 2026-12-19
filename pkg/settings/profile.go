@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"iter"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -222,9 +223,15 @@ func (p *Profile) Preferences() *Preferences {
 
 	prefs := NewPreferences(p.schema.version)
 	for setting := range p.all() {
-		if setting.IsSet() && setting.Persistent() {
-			prefs.Set(setting.Key(), setting.Value().String())
+		if !setting.IsSet() || !setting.Persistent() {
+			continue
 		}
+		if setting.kind == KindList && setting.item != nil {
+			// a list is saved as its value tree, not as its JSON text
+			_ = prefs.SetValue(setting.Key(), setting.Tree())
+			continue
+		}
+		prefs.Set(setting.Key(), setting.Value().String())
 	}
 
 	return prefs
@@ -285,7 +292,7 @@ func (p *Profile) load(prefs *Preferences) (err error) {
 				continue
 			}
 			if s.kind == KindList && s.item != nil {
-				t, err := s.item.listFromString(lkey, val)
+				t, err := prefListTree(s.item, lkey, val)
 				if err == nil {
 					err = s.setTree(t)
 				}
@@ -293,7 +300,11 @@ func (p *Profile) load(prefs *Preferences) (err error) {
 					return fmt.Errorf("%w: preferences key(%s) %s", ErrProfile, lkey, err.Error())
 				}
 			} else {
-				s.vv, err = vars.NewAs(lkey, val, true, vars.Kind(s.kind))
+				str, err := prefScalarString(s.kind, lkey, val)
+				if err != nil {
+					return fmt.Errorf("%w: preferences key(%s) %s", ErrProfile, lkey, err.Error())
+				}
+				s.vv, err = vars.NewAs(lkey, str, true, vars.Kind(s.kind))
 				if err != nil {
 					return fmt.Errorf("%w: preferences key(%s) %s", ErrProfile, lkey, err.Error())
 				}
@@ -337,4 +348,39 @@ func (p *Profile) checkRequired() error {
 	}
 	sort.Strings(empty)
 	return fmt.Errorf("%w: required settings %s are empty", ErrProfile, strings.Join(empty, ", "))
+}
+
+// prefListTree normalizes a saved list value: canonical JSON text (format 1)
+// or a value tree (format 2).
+func prefListTree(is *ItemSchema, key string, val Tree) (Tree, error) {
+	if str, ok := val.StringValue(); ok {
+		return is.listFromString(key, str)
+	}
+	return is.normalizeList(val, key)
+}
+
+// prefScalarString returns the string form of a saved value of a scalar
+// setting. A list of plain values is accepted for a StringSlice.
+func prefScalarString(kind Kind, key string, val Tree) (string, error) {
+	if str, ok := val.StringValue(); ok {
+		return str, nil
+	}
+	if val.Kind() == KindList && kind == KindStringSlice {
+		parts := make([]string, 0, val.Len())
+		for i, it := range val.Items() {
+			str, ok := it.StringValue()
+			if !ok {
+				return "", fmt.Errorf("element %d: want string, got %s", i, treeKindName(it))
+			}
+			parts = append(parts, str)
+		}
+		return strings.Join(parts, "\x1f"), nil
+	}
+	if str, ok := treeScalarString(val); ok {
+		return str, nil
+	}
+	if f, ok := val.FloatValue(); ok && val.IsScalar() {
+		return strconv.FormatFloat(f, 'g', -1, 64), nil
+	}
+	return "", fmt.Errorf("want a scalar, got %s", treeKindName(val))
 }

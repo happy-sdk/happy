@@ -435,7 +435,7 @@ func TestProfile_Load_WithPreferences_NotFound(t *testing.T) {
 	testutils.Error(t, err)
 	testutils.ErrorIs(t, err, ErrProfile)
 	// The original value provided by the caller must be left untouched.
-	testutils.Equal(t, "value", prefs.data["nonexistent.key"])
+	testutils.Equal(t, "value", strOf(prefs.data, "nonexistent.key"))
 }
 
 func TestProfile_Load_WithPreferences_ValidationError(t *testing.T) {

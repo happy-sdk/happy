@@ -178,9 +178,11 @@
 // Today Preferences is saved as a gob encoded []string of "key=value" entries
 // plus a "version=<schema version>" entry (format 1). It can hold only strings.
 //
-// Planned (format 2): a gob encoded struct, written after a leading marker of
-// fixed bytes (the marker is not a valid gob stream, so the loader tells the
-// formats apart by the first bytes and never by trying decodes). The struct
+// Format 2 (written by Preferences.GobEncode since this version): the bytes
+// "\x00happy-preferences\n", one byte with the format number (2), then a gob
+// encoded struct. The marker starts with a zero byte, which a gob stream never
+// starts with, so the loader tells the formats apart by the first bytes and
+// never by trying decodes. The struct
 // holds the format number, the schema version and the entries, each entry a
 // key and a typed value: a string for a scalar, a value tree for a structured
 // value. Rules:
@@ -191,8 +193,10 @@
 //   - A file with a marker for a format number the code does not know is an
 //     error naming the number. It is never read as format 1.
 //   - An empty file loads as empty preferences, as today.
-//   - Older binaries are not required to read format 2 files. An application
-//     that writes the format reads it.
+//   - Older binaries cannot read format 2 files: they fail to decode them. This
+//     is intended (owner decision): an application that writes the format reads
+//     it, and a file written by a newer version must not be opened by an older
+//     binary of the same application.
 //   - The format number and the schema version are different things. The
 //     schema version (Schema.Profile checks it) changes when the application's
 //     keys change; the format number changes when this encoding changes. The
@@ -202,8 +206,16 @@
 //     it never edits a reader that has shipped. A test loads a file written by
 //     the previous version (kept in testdata) and checks the values.
 //
-// Preferences.Set(key, string) keeps storing a string. SetValue(key, any) and
-// Value(key) are planned for structured values.
+// Preferences.Set(key, string) stores a string. SetValue(key, any) stores a
+// typed value (converted with NewTree) and Value(key) returns it as a Tree.
+// Profile.Preferences saves scalar settings as strings, as before, and list
+// settings as value trees; a profile loads a list from either a tree or the
+// canonical JSON text of format 1.
+//
+// Errors of a damaged file wrap ErrPreferences and say what was wrong: a
+// truncated marker, an unknown format number, a body that does not decode, a
+// missing or invalid schema version, an empty or duplicate key, a value of an
+// unknown kind. A file that stops inside the gob body is never read as empty.
 //
 // Decision (saved format): a new gob struct with typed values, old format read
 // as fallback and migrated on save, detected by a leading marker. Not chosen:

@@ -113,7 +113,7 @@ func TestPreferences_UnmarshalJSON_Values(t *testing.T) {
 	}
 	testutils.Equal(t, len(want), len(p.data))
 	for k, v := range want {
-		testutils.Equal(t, v, p.data[k], k)
+		testutils.Equal(t, v, strOf(p.data, k), k)
 	}
 }
 
@@ -133,7 +133,7 @@ func TestPreferences_UnmarshalJSON_Errors(t *testing.T) {
 func TestPreferences_Set_ZeroValue(t *testing.T) {
 	var p Preferences
 	p.Set("a", "b")
-	testutils.Equal(t, "b", p.data["a"])
+	testutils.Equal(t, "b", strOf(p.data, "a"))
 }
 
 func TestPreferences_UnmarshalJSON_NumbersKeepLiteral(t *testing.T) {
@@ -162,7 +162,7 @@ func TestPreferences_UnmarshalJSON_NumbersKeepLiteral(t *testing.T) {
 	}
 	testutils.Equal(t, len(want), len(p.data))
 	for k, v := range want {
-		testutils.Equal(t, v, p.data[k], k)
+		testutils.Equal(t, v, strOf(p.data, k), k)
 	}
 }
 
@@ -181,7 +181,7 @@ func TestPreferences_UnmarshalJSON_NullIsError(t *testing.T) {
 		// p is unchanged.
 		testutils.Equal(t, version.Version("v2.0.0"), p.version, name)
 		testutils.Equal(t, 1, len(p.data), name)
-		testutils.Equal(t, "me", p.data["keep"], name)
+		testutils.Equal(t, "me", strOf(p.data, "keep"), name)
 	}
 }
 
@@ -191,7 +191,7 @@ func TestPreferences_UnmarshalJSON_ErrorLeavesUnchanged(t *testing.T) {
 	testutils.Error(t, p.UnmarshalJSON([]byte(`{"version":"v1.0.0","a":"ok","t":[["x"]]}`)))
 	testutils.Equal(t, version.Version("v2.0.0"), p.version)
 	testutils.Equal(t, 1, len(p.data))
-	testutils.Equal(t, "me", p.data["keep"])
+	testutils.Equal(t, "me", strOf(p.data, "keep"))
 }
 
 func TestPreferences_UnmarshalJSON_ProfileRoundTrip(t *testing.T) {
@@ -246,8 +246,9 @@ func TestPreferences_GobRoundTripKeepsValues(t *testing.T) {
 	testutils.Equal(t, version.Version("v1.2.3"), got.SchemaVersion())
 	for k, want := range values {
 		v, ok := got.data[k]
+		vs, _ := v.StringValue()
 		testutils.Assert(t, ok, k)
-		testutils.Equal(t, want, v, k)
+		testutils.Equal(t, want, vs, k)
 	}
 }
 
@@ -280,4 +281,10 @@ func TestProfile_SetStringSliceFromGoSlice(t *testing.T) {
 		return
 	}
 	testutils.Equal(t, "a\x1fb", restored.Get("l").String())
+}
+
+// strOf returns the string stored under key, "" if there is none.
+func strOf(data map[string]Tree, key string) string {
+	s, _ := data[key].StringValue()
+	return s
 }

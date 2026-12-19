@@ -6,11 +6,9 @@ package config_test
 
 import (
 	"bytes"
-	"encoding/gob"
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 
@@ -104,16 +102,20 @@ func readPrefs(path string) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var kv []string
-	if len(data) > 0 {
-		if err := gob.NewDecoder(bytes.NewReader(data)).Decode(&kv); err != nil {
-			return nil, err
-		}
+	var prefs settings.Preferences
+	if err := prefs.GobDecode(data); err != nil {
+		return nil, err
 	}
 	out := make(map[string]string)
-	for _, e := range kv {
-		k, v, _ := strings.Cut(e, "=")
-		out[k] = v
+	for _, k := range prefs.Keys() {
+		v, _ := prefs.Value(k)
+		out[k] = v.String()
+		if str, ok := v.StringValue(); ok {
+			out[k] = str
+		}
+	}
+	if len(data) > 0 {
+		out["version"] = prefs.SchemaVersion().String()
 	}
 	return out, nil
 }
