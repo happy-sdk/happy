@@ -544,3 +544,35 @@ func TestList_NestedValidationErrors(t *testing.T) {
 	testutils.Error(t, g.UnmarshalSetting([]byte(`[{"name":"a","git":{"remote":{}}}]`)))
 	testutils.NoError(t, g.UnmarshalSetting([]byte(`[{"name":"a","git":{}}]`)))
 }
+
+func TestSettingItemSchema(t *testing.T) {
+	schema := schemaOf(t, mustBlueprint(t, rulesSettings{}))
+	p, err := schema.Profile("p", nil)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Nil(t, p.Get("name").ItemSchema())
+	is := p.Get("rules").ItemSchema()
+	if !testutils.NotNil(t, is) {
+		return
+	}
+	id, ok := is.IDField()
+	testutils.Assert(t, ok)
+	testutils.Equal(t, "name", id.Key)
+	var desc string
+	for _, f := range is.Fields() {
+		if f.Key == "version" {
+			desc = f.Desc
+		}
+	}
+	testutils.Equal(t, "rule version", desc)
+}
+
+func mustBlueprint(t *testing.T, s settings.Settings) *settings.Blueprint {
+	t.Helper()
+	b, err := s.Blueprint()
+	if !testutils.NoError(t, err) {
+		t.FailNow()
+	}
+	return b
+}

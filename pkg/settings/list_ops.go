@@ -69,6 +69,10 @@ func (s Setting) Item(id string) (Item, bool) {
 	return Item{}, false
 }
 
+// ItemSchema returns the schema of the items of a list setting, with the
+// descriptions of their fields; nil for any other kind.
+func (s Setting) ItemSchema() *ItemSchema { return s.item }
+
 // setTree stores t as the value of the list setting.
 func (s *Setting) setTree(t Tree) error {
 	str := ""
