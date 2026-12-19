@@ -7,6 +7,7 @@ package project
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -95,14 +96,20 @@ func TestLinterAndTestsEnabledMutableAfterLoad(t *testing.T) {
 	}
 }
 
-// fakeGolangCILint puts an executable named golangci-lint alone on PATH.
-func fakeGolangCILint(t *testing.T) {
+// fakeGolangCILint puts an executable named golangci-lint alone on PATH and
+// returns the directory it is in.
+func fakeGolangCILint(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	if !testutils.NoError(t, os.WriteFile(filepath.Join(dir, "golangci-lint"), []byte("#!/bin/sh\n"), 0o755)) {
+	name := "golangci-lint"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if !testutils.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"), 0o755)) {
 		t.FailNow()
 	}
 	t.Setenv("PATH", dir)
+	return dir
 }
 
 func TestLinterEnabledWhenGolangCILintOnPath(t *testing.T) {

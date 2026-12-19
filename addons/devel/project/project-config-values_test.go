@@ -46,6 +46,15 @@ func TestConfigFilesLoadToRecordedValues(t *testing.T) {
 	}
 	sortStrings(names)
 
+	// golangci-lint is found on PATH, or under the CI workspace: neither may decide what is recorded
+	// (the rest of PATH stays: whether go is found decides tests.enabled)
+	path := os.Getenv("PATH")
+	bin := fakeGolangCILint(t)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+path)
+	_ = os.Unsetenv("GITHUB_WORKSPACE")
+	t.Setenv("GITHUB_WORKSPACE", "")
+	_ = os.Unsetenv("GITHUB_WORKSPACE")
+
 	sess := testSession(t)
 	var out strings.Builder
 	for _, name := range names {
@@ -57,7 +66,7 @@ func TestConfigFilesLoadToRecordedValues(t *testing.T) {
 		}
 		fmt.Fprintf(&out, "== %s\n", name)
 		for s := range prj.Config().All() {
-			fmt.Fprintf(&out, "%s=%q\n", s.Key(), s.String())
+			fmt.Fprintf(&out, "%s=%q\n", s.Key(), strings.TrimSuffix(strings.ReplaceAll(strings.ReplaceAll(s.String(), bin, "<bin>"), `\`, "/"), ".exe"))
 		}
 	}
 
