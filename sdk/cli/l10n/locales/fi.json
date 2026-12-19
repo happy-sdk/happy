@@ -177,6 +177,14 @@
                     "msg": "Sarakeotsikko asetustaulukon oletusarvosarakkeelle."
                   }
                 }
+              },
+              "header_source": {
+                "$message": {
+                  "msg": "LÄHDE",
+                  "description": {
+                    "msg": "Rakenteisen asetusten lähdesarakkeen otsikko."
+                  }
+                }
               }
             },
             "set": {

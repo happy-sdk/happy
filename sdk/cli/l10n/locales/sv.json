@@ -177,6 +177,14 @@
                     "msg": "Kolumnrubrik för inställningstabellens standardvärdeskolumn."
                   }
                 }
+              },
+              "header_source": {
+                "$message": {
+                  "msg": "KÄLLA",
+                  "description": {
+                    "msg": "Rubrik för källkolumnen för en strukturerad inställning."
+                  }
+                }
               }
             },
             "set": {

@@ -177,6 +177,14 @@
                     "msg": "En-tête de colonne pour la colonne valeur par défaut du tableau des paramètres."
                   }
                 }
+              },
+              "header_source": {
+                "$message": {
+                  "msg": "SOURCE",
+                  "description": {
+                    "msg": "En-tête de la colonne source d'un réglage structuré."
+                  }
+                }
               }
             },
             "set": {

@@ -177,6 +177,14 @@
                     "msg": "Spaltenüberschrift für die Standardwertspalte der Einstellungstabelle."
                   }
                 }
+              },
+              "header_source": {
+                "$message": {
+                  "msg": "QUELLE",
+                  "description": {
+                    "msg": "Spaltenüberschrift für die Quellenspalte einer strukturierten Einstellung."
+                  }
+                }
               }
             },
             "set": {

@@ -177,6 +177,14 @@
                     "msg": "Column header for the settings table's default-value column."
                   }
                 }
+              },
+              "header_source": {
+                "$message": {
+                  "msg": "SOURCE",
+                  "description": {
+                    "msg": "Column header for the source column of a structured setting."
+                  }
+                }
               }
             },
             "set": {

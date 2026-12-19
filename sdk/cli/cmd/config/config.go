@@ -130,6 +130,8 @@ func configLs(hiddenKeys, disabledKeys, secrets []string) *command.Command {
 			Kind,
 			Mutability,
 			IsSet string
+			// Fields are the descriptions of the item fields of a list.
+			Fields [][2]string
 		}
 		var (
 			appConfig      []appConfigRow
@@ -150,7 +152,9 @@ func configLs(hiddenKeys, disabledKeys, secrets []string) *command.Command {
 				defval string
 				value  = s.Display() // Use Display() to get translated value
 			)
-			if s.Default().String() != s.Value().String() {
+			if s.Kind() == settings.KindList {
+				value = listSummary(s)
+			} else if s.Default().String() != s.Value().String() {
 				defval = s.Default().Display() // Use Display() for default too
 			}
 			if slices.Contains(secrets, s.Key()) || s.IsSecret() {
@@ -166,6 +170,9 @@ func configLs(hiddenKeys, disabledKeys, secrets []string) *command.Command {
 				Kind:       s.Kind().String(),
 				IsSet:      fmt.Sprint(s.IsSet()),
 				Mutability: s.Mutability().String(),
+			}
+			if s.Kind() == settings.KindList {
+				row.Fields = describeRows(s.Key()+"[].", s.ItemSchema())
 			}
 
 			if s.Persistent() {
@@ -214,6 +221,9 @@ func configLs(hiddenKeys, disabledKeys, secrets []string) *command.Command {
 			descbatch := textfmt.NewTableBatchOp()
 			for _, c := range profileConfig {
 				descbatch.AddRow(c.Key, c.Desc)
+				for _, f := range c.Fields {
+					descbatch.AddRow(f[0], f[1])
+				}
 			}
 			if args.Flag("all").Var().Bool() {
 				for _, c := range appConfig {
@@ -409,7 +419,15 @@ func configGet(disabledKeys, secrets []string, secretsPassword string) *command.
 		cli.NewBoolFlag("secret", false, i18np+".get.flag_secret"),
 	)
 	cmd.Do(func(sess *session.Context, args action.Args) error {
-		key := args.Arg(0).String()
+		arg := args.Arg(0).String()
+		sel := selector{Key: arg}
+		if strings.Contains(arg, "[") {
+			var err error
+			if sel, err = parseSelector(arg); err != nil {
+				return err
+			}
+		}
+		key := sel.Key
 		if slices.Contains(disabledKeys, key) || !sess.Has(key) {
 			return errors.New(i18n.T(i18np+".get.error_not_exists", "key", key))
 		}
@@ -420,8 +438,16 @@ func configGet(disabledKeys, secrets []string, secretsPassword string) *command.
 			setting := sess.Settings().Get(key)
 			settingIsSecret = setting.IsSecret()
 		}
+		isSecret := slices.Contains(secrets, key) || settingIsSecret
 
-		if !slices.Contains(secrets, key) && !settingIsSecret {
+		if sel.HasID && (!sess.Settings().Has(key) || sess.Settings().Get(key).Kind() != settings.KindList) {
+			return fmt.Errorf("unknown selector %q: key %q is not a list", sel, key)
+		}
+		if sess.Settings().Has(key) && sess.Settings().Get(key).Kind() == settings.KindList {
+			return getStructured(sess, args, sel, isSecret, secretsPassword)
+		}
+
+		if !isSecret {
 			// Use Display() to get translated value if i18n is enabled
 			if sess.Settings().Has(key) {
 				setting := sess.Settings().Get(key)
@@ -431,16 +457,9 @@ func configGet(disabledKeys, secrets []string, secretsPassword string) *command.
 			}
 			return nil
 		}
-		var canshow bool
-		if args.Flag("secret").Present() {
-			if secretsPassword == "" {
-				canshow = true
-			} else {
-				if str := cli.AskForSecret(i18n.T(i18np + ".get.prompt_secrets_password")); str != secretsPassword {
-					return errors.New(i18n.T(i18np + ".get.error_invalid_password"))
-				}
-				canshow = true
-			}
+		canshow, err := canShowSecret(args, secretsPassword)
+		if err != nil {
+			return err
 		}
 		if !canshow {
 			fmt.Println(i18n.T(i18np + ".get.redacted"))
@@ -456,6 +475,52 @@ func configGet(disabledKeys, secrets []string, secretsPassword string) *command.
 	})
 
 	return cmd
+}
+
+// canShowSecret reports whether --secret was given and, when the command has
+// a password, the right one was entered.
+func canShowSecret(args action.Args, secretsPassword string) (bool, error) {
+	if !args.Flag("secret").Present() {
+		return false, nil
+	}
+	if secretsPassword == "" {
+		return true, nil
+	}
+	if str := cli.AskForSecret(i18n.T(i18np + ".get.prompt_secrets_password")); str != secretsPassword {
+		return false, errors.New(i18n.T(i18np + ".get.error_invalid_password"))
+	}
+	return true, nil
+}
+
+// getStructured prints a list setting, one of its items, or one field of an
+// item. A secret list or item field is masked unless --secret is given (and
+// the password is right, when the command has one).
+func getStructured(sess *session.Context, args action.Args, sel selector, isSecret bool, secretsPassword string) error {
+	setting := sess.Settings().Get(sel.Key)
+	r := newRenderer(false)
+	out, err := r.selected(setting, sel)
+	if err != nil {
+		return err
+	}
+	if isSecret || r.touched {
+		canshow, err := canShowSecret(args, secretsPassword)
+		if err != nil {
+			return err
+		}
+		if !canshow {
+			if isSecret {
+				out = r.mask
+			}
+			fmt.Println(out)
+			return nil
+		}
+		r = newRenderer(true)
+		if out, err = r.selected(setting, sel); err != nil {
+			return err
+		}
+	}
+	fmt.Println(out)
+	return nil
 }
 
 func configReset() *command.Command {

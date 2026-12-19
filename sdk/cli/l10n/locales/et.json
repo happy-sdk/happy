@@ -177,6 +177,14 @@
                     "msg": "Veeru pealkiri seadete tabeli vaikeväärtuse veeru jaoks."
                   }
                 }
+              },
+              "header_source": {
+                "$message": {
+                  "msg": "ALLIKAS",
+                  "description": {
+                    "msg": "Struktureeritud sätte allika veeru päis."
+                  }
+                }
               }
             },
             "set": {

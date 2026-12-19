@@ -177,6 +177,14 @@
                     "msg": "Kolomkop voor de standaardwaardekolom van de instellingentabel."
                   }
                 }
+              },
+              "header_source": {
+                "$message": {
+                  "msg": "BRON",
+                  "description": {
+                    "msg": "Kopregel van de bronkolom van een gestructureerde instelling."
+                  }
+                }
               }
             },
             "set": {

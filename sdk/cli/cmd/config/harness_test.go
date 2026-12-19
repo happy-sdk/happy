@@ -21,18 +21,26 @@ import (
 	"github.com/happy-sdk/happy/sdk/session"
 )
 
+// cfgRule is the item of the structured list setting.
+type cfgRule struct {
+	Name    settings.String `key:"name" id:"true" desc:"rule name"`
+	Version settings.String `key:"version" default:"latest" mutation:"mutable" desc:"rule version"`
+	Token   settings.String `key:"token" secret:"true" mutation:"mutable" desc:"access token"`
+}
+
 // cfgSettings is the application settings the config command works on.
 type cfgSettings struct {
-	Name   settings.String      `key:"cfg.name,save" default:"alice" mutation:"mutable" desc:"a name"`
-	Count  settings.Int         `key:"cfg.count,save" default:"1" mutation:"mutable" desc:"a count"`
-	Once   settings.String      `key:"cfg.once,save" default:"first" mutation:"once"`
-	Fixed  settings.String      `key:"cfg.fixed,save" default:"fix" mutation:"mutable"`
-	Locked settings.String      `key:"cfg.locked" default:"locked"`
-	Token  settings.String      `key:"cfg.token,save" default:"tok-default" mutation:"mutable" secret:"true"`
-	Pass   settings.String      `key:"cfg.pass,save" default:"pass-default" mutation:"mutable"`
-	List   settings.StringSlice `key:"cfg.list,save" mutation:"mutable"`
-	Hidden settings.String      `key:"cfg.hidden,save" default:"hid" mutation:"mutable"`
-	Off    settings.String      `key:"cfg.off,save" default:"off" mutation:"mutable"`
+	Name   settings.String        `key:"cfg.name,save" default:"alice" mutation:"mutable" desc:"a name"`
+	Count  settings.Int           `key:"cfg.count,save" default:"1" mutation:"mutable" desc:"a count"`
+	Once   settings.String        `key:"cfg.once,save" default:"first" mutation:"once"`
+	Fixed  settings.String        `key:"cfg.fixed,save" default:"fix" mutation:"mutable"`
+	Locked settings.String        `key:"cfg.locked" default:"locked"`
+	Token  settings.String        `key:"cfg.token,save" default:"tok-default" mutation:"mutable" secret:"true"`
+	Pass   settings.String        `key:"cfg.pass,save" default:"pass-default" mutation:"mutable"`
+	List   settings.StringSlice   `key:"cfg.list,save" mutation:"mutable"`
+	Hidden settings.String        `key:"cfg.hidden,save" default:"hid" mutation:"mutable"`
+	Off    settings.String        `key:"cfg.off,save" default:"off" mutation:"mutable"`
+	Rules  settings.List[cfgRule] `key:"cfg.rules,save" mutation:"mutable" desc:"dependency rules"`
 }
 
 func (s cfgSettings) Blueprint() (*settings.Blueprint, error) {
