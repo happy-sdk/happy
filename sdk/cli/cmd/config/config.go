@@ -325,6 +325,18 @@ func configSet(disabledKeys []string) *command.Command {
 			return err
 		}
 
+		if sess.Settings().Get(key).Kind() == settings.KindList {
+			// a list is kept as its value tree, with the item defaults applied
+			if err := sess.Settings().Set(key, value); err != nil {
+				return err
+			}
+			prefs := sess.Settings().Preferences()
+			if err := prefs.SetValue(key, sess.Settings().Get(key).Tree()); err != nil {
+				return err
+			}
+			return savePreferences(sess, prefs)
+		}
+
 		prefs := sess.Settings().Preferences()
 		prefs.Set(key, value)
 

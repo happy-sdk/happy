@@ -302,3 +302,37 @@ func TestResetItemFieldRejected(t *testing.T) {
 		})
 	}
 }
+
+func TestSetListKeepsTypedTree(t *testing.T) {
+	env := newEnv(t)
+	res := env.run(config.DefaultCommandConfig(), hooks{}, "config", "set", "cfg.rules", `[{"name":"acme/n"}]`)
+	if !saved(t, res) {
+		return
+	}
+	testutils.Equal(t, "list", res.prefs["kind:cfg.rules"])
+	assertContains(t, res.prefs["cfg.rules"], `"name":"acme/n"`)
+	assertContains(t, res.prefs["cfg.rules"], `"version":"latest"`)
+	assertContains(t, res.prefs["cfg.rules"], `"origin":"local"`)
+
+	// the application starts afresh, so the saved text is applied by a hook
+	pre := hooks{pre: func(sess *session.Context) error {
+		if err := sess.Settings().Set("cfg.rules", `[{"name":"acme/n"}]`); err != nil {
+			return err
+		}
+		return sess.Settings().Set("cfg.name", "bob")
+	}}
+	res = env.run(config.DefaultCommandConfig(), pre, "config", "reset", "cfg.name")
+	if !saved(t, res) {
+		return
+	}
+	testutils.Equal(t, "list", res.prefs["kind:cfg.rules"])
+	assertContains(t, res.prefs["cfg.rules"], `"name":"acme/n"`)
+	assertContains(t, res.prefs["cfg.rules"], `"version":"latest"`)
+}
+
+func TestSetListRefused(t *testing.T) {
+	res := newEnv(t).run(config.DefaultCommandConfig(), hooks{}, "config", "set", "cfg.rules", `[{"name":`)
+	failed(t, res, "cfg.rules")
+	res = newEnv(t).run(config.DefaultCommandConfig(), hooks{}, "config", "set", "cfg.rules", `[{"uses":"many"}]`)
+	failed(t, res, "cfg.rules")
+}
