@@ -424,7 +424,7 @@ func TestTranslateModelUpdateNavigationAndDepsToggle(t *testing.T) {
 		return
 	}
 	m, _ = m.Update(ctrl('d'))
-	if !testutils.Assert(t, !(m.withDeps || containsEntryKey(m.worklist, depKey)), "second ctrl+d should hide dependency keys again") {
+	if !testutils.Assert(t, !m.withDeps && !containsEntryKey(m.worklist, depKey), "second ctrl+d should hide dependency keys again") {
 		return
 	}
 
@@ -432,7 +432,7 @@ func TestTranslateModelUpdateNavigationAndDepsToggle(t *testing.T) {
 	m.jumpToKey(depKey)
 	m.errMsg = "stale"
 	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
-	if !testutils.Assert(t, !(m.manualEntry != nil || m.errMsg != ""), "esc should clear manualEntry and errMsg, got %v %q", m.manualEntry, m.errMsg) {
+	if !testutils.Assert(t, m.manualEntry == nil && m.errMsg == "", "esc should clear manualEntry and errMsg, got %v %q", m.manualEntry, m.errMsg) {
 		return
 	}
 }

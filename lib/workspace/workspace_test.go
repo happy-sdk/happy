@@ -26,21 +26,23 @@ func TestForwarder(t *testing.T) {
 	testutils.Equal(t, workspace.EntrypointKept, wsfile.EntrypointKept)
 	testutils.Equal(t, workspace.EntrypointWritten, wsfile.EntrypointWritten)
 
-	var (
-		_ workspace.Config           = wsfile.Config{}
-		_ workspace.HQ               = wsfile.HQ{}
-		_ workspace.Owner            = wsfile.Owner{}
-		_ workspace.HQLimits         = wsfile.HQLimits{}
-		_ workspace.Org              = wsfile.Org{}
-		_ workspace.Agents           = wsfile.Agents{}
-		_ workspace.Layout           = wsfile.Layout{}
-		_ workspace.Repo             = wsfile.Repo{}
-		_ workspace.Workspace        = wsfile.Workspace{}
-		_ workspace.Checkout         = wsfile.Checkout{}
-		_ workspace.EntrypointResult = wsfile.EntrypointResult{}
-		_ workspace.EntrypointStatus = wsfile.EntrypointKept
-	)
+	accept[workspace.Config](wsfile.Config{})
+	accept[workspace.HQ](wsfile.HQ{})
+	accept[workspace.Owner](wsfile.Owner{})
+	accept[workspace.HQLimits](wsfile.HQLimits{})
+	accept[workspace.Org](wsfile.Org{})
+	accept[workspace.Agents](wsfile.Agents{})
+	accept[workspace.Layout](wsfile.Layout{})
+	accept[workspace.Repo](wsfile.Repo{})
+	accept[workspace.Workspace](wsfile.Workspace{})
+	accept[workspace.Checkout](wsfile.Checkout{})
+	accept[workspace.EntrypointResult](wsfile.EntrypointResult{})
+	accept[workspace.EntrypointStatus](wsfile.EntrypointKept)
 }
+
+// accept compiles only when its argument is assignable to T. Both types are
+// named, so this holds only if workspace.T is an alias of the wsfile type.
+func accept[T any](T) {}
 
 func TestForwarderRoundTrip(t *testing.T) {
 	root := t.TempDir()
