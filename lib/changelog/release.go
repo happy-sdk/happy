@@ -93,12 +93,21 @@ func (r *Release) HasPatchUpdate() bool {
 
 // AddBreakingChange records a breaking change entry.
 func (r *Release) AddBreakingChange(shortHash, longHash, author, subject string) {
+	r.AddScopedBreakingChange(shortHash, longHash, author, subject, "")
+}
+
+// AddScopedBreakingChange records a breaking change entry that carries the
+// scope of the commit it comes from. An empty scope is the same as
+// AddBreakingChange.
+func (r *Release) AddScopedBreakingChange(shortHash, longHash, author, subject, scope string) {
+	typ := breakingChangeType
+	typ.Scope = scope
 	r.breaking = append(r.breaking, Entry{
 		ShortHash: shortHash,
 		LongHash:  longHash,
 		Author:    author,
 		Subject:   subject,
-		Typ:       breakingChangeType,
+		Typ:       typ,
 	})
 }
 

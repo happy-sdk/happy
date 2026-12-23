@@ -62,3 +62,22 @@ func TestRenderMarkdownSectionWithNilRelease(t *testing.T) {
 	testutils.NoError(t, err)
 	testutils.Assert(t, strings.Contains(string(out), "### pkg@v0.1.0"), "expected the section heading even with a nil release")
 }
+
+func TestRenderMarkdownBreakingScope(t *testing.T) {
+	r, err := FromCommits([]Commit{NewCommit("abc1234", "l", "a", "fix(api)!: drop x")})
+	testutils.NoError(t, err)
+	doc := &Document{Title: "T", Sections: []Section{{Title: "v1", Release: r}}}
+	for name, f := range map[string]Format{"markdown": FormatMarkdown, "html": FormatHTML, "json": FormatJSON} {
+		out, err := doc.Render(f)
+		testutils.NoError(t, err)
+		content := string(out)
+		if name == "markdown" {
+			i := strings.Index(content, "**Breaking Changes**")
+			j := strings.Index(content, "**Changes**")
+			testutils.Assert(t, i >= 0 && j > i, "expected both lists")
+			testutils.Assert(t, strings.Contains(content[i:j], "api"), "scope missing in markdown breaking list: "+content)
+		} else {
+			testutils.Equal(t, 2, strings.Count(content, "api"), name+": scope in breaking and regular entry")
+		}
+	}
+}

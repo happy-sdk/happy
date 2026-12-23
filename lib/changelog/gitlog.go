@@ -138,7 +138,8 @@ func FromCommits(commits []Commit) (*Release, error) {
 		var currentBang, hasFooter bool
 		// bangSubjects holds subjects of "type!:" lines; they are reported as
 		// breaking only if the commit has no explicit BREAKING CHANGE footer.
-		var bangSubjects []string
+		type bangEntry struct{ subject, scope string }
+		var bangSubjects []bangEntry
 		flush := func() {
 			if currentSubject == "" {
 				return
@@ -147,7 +148,7 @@ func FromCommits(commits []Commit) (*Release, error) {
 			if err == nil {
 				release.Add(commit.shortHash, commit.longHash, commit.author, currentSubject, eTyp)
 				if currentBang {
-					bangSubjects = append(bangSubjects, currentSubject)
+					bangSubjects = append(bangSubjects, bangEntry{currentSubject, currentScope})
 				}
 			}
 			currentSubject = ""
@@ -158,7 +159,7 @@ func FromCommits(commits []Commit) (*Release, error) {
 		inBreaking := false
 		// headerSubject is the subject of the commit's first conventional
 		// header; it stands in for a BREAKING CHANGE footer without text.
-		var headerSubject string
+		var headerSubject, headerScope string
 		endBreaking := func() {
 			if inBreaking {
 				text := strings.TrimSpace(strings.Join(breaking, " "))
@@ -166,7 +167,7 @@ func FromCommits(commits []Commit) (*Release, error) {
 					text = headerSubject
 				}
 				if text != "" {
-					release.AddBreakingChange(commit.shortHash, commit.longHash, commit.author, text)
+					release.AddScopedBreakingChange(commit.shortHash, commit.longHash, commit.author, text, headerScope)
 				}
 			}
 			breaking, inBreaking = nil, false
@@ -214,7 +215,7 @@ func FromCommits(commits []Commit) (*Release, error) {
 				// Start a new entry
 				currentType, currentScope, currentSubject = matches[1], matches[2], strings.TrimSpace(matches[4])
 				if headerSubject == "" {
-					headerSubject = currentSubject
+					headerSubject, headerScope = currentSubject, currentScope
 				}
 				currentBang = matches[3] == "!"
 			} else if currentSubject != "" {
@@ -228,8 +229,8 @@ func FromCommits(commits []Commit) (*Release, error) {
 		flush()
 
 		if !hasFooter {
-			for _, subj := range bangSubjects {
-				release.AddBreakingChange(commit.shortHash, commit.longHash, commit.author, subj)
+			for _, b := range bangSubjects {
+				release.AddScopedBreakingChange(commit.shortHash, commit.longHash, commit.author, b.subject, b.scope)
 			}
 		}
 	}

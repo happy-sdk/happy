@@ -115,7 +115,24 @@ func TestParseGitLogBangBreaking(t *testing.T) {
 	testutils.Equal(t, "fix", r.Entries()[1].Typ.Typ, "unexpected second type")
 	testutils.Equal(t, "scope", r.Entries()[1].Typ.Scope, "scope should be kept")
 	testutils.Equal(t, 2, len(r.Breaking()), "expected two breaking entries")
+	testutils.Equal(t, "", r.Breaking()[0].Typ.Scope, "unscoped header has no scope")
+	testutils.Equal(t, "scope", r.Breaking()[1].Typ.Scope, "scope should be kept in the breaking entry")
+	testutils.Equal(t, EntryKindMajor, r.Breaking()[1].Typ.Kind, "breaking entry stays major")
 	testutils.Assert(t, r.HasMajorUpdate(), "expected a major update")
+}
+
+func TestFromCommitsBreakingScope(t *testing.T) {
+	r, err := FromCommits([]Commit{
+		NewCommit("s", "l", "a", "fix(api)!: drop x\n\nbody"),
+		NewCommit("s2", "l2", "a", "feat(cli): new\n\nBREAKING CHANGE: flag removed"),
+		NewCommit("s3", "l3", "a", "feat: plain\n\nBREAKING CHANGE: gone"),
+	})
+	testutils.NoError(t, err)
+	b := r.Breaking()
+	testutils.Equal(t, 3, len(b), "expected three breaking entries")
+	testutils.Equal(t, "api", b[0].Typ.Scope, "bang header scope")
+	testutils.Equal(t, "cli", b[1].Typ.Scope, "footer takes the header scope")
+	testutils.Equal(t, "", b[2].Typ.Scope, "no header scope")
 }
 
 func TestParseGitLogBangWithFooterSingleBreaking(t *testing.T) {
