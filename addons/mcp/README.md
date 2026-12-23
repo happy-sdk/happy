@@ -99,7 +99,7 @@ agents fall back to its README, contributing guide and CI configuration.
 
 ## Discovery
 
-Repositories are enumerated by `lib/workspace` from the workspace's repos
+Repositories are enumerated by `addons/workspace/lib/wsfile` from the workspace's repos
 directory; only git working trees are considered. For each one:
 
 | Source | Purpose |

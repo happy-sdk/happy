@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/happy-sdk/happy/lib/workspace"
+	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
@@ -26,17 +26,17 @@ func write(t *testing.T, path, content string) {
 
 // repoFixture builds a checkout inside a real workspace, so discovery is
 // exercised through the same path the server uses.
-func repoFixture(t *testing.T, name string, files map[string]string) (*workspace.Workspace, string) {
+func repoFixture(t *testing.T, name string, files map[string]string) (*wsfile.Workspace, string) {
 	t.Helper()
 
 	root := t.TempDir()
-	write(t, filepath.Join(root, workspace.FileName), "version: \"1\"\n")
+	write(t, filepath.Join(root, wsfile.DefaultMarker), "version: \"1\"\n")
 	dir := filepath.Join(root, "src", name)
 	write(t, filepath.Join(dir, ".git", "HEAD"), "ref: refs/heads/main\n")
 	for rel, content := range files {
 		write(t, filepath.Join(dir, filepath.FromSlash(rel)), content)
 	}
-	ws, err := workspace.Load(root)
+	ws, err := wsfile.Load(root)
 	testutils.NoError(t, err)
 	return ws, dir
 }

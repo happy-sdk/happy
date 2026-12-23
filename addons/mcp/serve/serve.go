@@ -21,7 +21,7 @@ import (
 	"github.com/happy-sdk/happy/addons/mcp/discovery"
 	xexec "github.com/happy-sdk/happy/addons/mcp/exec"
 	"github.com/happy-sdk/happy/addons/mcp/skills"
-	"github.com/happy-sdk/happy/lib/workspace"
+	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -40,7 +40,7 @@ type Options struct {
 
 // Server wraps an MCP server built from a workspace snapshot.
 type Server struct {
-	ws      *workspace.Workspace
+	ws      *wsfile.Workspace
 	repos   []*discovery.Repo
 	mcp     *mcp.Server
 	logf    func(format string, args ...any)
@@ -49,7 +49,7 @@ type Server struct {
 
 // New builds a server from the workspace, registering the baseline tools and
 // every declarative tool the checked-out repositories declare.
-func New(ws *workspace.Workspace, opts Options) (*Server, error) {
+func New(ws *wsfile.Workspace, opts Options) (*Server, error) {
 	repos, err := discovery.Load(ws)
 	if err != nil {
 		return nil, err

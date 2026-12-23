@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	github.com/google/jsonschema-go v0.4.4
 	github.com/happy-sdk/happy v1.300.1
-	github.com/happy-sdk/happy/lib/workspace v0.2.0
+	github.com/happy-sdk/happy/addons/workspace v0.0.0
 	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1
 	github.com/happy-sdk/happy/pkg/logging v1.100.2
 	github.com/happy-sdk/happy/pkg/options v1.200.0

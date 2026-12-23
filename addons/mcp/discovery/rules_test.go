@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/happy-sdk/happy/lib/workspace"
+	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"go.yaml.in/yaml/v4"
 )
 
 // addRepo adds another git checkout to the workspace of repoFixture.
-func addRepo(t *testing.T, ws *workspace.Workspace, name string, files map[string]string) string {
+func addRepo(t *testing.T, ws *wsfile.Workspace, name string, files map[string]string) string {
 	t.Helper()
 	dir := filepath.Join(ws.ReposDir(), name)
 	write(t, filepath.Join(dir, ".git", "HEAD"), "ref: refs/heads/main\n")
@@ -32,7 +32,7 @@ func nsManifest(ns, tool string) string {
 		"\n    description: d\n    exec:\n      command: [\"go\"]\n"
 }
 
-func loadByName(t *testing.T, ws *workspace.Workspace) map[string]*Repo {
+func loadByName(t *testing.T, ws *wsfile.Workspace) map[string]*Repo {
 	t.Helper()
 	repos, err := Load(ws)
 	if !testutils.NoError(t, err) {

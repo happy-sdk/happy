@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/happy-sdk/happy/lib/workspace"
+	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/options"
 	"github.com/happy-sdk/happy/sdk/addon"
@@ -46,7 +46,7 @@ func writeFile(t *testing.T, path, content string) {
 func newWorkspace(t *testing.T, repos map[string]map[string]string) string {
 	t.Helper()
 	root := t.TempDir()
-	writeFile(t, filepath.Join(root, workspace.FileName), "version: \"1\"\n")
+	writeFile(t, filepath.Join(root, wsfile.DefaultMarker), "version: \"1\"\n")
 	for name, files := range repos {
 		dir := filepath.Join(root, "src", name)
 		writeFile(t, filepath.Join(dir, ".git", "HEAD"), "ref: refs/heads/main\n")
@@ -60,8 +60,8 @@ func newWorkspace(t *testing.T, repos map[string]map[string]string) string {
 // cleanEnv keeps the developer's own environment out of workspace resolution.
 func cleanEnv(t *testing.T) {
 	t.Helper()
-	t.Setenv(workspace.EnvRoot, "")
-	t.Setenv(workspace.EnvRootLegacy, "")
+	t.Setenv(wsfile.EnvRoot, "")
+	t.Setenv(wsfile.EnvRootLegacy, "")
 }
 
 func newSession(t *testing.T, wd string) *session.Context {
@@ -233,7 +233,7 @@ func TestEnvironmentBeatsWorkingDirectory(t *testing.T) {
 	cleanEnv(t)
 	wdRoot := newWorkspace(t, map[string]map[string]string{"fromwd": {"README.md": "x"}})
 	envRoot := newWorkspace(t, map[string]map[string]string{"fromenv": {"README.md": "x"}})
-	t.Setenv(workspace.EnvRoot, envRoot)
+	t.Setenv(wsfile.EnvRoot, envRoot)
 
 	// The working directory sits inside workspace A; the environment names B.
 	nested := filepath.Join(wdRoot, "src", "fromwd")
@@ -249,7 +249,7 @@ func TestEnvironmentBeatsWorkingDirectory(t *testing.T) {
 func TestEnvironmentUsedWhenWorkingDirectoryHasNoWorkspace(t *testing.T) {
 	cleanEnv(t)
 	envRoot := newWorkspace(t, map[string]map[string]string{"fromenv": {"README.md": "x"}})
-	t.Setenv(workspace.EnvRoot, envRoot)
+	t.Setenv(wsfile.EnvRoot, envRoot)
 
 	out, err := execMCP(t, newSession(t, t.TempDir()), "list")
 	if !testutils.NoError(t, err) {
@@ -270,7 +270,7 @@ func TestInvalidWorkspaceErrors(t *testing.T) {
 			if !testutils.Error(t, err) {
 				return
 			}
-			testutils.Assert(t, errors.Is(err, workspace.ErrNotFound), "error %v is not ErrNotFound", err)
+			testutils.Assert(t, errors.Is(err, wsfile.ErrNotFound), "error %v is not ErrNotFound", err)
 		})
 	}
 }

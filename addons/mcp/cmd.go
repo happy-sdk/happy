@@ -14,7 +14,7 @@ import (
 
 	"github.com/happy-sdk/happy/addons/mcp/discovery"
 	"github.com/happy-sdk/happy/addons/mcp/serve"
-	"github.com/happy-sdk/happy/lib/workspace"
+	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
 	"github.com/happy-sdk/happy/pkg/logging"
 	"github.com/happy-sdk/happy/pkg/strings/textfmt"
 	"github.com/happy-sdk/happy/sdk/action"
@@ -158,7 +158,7 @@ func cmdDoctor() *command.Command {
 
 // writeDoctor reports manifest issues to out and returns an error when there
 // are any, so the exit code works as a check.
-func writeDoctor(out io.Writer, ws *workspace.Workspace, repos []*discovery.Repo) error {
+func writeDoctor(out io.Writer, ws *wsfile.Workspace, repos []*discovery.Repo) error {
 	p := func(format string, args ...any) { _, _ = fmt.Fprintf(out, format, args...) }
 	p("workspace:    %s\n", ws.Root)
 	p("repositories: %d\n\n", len(repos))
@@ -198,7 +198,7 @@ func writeDoctor(out io.Writer, ws *workspace.Workspace, repos []*discovery.Repo
 	return nil
 }
 
-func load(sess *session.Context, args action.Args) (*workspace.Workspace, []*discovery.Repo, error) {
+func load(sess *session.Context, args action.Args) (*wsfile.Workspace, []*discovery.Repo, error) {
 	ws, err := resolveWorkspace(sess, args)
 	if err != nil {
 		return nil, nil, err
@@ -215,21 +215,21 @@ func load(sess *session.Context, args action.Args) (*workspace.Workspace, []*dis
 // working directory, so the explicit forms matter more than the search does:
 // a set environment variable is never overridden by a workspace that happens
 // to enclose the working directory.
-func resolveWorkspace(sess *session.Context, args action.Args) (*workspace.Workspace, error) {
+func resolveWorkspace(sess *session.Context, args action.Args) (*wsfile.Workspace, error) {
 	if flag := args.Flag("workspace"); flag.Present() {
-		return workspace.Resolve(flag.String())
+		return wsfile.Resolve(flag.String())
 	}
-	for _, name := range []string{workspace.EnvRoot, workspace.EnvRootLegacy} {
+	for _, name := range []string{wsfile.EnvRoot, wsfile.EnvRootLegacy} {
 		if strings.TrimSpace(os.Getenv(name)) != "" {
-			return workspace.Resolve("")
+			return wsfile.Resolve("")
 		}
 	}
 	if wd := sess.Get("app.fs.path.wd").String(); wd != "" {
-		if ws, err := workspace.Find(wd); err == nil {
+		if ws, err := wsfile.Find(wd); err == nil {
 			return ws, nil
 		}
 	}
-	return workspace.Resolve("")
+	return wsfile.Resolve("")
 }
 
 // repoState explains what a repository contributes, so an empty row is never

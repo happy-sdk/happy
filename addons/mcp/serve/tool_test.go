@@ -14,7 +14,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/happy-sdk/happy/lib/workspace"
+	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -31,7 +31,7 @@ func logServer(t *testing.T, manifest string) (*mcp.ClientSession, func() []stri
 
 	var mu sync.Mutex
 	var logs []string
-	srv, err := New(&workspace.Workspace{Root: root, Config: workspace.Default()}, Options{
+	srv, err := New(&wsfile.Workspace{Root: root, Config: wsfile.Default()}, Options{
 		Version: "test",
 		Logf: func(format string, args ...any) {
 			mu.Lock()
@@ -252,7 +252,7 @@ func TestReposReturnsSnapshot(t *testing.T) {
 	mustWrite(t, filepath.Join(root, "AGENTS.md"), "# workspace\n")
 	mustWrite(t, filepath.Join(root, "src", "t", ".git", "HEAD"), "ref: refs/heads/main\n")
 	mustWrite(t, filepath.Join(root, "src", "t", ".happy", "mcp.yaml"), toolManifest("t", "x", "y"))
-	srv, err := New(&workspace.Workspace{Root: root, Config: workspace.Default()}, Options{Version: "test"})
+	srv, err := New(&wsfile.Workspace{Root: root, Config: wsfile.Default()}, Options{Version: "test"})
 	if !testutils.NoError(t, err) {
 		return
 	}
@@ -267,7 +267,7 @@ func TestDoctorAndSkillLookupOnBareWorkspace(t *testing.T) {
 	root := t.TempDir()
 	mustWrite(t, filepath.Join(root, "AGENTS.md"), "# workspace\n")
 	mustWrite(t, filepath.Join(root, "src", "bare", ".git", "HEAD"), "ref: refs/heads/main\n")
-	srv, err := New(&workspace.Workspace{Root: root, Config: workspace.Default()}, Options{Version: "test"})
+	srv, err := New(&wsfile.Workspace{Root: root, Config: wsfile.Default()}, Options{Version: "test"})
 	if !testutils.NoError(t, err) {
 		return
 	}

@@ -5,7 +5,7 @@
 // Package discovery reads the agent manifests that repositories in a workspace
 // ship under their .happy directory.
 //
-// Locating the workspace and enumerating its checkouts is lib/workspace's job;
+// Locating the workspace and enumerating its checkouts is addons/workspace/lib/wsfile's job;
 // this package only interprets what each checkout declares. Nothing here knows
 // about any specific repository, so a repository that adds a skill or a tool is
 // picked up without a change to this code.
@@ -20,7 +20,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/happy-sdk/happy/lib/workspace"
+	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -103,7 +103,7 @@ type Repo struct {
 // Checkouts that are not git working trees are skipped: the workspace reports
 // any directory under its repos directory, but a scratch folder someone
 // dropped there is not a repository and should not be treated as one.
-func Load(ws *workspace.Workspace) ([]*Repo, error) {
+func Load(ws *wsfile.Workspace) ([]*Repo, error) {
 	checkouts, err := ws.Checkouts()
 	if err != nil {
 		return nil, err
@@ -272,7 +272,7 @@ func agentPaths(r *Repo) (agentPathSet, []Issue) {
 		return []Issue{{Repo: r.Name, Path: ".happy.yaml", Message: msg}}
 	}
 	path := filepath.Join(r.Dir, ".happy.yaml")
-	fi, err := os.Lstat(path)
+	_, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return paths, nil
 	}
@@ -284,7 +284,8 @@ func agentPaths(r *Repo) (agentPathSet, []Issue) {
 	}
 	// Stat follows a link that confine has accepted; only a regular file is
 	// opened, as a FIFO or device would block or never end.
-	if fi, err = os.Stat(path); err != nil {
+	fi, err := os.Stat(path)
+	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return paths, nil
 		}

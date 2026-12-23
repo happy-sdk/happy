@@ -14,7 +14,7 @@ import (
 
 	"github.com/happy-sdk/happy/addons/mcp/discovery"
 	"github.com/happy-sdk/happy/addons/mcp/skills"
-	"github.com/happy-sdk/happy/lib/workspace"
+	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -76,7 +76,7 @@ func connect(t *testing.T) *mcp.ClientSession {
 	mustWrite(t, filepath.Join(repo, ".happy", "mcp.yaml"), manifest)
 	mustWrite(t, filepath.Join(repo, ".happy", "skills", "do-a-thing", "SKILL.md"), skill)
 
-	srv, err := New(&workspace.Workspace{Root: root, Config: workspace.Default()}, Options{Version: "test"})
+	srv, err := New(&wsfile.Workspace{Root: root, Config: wsfile.Default()}, Options{Version: "test"})
 	if !testutils.NoError(t, err) {
 		t.FailNow()
 	}
@@ -274,7 +274,7 @@ func collisionServer(t *testing.T, repos map[string]string) (*mcp.ClientSession,
 		mustWrite(t, filepath.Join(dir, ".git", "HEAD"), "ref: refs/heads/main\n")
 		mustWrite(t, filepath.Join(dir, ".happy", "mcp.yaml"), m)
 	}
-	srv, err := New(&workspace.Workspace{Root: root, Config: workspace.Default()}, Options{Version: "test"})
+	srv, err := New(&wsfile.Workspace{Root: root, Config: wsfile.Default()}, Options{Version: "test"})
 	if !testutils.NoError(t, err) {
 		t.FailNow()
 	}
@@ -443,9 +443,9 @@ func TestRepoPathFollowsConfiguredReposDir(t *testing.T) {
 	repo := filepath.Join(root, "checkouts", "demo")
 	mustWrite(t, filepath.Join(repo, ".git", "HEAD"), "ref: refs/heads/main\n")
 	mustWrite(t, filepath.Join(repo, ".happy", "skills", "sk", "SKILL.md"), "---\nname: sk\ndescription: d.\n---\n\nBody.\n")
-	cfg := workspace.Default()
+	cfg := wsfile.Default()
 	cfg.Layout.Repos = "checkouts"
-	srv, err := New(&workspace.Workspace{Root: root, Config: cfg}, Options{})
+	srv, err := New(&wsfile.Workspace{Root: root, Config: cfg}, Options{})
 	if !testutils.NoError(t, err) {
 		return
 	}
@@ -467,7 +467,7 @@ func TestInstructionsTool(t *testing.T) {
 			mustWrite(t, filepath.Join(dir, ".happy", "AGENTS.md"), "# rules of "+name+"\n")
 		}
 	}
-	srv, err := New(&workspace.Workspace{Root: root, Config: workspace.Default()}, Options{Version: "test"})
+	srv, err := New(&wsfile.Workspace{Root: root, Config: wsfile.Default()}, Options{Version: "test"})
 	if !testutils.NoError(t, err) {
 		return
 	}
@@ -508,7 +508,7 @@ func TestInstructionsToolDoesNotFollowSymlinkOutside(t *testing.T) {
 	if err := os.Symlink(secret, filepath.Join(dir, ".happy", "AGENTS.md")); err != nil {
 		t.Skip(err)
 	}
-	srv, err := New(&workspace.Workspace{Root: root, Config: workspace.Default()}, Options{Version: "test"})
+	srv, err := New(&wsfile.Workspace{Root: root, Config: wsfile.Default()}, Options{Version: "test"})
 	if !testutils.NoError(t, err) {
 		return
 	}
@@ -620,7 +620,7 @@ tools:
     exec:
       command: ["echo", "not json"]
 `)
-	srv, err := New(&workspace.Workspace{Root: root, Config: workspace.Default()}, Options{Version: "test"})
+	srv, err := New(&wsfile.Workspace{Root: root, Config: wsfile.Default()}, Options{Version: "test"})
 	if !testutils.NoError(t, err) {
 		return
 	}
@@ -662,7 +662,7 @@ func TestInstructionsToolIgnoresSymlinkSwappedAfterStart(t *testing.T) {
 	mustWrite(t, filepath.Join(dir, ".happy", "mcp.yaml"), toolManifest("", "hi", "ok"))
 	agents := filepath.Join(dir, ".happy", "AGENTS.md")
 	mustWrite(t, agents, "# rules\n")
-	srv, err := New(&workspace.Workspace{Root: root, Config: workspace.Default()}, Options{Version: "test"})
+	srv, err := New(&wsfile.Workspace{Root: root, Config: wsfile.Default()}, Options{Version: "test"})
 	if !testutils.NoError(t, err) {
 		return
 	}

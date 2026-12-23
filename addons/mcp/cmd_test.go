@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/happy-sdk/happy/addons/mcp/discovery"
-	"github.com/happy-sdk/happy/lib/workspace"
+	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
@@ -55,7 +55,7 @@ func TestRepoState(t *testing.T) {
 }
 
 func TestWriteDoctor(t *testing.T) {
-	ws := &workspace.Workspace{Root: "/ws"}
+	ws := &wsfile.Workspace{Root: "/ws"}
 	clean := []*discovery.Repo{{Name: "a", Enabled: true, Onboarded: true}}
 	var out bytes.Buffer
 	if !testutils.NoError(t, writeDoctor(&out, ws, clean), "clean workspace returned error") {
