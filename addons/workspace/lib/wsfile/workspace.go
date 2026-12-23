@@ -31,8 +31,6 @@ import (
 	"reflect"
 	"sort"
 	"strings"
-
-	"github.com/goccy/go-yaml"
 )
 
 var (
@@ -61,6 +59,10 @@ type Workspace struct {
 	// Marker is the file name the workspace was loaded with. Empty means
 	// DefaultMarker.
 	Marker string
+
+	// doc is the file as it was loaded, kept so that Save changes only what
+	// Config changed. Nil for a workspace that was not read from a file.
+	doc *Document
 }
 
 // MarkerName is the marker file name of the workspace.
@@ -149,15 +151,19 @@ func (f Format) Load(root string) (*Workspace, error) {
 		return nil, fmt.Errorf("%w: reading %s: %s", Error, path, err.Error())
 	}
 
+	doc, err := ParseDocument(data)
+	if err != nil {
+		return nil, fmt.Errorf("%w: parsing %s: %s", ErrConfig, path, err.Error())
+	}
 	var cnf Config
-	if err := yaml.UnmarshalWithOptions(data, &cnf, yaml.Strict()); err != nil {
+	if err := decodeStrict(doc, &cnf); err != nil {
 		return nil, fmt.Errorf("%w: parsing %s: %s", ErrConfig, path, err.Error())
 	}
 	cnf = cnf.withDefaults()
 	if err := cnf.validate(name); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	return &Workspace{Root: abs, Config: cnf, Marker: name}, nil
+	return &Workspace{Root: abs, Config: cnf, Marker: name, doc: doc}, nil
 }
 
 // Create writes a marker and the directories it describes. It refuses to
@@ -240,11 +246,25 @@ func (w *Workspace) save(exclusive bool) error {
 			out.Agents.Entrypoints = &c.Agents.Entrypoints
 		}
 	}
-	data, err := yaml.Marshal(out)
+	// Update the loaded file rather than replacing it: keys the core does not
+	// know, comments and the order of the keys stay. A document that cannot
+	// take the update (it was never loaded) is built from scratch.
+	doc := w.doc
+	if doc == nil || exclusive {
+		doc = NewDocument()
+	}
+	if err := doc.Merge(out, coreKeys); err != nil {
+		return fmt.Errorf("%w: %s", ErrConfig, err.Error())
+	}
+	data, err := doc.Encode()
 	if err != nil {
 		return fmt.Errorf("%w: %s", ErrConfig, err.Error())
 	}
-	return writeMarker(w.MarkerPath(), data, exclusive)
+	if err := writeMarker(w.MarkerPath(), data, exclusive); err != nil {
+		return err
+	}
+	w.doc = doc
+	return nil
 }
 
 // writeMarker writes data to a temporary file next to path, then publishes it:
