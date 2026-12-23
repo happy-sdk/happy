@@ -233,7 +233,7 @@ func Parse(s string) (Size, error) {
 	if strings.Contains(num, ",") {
 		intPart, frac, _ := strings.Cut(num, ".")
 		if strings.Contains(frac, ",") || !validGrouping(intPart) {
-			return nil, fmt.Errorf("invalid number: malformed thousands separator in %q", num)
+			return nil, fmt.Errorf("invalid number: malformed thousands separator in %q", quote(num))
 		}
 		num = strings.ReplaceAll(num, ",", "")
 	}
@@ -256,17 +256,21 @@ func Parse(s string) (Size, error) {
 	if !strings.Contains(num, ".") {
 		n, err := strconv.ParseUint(num, 10, 64)
 		if err != nil {
-			return nil, fmt.Errorf("invalid number: %w", err)
+			var ne *strconv.NumError
+			if errors.As(err, &ne) {
+				err = ne.Err
+			}
+			return nil, fmt.Errorf("invalid number: %w: %v", err, quote(s))
 		}
 		hi, lo := bits.Mul64(n, m)
 		if hi != 0 {
-			return nil, fmt.Errorf("too large: %v", s)
+			return nil, fmt.Errorf("too large: %v", quote(s))
 		}
 		bytesVal = lo
 	} else {
 		v, err := parseFraction(num, m)
 		if err != nil {
-			return nil, fmt.Errorf("%w: %v", err, s)
+			return nil, fmt.Errorf("%w: %v", err, quote(s))
 		}
 		bytesVal = v
 	}
@@ -275,6 +279,20 @@ func Parse(s string) (Size, error) {
 		return SISize(bytesVal), nil
 	}
 	return IECSize(bytesVal), nil
+}
+
+const (
+	maxIntDigits  = 20  // digits of math.MaxUint64 is 20
+	maxFracDigits = 256 // significant fractional digits accepted
+	maxQuoted     = 64  // bytes of input quoted in an error message
+)
+
+// quote returns s shortened for use in an error message.
+func quote(s string) string {
+	if len(s) <= maxQuoted {
+		return s
+	}
+	return s[:maxQuoted] + "..."
 }
 
 // parseFraction returns floor(num * m) for a decimal num containing a ".",
@@ -290,7 +308,19 @@ func parseFraction(num string, m uint64) (uint64, error) {
 			return 0, errors.New("invalid number")
 		}
 	}
-	digits, _ := new(big.Int).SetString(intPart+frac, 10)
+	// Bound the work: an integer part of more than 20 significant digits
+	// cannot fit in uint64 even with m == 1, and trailing zeros of the
+	// fraction do not change the value.
+	intPart = strings.TrimLeft(intPart, "0")
+	if len(intPart) > maxIntDigits {
+		return 0, errors.New("too large")
+	}
+	frac = strings.TrimRight(frac, "0")
+	if len(frac) > maxFracDigits {
+		return 0, fmt.Errorf("too many fractional digits (max %d)", maxFracDigits)
+	}
+	digits, _ := new(big.Int).SetString(intPart+frac+"0", 10)
+	frac += "0"
 	digits.Mul(digits, new(big.Int).SetUint64(m))
 	digits.Quo(digits, new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(len(frac))), nil))
 	if !digits.IsUint64() {

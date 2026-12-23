@@ -7,6 +7,7 @@ package bytesize
 import (
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -246,4 +247,30 @@ func TestParseFractionLimits(t *testing.T) {
 		return
 	}
 	testutils.Equal(t, uint64(500), got.Bytes())
+}
+
+func TestParseHugeInputBoundedErrors(t *testing.T) {
+	const n = 1 << 20
+	inputs := []string{
+		strings.Repeat("1", n) + ".5 KB",
+		strings.Repeat("1", n) + " KB",
+		"1." + strings.Repeat("1", n) + " KB",
+		"0." + strings.Repeat("0", n) + "1 KB",
+		strings.Repeat("1", n) + ",5 KB",
+	}
+	for i, in := range inputs {
+		_, err := Parse(in)
+		if !testutils.Error(t, err, "input %d", i) {
+			continue
+		}
+		testutils.Assert(t, len(err.Error()) < 256, "input %d: error is %d bytes", i, len(err.Error()))
+	}
+}
+
+func TestParseFractionLeadingAndTrailingZeros(t *testing.T) {
+	v, err := Parse("000000000000000000000000001.50 B")
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, uint64(1), uint64(v.(SISize)))
 }
