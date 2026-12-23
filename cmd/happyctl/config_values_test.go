@@ -7,6 +7,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"github.com/happy-sdk/happy/addons/devel"
 	"os"
 	"path/filepath"
 	"strings"
@@ -166,6 +167,9 @@ func repoOptions(t *testing.T) project.Options {
 	t.Helper()
 	ws, err := workspace.New(workspaceConfig())
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := devel.Addon(ws, devel.Config{}); err != nil {
 		t.Fatal(err)
 	}
 	return project.Options{Finder: ws.Finder(), MetaDir: ws.MetaDir(), Extensions: ws.ProjectRegistry().Extensions()}

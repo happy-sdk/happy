@@ -128,6 +128,21 @@ func (a *Addon) ExtendProject(ext wsfile.Extension) error {
 	return nil
 }
 
+// SetProjectDetector sets the extra rule that makes a directory a project. It
+// is for addons that extend the workspace addon they depend on; the same rule
+// can be given as Config.ProjectDetector. It fails when a rule is already set.
+// Call it before the application runs.
+func (a *Addon) SetProjectDetector(d project.Detector) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.finder.Detector != nil {
+		return fmt.Errorf("%w: a project detector is already set", ErrConfig)
+	}
+	a.finder.Detector = d
+	a.projectsAPI.SetDetector(d)
+	return nil
+}
+
 // Finder returns the finder that detects projects with the project file name
 // and the detector of the Config.
 func (a *Addon) Finder() project.Finder { return a.finder }

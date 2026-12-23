@@ -81,6 +81,10 @@ func New(cnf Config) *API {
 	return &API{cnf: cnf}
 }
 
+// SetDetector sets the extra rule that makes a directory a project. Call it
+// before the application runs.
+func (api *API) SetDetector(d project.Detector) { api.cnf.Finder.Detector = d }
+
 // option returns the runtime option name under the prefix.
 func option(prefix, name string) string { return prefix + "." + name }
 

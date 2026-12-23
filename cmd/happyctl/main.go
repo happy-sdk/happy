@@ -51,16 +51,9 @@ func workspaceConfig() workspace.Config {
 		},
 		// Turning a directory of existing checkouts into a workspace stays possible.
 		AllowNonEmptyInit:  true,
-		ProjectDetector:    devel.ProjectDetector,
-		ProjectExtensions:  projectExtensions(),
+		ProjectExtensions:  []wsfile.Extension{l10n.ProjectExtension()},
 		LegacyProjectsKeys: develprojects.LegacyKeyPrefix,
 	}
-}
-
-// projectExtensions returns the sections of the project file besides the
-// core ones: those of devel and the one of l10n.
-func projectExtensions() []wsfile.Extension {
-	return append(pipeline.ProjectExtensions(workspace.DefaultMetaDir), l10n.ProjectExtension())
 }
 
 // appSettings returns the application settings of happyctl.
@@ -134,6 +127,11 @@ func newApp(s *state) *app.Main {
 		panic(err)
 	}
 
+	develAddon, err := devel.Addon(ws, devel.Config{})
+	if err != nil {
+		panic(err)
+	}
+
 	s.options = project.Options{
 		Finder:     ws.Finder(),
 		MetaDir:    ws.MetaDir(),
@@ -141,7 +139,7 @@ func newApp(s *state) *app.Main {
 	}
 
 	a.WithAddons(
-		devel.Addon(devel.Settings{}),
+		develAddon,
 		ws.Addon(),
 		l10n.Addon(),
 		mcp.Addon(),

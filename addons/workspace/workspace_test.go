@@ -201,3 +201,14 @@ func TestAPI(t *testing.T) {
 	testutils.Equal(t, ".happy", got.MetaDir())
 	testutils.Equal(t, ".happy-workspace.yaml", got.Format().Marker)
 }
+
+func TestSetProjectDetector(t *testing.T) {
+	ws, err := workspace.New(workspace.Config{})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	d := func(string) (version.Version, bool, error) { return "", false, nil }
+	testutils.NoError(t, ws.SetProjectDetector(d))
+	testutils.True(t, ws.Finder().Detector != nil, "detector set")
+	testutils.Error(t, ws.SetProjectDetector(d))
+}
