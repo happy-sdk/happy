@@ -11,9 +11,9 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/goccy/go-yaml"
 	"github.com/google/jsonschema-go/jsonschema"
 	xexec "github.com/happy-sdk/happy/addons/mcp/exec"
+	"go.yaml.in/yaml/v4"
 )
 
 // ManifestVersion is the only .happy/mcp.yaml schema version understood.
@@ -72,9 +72,9 @@ type ServerSpec struct {
 // Duration is a time.Duration that unmarshals from YAML strings like "5m".
 type Duration time.Duration
 
-func (d *Duration) UnmarshalYAML(b []byte) error {
+func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
 	var s string
-	if err := yaml.Unmarshal(b, &s); err != nil {
+	if err := n.Decode(&s); err != nil {
 		return err
 	}
 	if s == "" {

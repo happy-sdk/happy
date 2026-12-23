@@ -3,7 +3,6 @@ module github.com/happy-sdk/happy/addons/mcp
 go 1.27.0
 
 require (
-	github.com/goccy/go-yaml v1.19.2
 	github.com/google/jsonschema-go v0.4.4
 	github.com/happy-sdk/happy v1.300.1
 	github.com/happy-sdk/happy/lib/workspace v0.2.0
@@ -12,9 +11,11 @@ require (
 	github.com/happy-sdk/happy/pkg/options v1.200.0
 	github.com/happy-sdk/happy/pkg/strings/textfmt v1.100.1
 	github.com/modelcontextprotocol/go-sdk v1.9.1
+	go.yaml.in/yaml/v4 v4.0.0
 )
 
 require (
+	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/happy-sdk/happy/pkg/bitutils v1.100.1 // indirect
 	github.com/happy-sdk/happy/pkg/i18n v1.200.4 // indirect
 	github.com/happy-sdk/happy/pkg/networking v1.100.1 // indirect

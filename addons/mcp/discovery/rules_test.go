@@ -13,6 +13,7 @@ import (
 
 	"github.com/happy-sdk/happy/lib/workspace"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
+	"go.yaml.in/yaml/v4"
 )
 
 // addRepo adds another git checkout to the workspace of repoFixture.
@@ -205,13 +206,20 @@ func TestManifestTimeout(t *testing.T) {
 }
 
 func TestDurationUnmarshalInvalidIsErrInvalidValue(t *testing.T) {
+	node := func(src string) *yaml.Node {
+		var n yaml.Node
+		if !testutils.NoError(t, yaml.Unmarshal([]byte(src), &n)) {
+			t.FailNow()
+		}
+		return n.Content[0]
+	}
 	var d Duration
-	err := d.UnmarshalYAML([]byte("nope"))
+	err := d.UnmarshalYAML(node("nope"))
 	testutils.ErrorIs(t, err, ErrInvalidValue)
 
-	testutils.NoError(t, d.UnmarshalYAML([]byte("5m")))
+	testutils.NoError(t, d.UnmarshalYAML(node("5m")))
 	testutils.Equal(t, Duration(5*time.Minute), d)
-	testutils.NoError(t, d.UnmarshalYAML([]byte(`""`)))
+	testutils.NoError(t, d.UnmarshalYAML(node(`""`)))
 	testutils.Equal(t, Duration(0), d)
 }
 

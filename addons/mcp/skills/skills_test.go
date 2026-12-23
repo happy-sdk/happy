@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/goccy/go-yaml"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
+	"go.yaml.in/yaml/v4"
 )
 
 func TestAllHasGetOrientedWithParseableFrontmatter(t *testing.T) {

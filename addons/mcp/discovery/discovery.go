@@ -20,8 +20,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/goccy/go-yaml"
 	"github.com/happy-sdk/happy/lib/workspace"
+	"go.yaml.in/yaml/v4"
 )
 
 var (
