@@ -7,17 +7,19 @@ package main
 import (
 	"flag"
 	"fmt"
-	"github.com/happy-sdk/happy/addons/devel"
+	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/happy-sdk/happy/addons/devel"
 	"github.com/happy-sdk/happy/addons/workspace"
 	"github.com/happy-sdk/happy/addons/workspace/pkg/project"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/sdk/session"
-	"runtime"
 )
 
 var updateValues = flag.Bool("update-values", false, "rewrite testdata/config-values.golden")
@@ -34,11 +36,11 @@ func testSession(t *testing.T) *session.Context {
 
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755)) {
+		t.FailNow()
 	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, os.WriteFile(path, []byte(content), 0o600)) {
+		t.FailNow()
 	}
 }
 
@@ -81,20 +83,14 @@ func TestConfigFilesLoadToRecordedValues(t *testing.T) {
 	}
 	files["repository"] = string(repoFile)
 
-	names := make([]string, 0, len(files))
-	for name := range files {
-		names = append(names, name)
-	}
-	sortStrings(names)
+	names := slices.Sorted(maps.Keys(files))
 
 	// golangci-lint is found on PATH, or under the CI workspace: neither may decide what is recorded
 	// (the rest of PATH stays: whether go is found decides tests.enabled)
 	path := os.Getenv("PATH")
 	bin := fakeGolangCILint(t)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+path)
-	_ = os.Unsetenv("GITHUB_WORKSPACE")
 	t.Setenv("GITHUB_WORKSPACE", "")
-	_ = os.Unsetenv("GITHUB_WORKSPACE")
 
 	sess := testSession(t)
 	opts := repoOptions(t)
@@ -123,21 +119,13 @@ func TestConfigFilesLoadToRecordedValues(t *testing.T) {
 	testutils.Equal(t, string(want), out.String())
 }
 
-func sortStrings(s []string) {
-	for i := 1; i < len(s); i++ {
-		for j := i; j > 0 && s[j] < s[j-1]; j-- {
-			s[j], s[j-1] = s[j-1], s[j]
-		}
-	}
-}
-
 func TestOpenRepositoryProjectFile(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", workspace.DefaultProjectFile))
 	if !testutils.NoError(t, err) {
 		return
 	}
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, ".happy.yaml"), string(data))
+	writeFile(t, filepath.Join(dir, workspace.DefaultProjectFile), string(data))
 
 	prj, err := project.Open(testSession(t), dir, repoOptions(t))
 	if !testutils.NoError(t, err) {
@@ -163,14 +151,16 @@ func TestOpenRepositoryProjectFile(t *testing.T) {
 	testutils.Equal(t, ".happy/build", cnf.Get("releaser.dist").String())
 }
 
+// repoOptions derives the project options from the same workspace and devel
+// addon configuration newApp uses.
 func repoOptions(t *testing.T) project.Options {
 	t.Helper()
 	ws, err := workspace.New(workspaceConfig())
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
-	if _, err := devel.Addon(ws, devel.Config{}); err != nil {
-		t.Fatal(err)
+	if _, err := devel.New(ws, devel.Config{}); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	return project.Options{Finder: ws.Finder(), MetaDir: ws.MetaDir(), Extensions: ws.ProjectRegistry().Extensions()}
 }
