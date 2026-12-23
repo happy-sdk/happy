@@ -7,6 +7,7 @@ require (
 	github.com/happy-sdk/happy/addons/devel v1.104.2
 	github.com/happy-sdk/happy/addons/l10n v0.1.10
 	github.com/happy-sdk/happy/addons/mcp v0.2.1
+	github.com/happy-sdk/happy/addons/workspace v0.0.0
 	github.com/happy-sdk/happy/pkg/branding v1.100.1
 	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1
 	github.com/happy-sdk/happy/pkg/strings/textfmt v1.100.1
@@ -37,10 +38,8 @@ require (
 	github.com/go-git/gcfg/v2 v2.0.3 // indirect
 	github.com/go-git/go-billy/v6 v6.0.0-beta.1 // indirect
 	github.com/go-git/go-git/v6 v6.0.0-beta.2 // indirect
-	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/google/jsonschema-go v0.4.4 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/happy-sdk/happy/addons/workspace v0.0.0
 	github.com/happy-sdk/happy/lib/changelog v1.101.1 // indirect
 	github.com/happy-sdk/happy/lib/scm/gitutils v1.101.8 // indirect
 	github.com/happy-sdk/happy/lib/taskrunner v1.100.5 // indirect
