@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/happy-sdk/happy/addons/workspace/pkg/project"
+	"github.com/happy-sdk/happy/pkg/devel/goutils"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/options"
 	"github.com/happy-sdk/happy/sdk/session"
@@ -59,8 +61,8 @@ func TestGenerateFreshProjectListNoNotImplLog(t *testing.T) {
 	wd := t.TempDir()
 	sess, buf, cleanup, err := session.CreateTestSession(nil,
 		options.NewOption("app.fs.path.wd", wd),
-		options.NewOption("devel.projects.search_paths", ""),
-		options.NewOption("devel.projects.search_path_ignore", ""),
+		options.NewOption("workspace.projects.search_paths", ""),
+		options.NewOption("workspace.projects.search_path_ignore", ""),
 	)
 	if !testutils.NoError(t, err) {
 		t.FailNow()
@@ -71,7 +73,7 @@ func TestGenerateFreshProjectListNoNotImplLog(t *testing.T) {
 	if _, searchWD := resolveSearchPaths(nil, nil, wd); !testutils.Assert(t, searchWD, "searchWD must be true") {
 		return
 	}
-	api := &API{}
+	api := newAPI()
 	if _, err := api.generateFreshProjectList(sess, false, false); !testutils.NoError(t, err) {
 		return
 	}
@@ -102,7 +104,7 @@ func TestListProjectsSkipsUninspectableDir(t *testing.T) {
 	}
 	t.Cleanup(cleanup)
 
-	api := &API{}
+	api := newAPI()
 	prjs := api.listProjects(sess, []string{root}, nil, false, true)
 
 	var got []string
@@ -113,3 +115,9 @@ func TestListProjectsSkipsUninspectableDir(t *testing.T) {
 	testutils.Assert(t, slices.Equal(got, []string{"a", "c"}), "projects found: %v", got)
 	testutils.Assert(t, strings.Contains(strings.ToLower(buf.String()), "warn"), "expected a warning, got: %s", buf.String())
 }
+
+// testFinder is the finder of the tests: the default file name and the rule
+// that a Go module depending on happy is a project.
+var testFinder = project.Finder{Detector: goutils.DependsOnHappy}
+
+func newAPI() *API { return New(Config{Finder: testFinder}) }

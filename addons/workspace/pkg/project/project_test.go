@@ -36,7 +36,7 @@ func writeConfig(t *testing.T, dir string) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, ConfigFileName), []byte("version: \"1\"\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, DefaultFileName), []byte("version: \"1\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -53,7 +53,7 @@ func TestFindProjectDirStopsAtNestedRepositoryRoot(t *testing.T) {
 	gitInit(t, inner)
 	writeConfig(t, inner)
 
-	dir, found, err := FindProjectDir(inner)
+	dir, found, err := Finder{}.FindProjectDir(inner)
 	testutils.NoError(t, err)
 	testutils.Assert(t, found, "expected a project to be found")
 	testutils.Equal(t, inner, dir, "nested repository must resolve to itself, not the outer repository")
@@ -74,7 +74,7 @@ func TestFindProjectDirAscendsWithinNestedRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	dir, found, err := FindProjectDir(sub)
+	dir, found, err := Finder{}.FindProjectDir(sub)
 	testutils.NoError(t, err)
 	testutils.Assert(t, found, "expected a project to be found")
 	testutils.Equal(t, inner, dir, "expected the nested repository root")
@@ -96,7 +96,7 @@ func TestFindProjectDirResolvesMonorepoModuleToRepositoryRoot(t *testing.T) {
 	// root - only a repository boundary stops the ascent.
 	writeConfig(t, module)
 
-	dir, found, err := FindProjectDir(module)
+	dir, found, err := Finder{}.FindProjectDir(module)
 	testutils.NoError(t, err)
 	testutils.Assert(t, found, "expected a project to be found")
 	testutils.Equal(t, root, dir, "a module directory must resolve to the repository root")
@@ -105,7 +105,7 @@ func TestFindProjectDirResolvesMonorepoModuleToRepositoryRoot(t *testing.T) {
 func TestFindProjectDirNotFound(t *testing.T) {
 	dir := t.TempDir()
 
-	got, found, err := FindProjectDir(dir)
+	got, found, err := Finder{}.FindProjectDir(dir)
 	testutils.NoError(t, err)
 	testutils.Assert(t, !found, "expected no project in an empty directory")
 	testutils.Equal(t, dir, got, "expected the original working directory back")

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/happy-sdk/happy"
@@ -115,4 +116,38 @@ func TestTopLevelInitMatchesWorkspaceInit(t *testing.T) {
 	}
 	testutils.Equal(t, string(b), string(a))
 	testutils.Assert(t, !markerExists(t, top, workspace.DefaultMarker), "default marker name must not be used")
+}
+
+func TestProjectsListUsesTheProjectFileName(t *testing.T) {
+	cnf := workspace.Config{Settings: workspace.Settings{ProjectFile: ".acme.yaml"}}
+
+	// A directory with only the default file name is not a project.
+	other := t.TempDir()
+	if !testutils.NoError(t, os.WriteFile(filepath.Join(other, workspace.DefaultProjectFile), []byte("version: v1.0.0\n"), 0o600)) {
+		return
+	}
+	t.Chdir(other)
+	out, exit := runBinary(t, cnf, "projects", "ls", "--fresh")
+	testutils.Equal(t, 0, exit, out)
+	testutils.ContainsString(t, out, "no projects found")
+
+	mine := t.TempDir()
+	if !testutils.NoError(t, os.WriteFile(filepath.Join(mine, ".acme.yaml"), []byte("version: v1.0.0\n"), 0o600)) {
+		return
+	}
+	t.Chdir(mine)
+	out, exit = runBinary(t, cnf, "projects", "ls", "--fresh")
+	testutils.Equal(t, 0, exit, out)
+	testutils.ContainsString(t, out, filepath.Base(mine))
+}
+
+func TestProjectsCommandDisabled(t *testing.T) {
+	t.Chdir(t.TempDir())
+	out, _ := runBinary(t, workspace.Config{DisableProjectsCommand: true}, "projects", "ls")
+	testutils.Assert(t, !strings.Contains(out, "no projects found"), "the command must not run: %s", out)
+
+	t.Chdir(t.TempDir())
+	out, exit := runBinary(t, workspace.Config{}, "projects", "ls")
+	testutils.Equal(t, 0, exit, out)
+	testutils.ContainsString(t, out, "no projects found")
 }

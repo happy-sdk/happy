@@ -251,15 +251,12 @@ func TestDoReleaseArgumentOrder(t *testing.T) {
 func TestCommandConstructors(t *testing.T) {
 	s := &state{}
 	for name, c := range map[string]interface{ Name() string }{
-		"info":     s.cmdProjectInfo(),
-		"lint":     s.cmdProjectLint(),
-		"release":  s.cmdProjectRelease(),
-		"test":     s.cmdProjectTest(),
-		"projects": cmdProjects(),
+		"info":    s.cmdProjectInfo(),
+		"lint":    s.cmdProjectLint(),
+		"release": s.cmdProjectRelease(),
+		"test":    s.cmdProjectTest(),
 	} {
-		if name != "projects" {
-			testutils.Equal(t, name, c.Name(), "name")
-		}
+		testutils.Equal(t, name, c.Name(), "name")
 	}
 }
 

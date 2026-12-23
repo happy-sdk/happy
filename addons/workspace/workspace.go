@@ -11,6 +11,8 @@ import (
 
 	"github.com/happy-sdk/happy/addons/workspace/internal/cmd"
 	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
+	"github.com/happy-sdk/happy/addons/workspace/pkg/project"
+	"github.com/happy-sdk/happy/addons/workspace/pkg/projects"
 	"github.com/happy-sdk/happy/pkg/settings"
 	"github.com/happy-sdk/happy/sdk/addon"
 	"github.com/happy-sdk/happy/sdk/api"
@@ -27,6 +29,18 @@ type Config struct {
 	WorkspaceExtensions []wsfile.Extension
 	// ProjectExtensions are the sections of the project file the binary adds.
 	ProjectExtensions []wsfile.Extension
+	// ProjectDetector is an extra rule that makes a directory a project,
+	// besides having the project file or being a git repository. It is nil
+	// by default: the core knows no such rule. An addon for a toolchain sets
+	// it, for example "a Go module that depends on a given library".
+	ProjectDetector project.Detector
+	// LegacyProjectsKeys is the prefix of the options an earlier release
+	// kept the discovery settings under. A value set there still applies.
+	// Empty means there is none.
+	LegacyProjectsKeys string
+	// DisableProjectsCommand removes the "projects" command. It is on by
+	// default.
+	DisableProjectsCommand bool
 	// DisableWorkspaceCommand removes the "workspace" command. It is on by
 	// default.
 	DisableWorkspaceCommand bool
@@ -34,6 +48,10 @@ type Config struct {
 	// does exactly what "workspace init" does. It is off by default.
 	InitAtTopLevel bool
 }
+
+// projectsKeyPrefix is where the addon's "projects" settings group appears
+// in the runtime options.
+const projectsKeyPrefix = projects.DefaultKeyPrefix
 
 // projectCoreKeys are the top-level keys of the project file that belong to
 // the workspace addon. An extension cannot take one.
@@ -45,6 +63,10 @@ var projectCoreKeys = []string{"version", "ignore", "agent", "git"}
 type Addon struct {
 	marker, projectFile, metaDir string
 	noWorkspaceCmd, topLevelInit bool
+	noProjectsCmd                bool
+	projectSettings              projects.Settings
+	finder                       project.Finder
+	projectsAPI                  *projects.API
 
 	mu         sync.RWMutex
 	wsExts     []wsfile.Extension
@@ -65,7 +87,15 @@ func New(cnf Config) (*Addon, error) {
 	a := &Addon{
 		marker: marker, projectFile: projectFile, metaDir: metaDir,
 		noWorkspaceCmd: cnf.DisableWorkspaceCommand, topLevelInit: cnf.InitAtTopLevel,
+		noProjectsCmd:   cnf.DisableProjectsCommand,
+		projectSettings: cnf.Settings.Projects,
+		finder:          project.Finder{File: projectFile, Detector: cnf.ProjectDetector},
 	}
+	a.projectsAPI = projects.New(projects.Config{
+		Finder:          a.finder,
+		KeyPrefix:       projectsKeyPrefix,
+		LegacyKeyPrefix: cnf.LegacyProjectsKeys,
+	})
 	if a.wsRegistry, err = wsfile.NewRegistry(wsfile.Reserved(wsfile.CoreKeys()), cnf.WorkspaceExtensions...); err != nil {
 		return nil, fmt.Errorf("workspace file: %w", err)
 	}
@@ -91,6 +121,13 @@ func (a *Addon) ExtendProject(ext wsfile.Extension) error {
 	a.projExts, a.projReg = exts, reg
 	return nil
 }
+
+// Finder returns the finder that detects projects with the project file name
+// and the detector of the Config.
+func (a *Addon) Finder() project.Finder { return a.finder }
+
+// Projects returns the API that lists the projects.
+func (a *Addon) Projects() *projects.API { return a.projectsAPI }
 
 // Marker is the file name of the workspace marker.
 func (a *Addon) Marker() string { return a.marker }
@@ -131,6 +168,12 @@ func (a *API) ProjectFile() string { return a.owner.ProjectFile() }
 // MetaDir is the name of the meta directory.
 func (a *API) MetaDir() string { return a.owner.MetaDir() }
 
+// Finder returns the finder that detects projects.
+func (a *API) Finder() project.Finder { return a.owner.Finder() }
+
+// Projects returns the API that lists the projects.
+func (a *API) Projects() *projects.API { return a.owner.Projects() }
+
 // Format is the format of the workspace file.
 func (a *API) Format() wsfile.Format { return a.owner.Format() }
 
@@ -140,10 +183,13 @@ func (a *API) ProjectRegistry() *wsfile.Registry { return a.owner.ProjectRegistr
 // Addon returns the addon to give to WithAddons. It registers the settings,
 // the API and the commands the Config switches on.
 func (a *Addon) Addon() *addon.Addon {
-	env := cmd.Env{Format: a.Format()}
+	env := cmd.Env{Format: a.Format(), Projects: a.projectsAPI}
 	var cmds []*command.Command
 	if !a.noWorkspaceCmd {
 		cmds = append(cmds, cmd.Workspace(env))
+	}
+	if !a.noProjectsCmd {
+		cmds = append(cmds, cmd.Projects(env))
 	}
 	if a.topLevelInit {
 		cmds = append(cmds, cmd.Init(env))
@@ -154,6 +200,7 @@ func (a *Addon) Addon() *addon.Addon {
 			Marker:      settings.String(a.marker),
 			ProjectFile: settings.String(a.projectFile),
 			MetaDir:     settings.String(a.metaDir),
+			Projects:    a.projectSettings,
 		}).
 		ProvideAPI(&API{owner: a}).
 		ProvideCommands(cmds...)

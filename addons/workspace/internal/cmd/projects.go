@@ -2,7 +2,7 @@
 //
 // Copyright © 2022 The Happy Authors
 
-package main
+package cmd
 
 import (
 	"fmt"
@@ -10,9 +10,8 @@ import (
 	"iter"
 	"os"
 
-	"github.com/happy-sdk/happy"
-	"github.com/happy-sdk/happy/addons/devel"
-	"github.com/happy-sdk/happy/addons/devel/project"
+	"github.com/happy-sdk/happy/addons/workspace/pkg/project"
+	"github.com/happy-sdk/happy/addons/workspace/pkg/projects"
 	"github.com/happy-sdk/happy/pkg/strings/textfmt"
 	"github.com/happy-sdk/happy/sdk/action"
 	"github.com/happy-sdk/happy/sdk/cli"
@@ -20,18 +19,20 @@ import (
 	"github.com/happy-sdk/happy/sdk/session"
 )
 
-func cmdProjects() *command.Command {
+// Projects is the "projects" command: it lists the projects known on this
+// machine. The projects come from env.Projects.
+func Projects(env Env) *command.Command {
 	return command.New("projects",
 		command.Config{
 			Category:    "Projects",
 			Description: "Manage local projects known to Happy SDK",
 		}).
 		WithSubCommands(
-			cmdProjectsLs(),
+			cmdProjectsLs(env),
 		)
 }
 
-func cmdProjectsLs() *command.Command {
+func cmdProjectsLs(env Env) *command.Command {
 	return command.New("ls",
 		command.Config{
 			Description: "List all projects",
@@ -41,18 +42,16 @@ func cmdProjectsLs() *command.Command {
 			cli.NewBoolFlag("all", false, "List all detectable projects including ones not directly depending on Happy SDK. E.g. git repositories", "a"),
 			cli.NewBoolFlag("with-subprojects", false, "List also subprojects", "s"),
 		).
-		AddInfo("Use: (devel.projects.search_paths) to list paths or path patterns for project discovery").
-		AddInfo("Use: (devel.projects.search_path_ignore) configuration option to define path patterns to ignore").
-		Do(runProjectsLs)
+		AddInfo("Use: (workspace.projects.search_paths) to list paths or path patterns for project discovery").
+		AddInfo("Use: (workspace.projects.search_path_ignore) configuration option to define path patterns to ignore").
+		Do(func(sess *session.Context, args action.Args) error {
+			return runProjectsLs(env.Projects, sess, args)
+		})
 }
 
-func runProjectsLs(sess *session.Context, args action.Args) error {
-	api, err := happy.API[*devel.API](sess)
-	if err != nil {
-		return err
-	}
+func runProjectsLs(api *projects.API, sess *session.Context, args action.Args) error {
 	return listProjects(os.Stdout, args, func(withSubprojects, all, fresh bool) (iter.Seq[project.DirInfo], error) {
-		return api.Projects().List(sess, withSubprojects, all, fresh)
+		return api.List(sess, withSubprojects, all, fresh)
 	})
 }
 

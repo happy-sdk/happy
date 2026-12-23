@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/happy-sdk/happy/addons/devel/project"
+	"github.com/happy-sdk/happy/addons/workspace/pkg/project"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/options"
 	"github.com/happy-sdk/happy/sdk/session"
@@ -30,10 +30,10 @@ func listSession(t *testing.T, wd string, search ...string) *session.Context {
 	opts := []*options.OptionSpec{
 		options.NewOption("app.fs.path.wd", wd),
 		options.NewOption("app.fs.path.profile.cache", t.TempDir()),
-		options.NewOption("devel.projects.cache_list_disabled", "true"),
+		options.NewOption("workspace.projects.cache_list_disabled", "true"),
 	}
 	if len(search) > 0 {
-		opts = append(opts, options.NewOption("devel.projects.search_paths", search[0]))
+		opts = append(opts, options.NewOption("workspace.projects.search_paths", search[0]))
 	}
 	sess, _, cleanup, err := session.CreateTestSession(nil, opts...)
 	if !testutils.NoError(t, err) {
@@ -63,9 +63,9 @@ func TestListOverSearchPath(t *testing.T) {
 	writeFile(t, filepath.Join(root, "a", "go.mod"), fmt.Sprintf(happyMod, "a"))
 	writeFile(t, filepath.Join(root, "a", "inner", "go.mod"), fmt.Sprintf(happyMod, "inner"))
 	writeFile(t, filepath.Join(root, "plain", "README"), "not a project")
-	writeFile(t, filepath.Join(root, "cfg", project.ConfigFileName), "")
+	writeFile(t, filepath.Join(root, "cfg", project.DefaultFileName), "")
 
-	api := New()
+	api := newAPI()
 
 	t.Run("top level projects", func(t *testing.T) {
 		got := collect(t, api, listSession(t, empty, root), false, true)
@@ -111,7 +111,7 @@ func TestListSkipsPlainGitReposUnlessAll(t *testing.T) {
 	writeFile(t, filepath.Join(root, "plain", ".git", "HEAD"), "ref: refs/heads/main\n")
 	writeFile(t, filepath.Join(root, "happy", "go.mod"), fmt.Sprintf(happyMod, "happy"))
 	empty := t.TempDir()
-	api := New()
+	api := newAPI()
 
 	got := collect(t, api, listSession(t, empty, root), false, false)
 	testutils.Assert(t, slices.Equal(got, []string{filepath.Join(root, "happy")}), "got %v", got)
@@ -148,7 +148,7 @@ func TestListOverlappingSearchPaths(t *testing.T) {
 	writeFile(t, filepath.Join(root, "a", "go.mod"), fmt.Sprintf(happyMod, "a"))
 
 	sess := listSession(t, empty, root+" "+filepath.Join(root, "a"))
-	got := collect(t, New(), sess, false, true)
+	got := collect(t, newAPI(), sess, false, true)
 	want := []string{filepath.Join(root, "a"), filepath.Join(root, "b")}
 	testutils.EqualAny(t, want, got)
 }
@@ -164,7 +164,7 @@ func TestListSortsWorkingDirProject(t *testing.T) {
 	// wd is a project outside the search path, sorting before it.
 	writeFile(t, filepath.Join(wd, "go.mod"), fmt.Sprintf(happyMod, "wd"))
 	sess := listSession(t, wd, root)
-	got := collect(t, New(), sess, false, true)
+	got := collect(t, newAPI(), sess, false, true)
 	want := []string{wd, filepath.Join(root, "a"), filepath.Join(root, "b")}
 	slices.Sort(want)
 	testutils.EqualAny(t, want, got)
@@ -178,7 +178,7 @@ func TestListCachedSortsWorkingDirProject(t *testing.T) {
 	for _, name := range []string{"a", "b"} {
 		dir := filepath.Join(root, name)
 		writeFile(t, filepath.Join(dir, "go.mod"), fmt.Sprintf(happyMod, name))
-		info, found, err := project.Detect(dir)
+		info, found, err := testFinder.Detect(dir)
 		if !testutils.NoError(t, err) || !testutils.Assert(t, found, "project %s not detected", name) {
 			t.FailNow()
 		}
@@ -188,14 +188,14 @@ func TestListCachedSortsWorkingDirProject(t *testing.T) {
 	sess, _, cleanup, err := session.CreateTestSession(nil,
 		options.NewOption("app.fs.path.wd", wd),
 		options.NewOption("app.fs.path.profile.cache", t.TempDir()),
-		options.NewOption("devel.projects.search_paths", root),
-		options.NewOption("devel.projects.cache_list_lifetime", "1h"),
+		options.NewOption("workspace.projects.search_paths", root),
+		options.NewOption("workspace.projects.cache_list_lifetime", "1h"),
 	)
 	if !testutils.NoError(t, err) {
 		t.FailNow()
 	}
 	t.Cleanup(cleanup)
-	api := New()
+	api := newAPI()
 	if !testutils.NoError(t, api.saveToCache(sess, cached, false, true)) {
 		t.FailNow()
 	}

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/happy-sdk/happy/addons/workspace/pkg/projects"
 	"github.com/happy-sdk/happy/pkg/settings"
 )
 
@@ -43,6 +44,10 @@ type Settings struct {
 	ProjectFile settings.String `key:"project_file" default:".happy.yaml" desc:"File name of the project file"`
 	// MetaDir is the name of the meta directory.
 	MetaDir settings.String `key:"meta_dir" default:".happy" desc:"Name of the meta directory"`
+	// Projects configures project discovery: the search paths, the paths to
+	// ignore and the cache of the project list. Unlike the names these are
+	// preferences: they are saved, and a binary only gives the defaults.
+	Projects projects.Settings `key:"projects"`
 }
 
 // Blueprint implements settings.Settings.

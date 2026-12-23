@@ -14,10 +14,11 @@ import (
 	"github.com/happy-sdk/happy"
 	"github.com/happy-sdk/happy/addons/devel"
 	"github.com/happy-sdk/happy/addons/devel/project"
-	"github.com/happy-sdk/happy/addons/devel/projects"
+	develprojects "github.com/happy-sdk/happy/addons/devel/projects"
 	"github.com/happy-sdk/happy/addons/l10n"
 	"github.com/happy-sdk/happy/addons/mcp"
 	"github.com/happy-sdk/happy/addons/workspace"
+	"github.com/happy-sdk/happy/addons/workspace/pkg/projects"
 	"github.com/happy-sdk/happy/pkg/branding"
 	"github.com/happy-sdk/happy/sdk/action"
 	"github.com/happy-sdk/happy/sdk/app"
@@ -30,18 +31,24 @@ func main() {
 	newApp(&state{}).Run()
 }
 
-// develSettings returns the settings of the devel addon used by happyctl.
-func develSettings() devel.Settings {
-	return devel.Settings{
-		Projects: projects.Settings{
-			SearchPathIgnore: []string{
-				"**/.Trash*",
-				"**/vendor/*",
-				"**/node_modules/*",
-				"**/tmp/*",
-				"**/.git/*",
+// workspaceConfig returns the configuration of the workspace addon used by
+// happyctl: a Go module that depends on happy is a project, and the discovery
+// settings saved under the devel addon keep applying.
+func workspaceConfig() workspace.Config {
+	return workspace.Config{
+		Settings: workspace.Settings{
+			Projects: projects.Settings{
+				SearchPathIgnore: []string{
+					"**/.Trash*",
+					"**/vendor/*",
+					"**/node_modules/*",
+					"**/tmp/*",
+					"**/.git/*",
+				},
 			},
 		},
+		ProjectDetector:    devel.ProjectDetector,
+		LegacyProjectsKeys: develprojects.LegacyKeyPrefix,
 	}
 }
 
@@ -111,13 +118,13 @@ func newApp(s *state) *app.Main {
 
 	a.WithBrand(brand)
 
-	ws, err := workspace.New(workspace.Config{})
+	ws, err := workspace.New(workspaceConfig())
 	if err != nil {
 		panic(err)
 	}
 
 	a.WithAddons(
-		devel.Addon(develSettings()),
+		devel.Addon(devel.Settings{}),
 		ws.Addon(),
 		l10n.Addon(),
 		mcp.Addon(),
@@ -128,7 +135,6 @@ func newApp(s *state) *app.Main {
 	)
 
 	a.WithCommands(
-		cmdProjects(),
 		config.Command(configCommandConfig()),
 		s.cmdProjectInfo(),
 		s.cmdProjectLint(),

@@ -124,9 +124,9 @@ testutils.Equal(t, "want", v.Name) // Equal(tt, want, got): want comes first
 
 ## Project root detection: repository boundary
 
-`project.FindProjectDir` recurses to the parent and **prefers the outermost**
+`Finder.FindProjectDir` (`addons/workspace/pkg/project`, wrapped by `devel/project.FindProjectDir`) recurses to the parent and **prefers the outermost**
 project directory, so that a module directory resolves to the monorepo root
-rather than to itself. But `IsProjectDir(dir, all=true)` treats any git repository
+rather than to itself. But `Finder.IsProjectDir(dir, all=true)` treats any git repository
 as a project, so when this repository was checked out inside another git
 repository - exactly what the `happy-sdk/.github` workspace does with `src/happy`
 - detection escaped into the outer repository, reporting the wrong `dir.path` and

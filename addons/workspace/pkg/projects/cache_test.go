@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/happy-sdk/happy/addons/devel/project"
+	"github.com/happy-sdk/happy/addons/workspace/pkg/project"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/options"
 	"github.com/happy-sdk/happy/sdk/session"
@@ -25,7 +25,7 @@ func cacheSession(t *testing.T, cacheDir, wd string, lifetime time.Duration) *se
 	sess, _, cleanup, err := session.CreateTestSession(nil,
 		options.NewOption("app.fs.path.profile.cache", cacheDir),
 		options.NewOption("app.fs.path.wd", wd),
-		options.NewOption("devel.projects.cache_list_lifetime", lifetime.String()),
+		options.NewOption("workspace.projects.cache_list_lifetime", lifetime.String()),
 	)
 	if !testutils.NoError(t, err) {
 		t.FailNow()
@@ -68,7 +68,7 @@ func TestLoadFromCache(t *testing.T) {
 			tt.setup(t, cacheDir)
 			sess := cacheSession(t, cacheDir, wd, time.Hour)
 
-			got, found := New().loadFromCache(sess, false, false)
+			got, found := newAPI().loadFromCache(sess, false, false)
 			if !testutils.Equal(t, tt.wantFound, found, "found") {
 				return
 			}
@@ -82,7 +82,7 @@ func TestLoadFromCache(t *testing.T) {
 func TestSaveToCacheRoundTrip(t *testing.T) {
 	cacheDir, wd := t.TempDir(), t.TempDir()
 	sess := cacheSession(t, cacheDir, wd, time.Hour)
-	api := New()
+	api := newAPI()
 
 	if !testutils.NoError(t, api.saveToCache(sess, []project.DirInfo{{Path: "/p", HappyVersion: "v1.0.0", Version: "v1.0.0"}}, false, false)) {
 		return
@@ -95,7 +95,7 @@ func TestSaveToCacheMissingDir(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "does", "not", "exist")
 	sess := cacheSession(t, missing, t.TempDir(), time.Hour)
 
-	if !testutils.Error(t, New().saveToCache(sess, nil, false, false), "expected an error when the cache directory is missing") {
+	if !testutils.Error(t, newAPI().saveToCache(sess, nil, false, false), "expected an error when the cache directory is missing") {
 		return
 	}
 	_, err := os.Stat(missing)
@@ -105,7 +105,7 @@ func TestSaveToCacheMissingDir(t *testing.T) {
 func TestSaveToCacheRoundTripEmptyVersions(t *testing.T) {
 	cacheDir, wd := t.TempDir(), t.TempDir()
 	sess := cacheSession(t, cacheDir, wd, time.Hour)
-	api := New()
+	api := newAPI()
 
 	in := []project.DirInfo{
 		{Path: "/novers", HasGit: true},
@@ -121,4 +121,29 @@ func TestSaveToCacheRoundTripEmptyVersions(t *testing.T) {
 	for i := range in {
 		testutils.Equal(t, in[i], got[i], "project %d", i)
 	}
+}
+
+// Settings saved before the discovery settings moved are read under the
+// legacy prefix. A legacy value that is set wins; an unset one changes
+// nothing.
+func TestLegacyKeyPrefix(t *testing.T) {
+	sess, _, cleanup, err := session.CreateTestSession(nil,
+		options.NewOption("workspace.projects.cache_list_lifetime", "1h"),
+		options.NewOption("workspace.projects.search_path_ignore", "new"),
+		options.NewOption("old.projects.cache_list_lifetime", "5m"),
+		options.NewOption("old.projects.cache_list_disabled", "true"),
+	)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	t.Cleanup(cleanup)
+
+	legacy := New(Config{LegacyKeyPrefix: "old.projects"})
+	testutils.Equal(t, 5*time.Minute, legacy.cacheLifetime(sess))
+	testutils.Assert(t, legacy.cacheDisabled(sess), "legacy cache_list_disabled must apply")
+	testutils.EqualAny(t, []string{"new"}, legacy.fields(sess, "search_path_ignore"))
+
+	current := New(Config{})
+	testutils.Equal(t, time.Hour, current.cacheLifetime(sess))
+	testutils.Assert(t, !current.cacheDisabled(sess), "no legacy prefix, no legacy value")
 }

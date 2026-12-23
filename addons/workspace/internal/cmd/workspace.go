@@ -14,6 +14,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/happy-sdk/happy/addons/workspace/internal/views"
 	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
+	"github.com/happy-sdk/happy/addons/workspace/pkg/projects"
 	"github.com/happy-sdk/happy/lib/scm/gitutils"
 	"github.com/happy-sdk/happy/pkg/strings/textfmt"
 	"github.com/happy-sdk/happy/sdk/action"
@@ -31,6 +32,8 @@ type Env struct {
 	// Format is the format of the workspace file: the marker name and the
 	// extensions of the binary.
 	Format wsfile.Format
+	// Projects lists the projects for the "projects" command.
+	Projects *projects.API
 }
 
 // Workspace is the command tree for creating and maintaining a
