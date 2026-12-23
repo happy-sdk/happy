@@ -34,8 +34,6 @@ github.com/clipperhouse/displaywidth v0.11.0 h1:lBc6kY44VFw+TDx4I8opi/EtL9m20WSE
 github.com/clipperhouse/displaywidth v0.11.0/go.mod h1:bkrFNkf81G8HyVqmKGxsPufD3JhNl3dSqnGhOoSD/o0=
 github.com/clipperhouse/uax29/v2 v2.7.0 h1:+gs4oBZ2gPfVrKPthwbMzWZDaAFPGYK72F0NJv2v7Vk=
 github.com/clipperhouse/uax29/v2 v2.7.0/go.mod h1:EFJ2TJMRUaplDxHKj1qAEhCtQPW2tJSwu5BF98AuoVM=
-github.com/goccy/go-yaml v1.19.2 h1:PmFC1S6h8ljIz6gMRBopkjP1TVT7xuwrButHID66PoM=
-github.com/goccy/go-yaml v1.19.2/go.mod h1:XBurs7gK8ATbW4ZPGKgcbrY1Br56PdM69F7LkFRi1kA=
 github.com/happy-sdk/happy v1.300.1 h1:vhpniAzFDkViwCEpbxEFmIS0paAdplXzFi0TQhnfXdI=
 github.com/happy-sdk/happy v1.300.1/go.mod h1:fF23KGik29xS/pZAJkj/7fsjm4UMuk8vBp2tS/6Pzxk=
 github.com/happy-sdk/happy/pkg/bitutils v1.100.1 h1:J2/2eWPWuu9ZBvevmKwUzuSY7c6aDcy0bCSB/OCFeBk=
