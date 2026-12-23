@@ -5,11 +5,8 @@
 package main
 
 import (
-	"fmt"
-
 	"github.com/happy-sdk/happy"
 	"github.com/happy-sdk/happy/addons/devel"
-	"github.com/happy-sdk/happy/addons/devel/pkg/pipeline"
 	develprojects "github.com/happy-sdk/happy/addons/devel/projects"
 	"github.com/happy-sdk/happy/addons/l10n"
 	"github.com/happy-sdk/happy/addons/mcp"
@@ -19,11 +16,10 @@ import (
 	"github.com/happy-sdk/happy/pkg/branding"
 	"github.com/happy-sdk/happy/sdk/app"
 	"github.com/happy-sdk/happy/sdk/cli/cmd/config"
-	"github.com/happy-sdk/happy/sdk/session"
 )
 
 func main() {
-	newApp(&state{}).Run()
+	newApp().Run()
 }
 
 // workspaceConfig returns the configuration of the workspace addon used by
@@ -103,7 +99,7 @@ func configCommandConfig() config.CommandConfig {
 }
 
 // newApp builds the happyctl application without running it.
-func newApp(s *state) *app.Main {
+func newApp() *app.Main {
 	brand := branding.New(branding.Info{
 		Name:    "Happy Theme",
 		Slug:    "happy-theme",
@@ -125,8 +121,6 @@ func newApp(s *state) *app.Main {
 		panic(err)
 	}
 
-	s.src = develAddon
-
 	a.WithAddons(
 		develAddon.Addon(),
 		ws.Addon(),
@@ -138,44 +132,9 @@ func newApp(s *state) *app.Main {
 
 	a.WithCommands(
 		config.Command(configCommandConfig()),
-		s.cmdProjectLint(),
-		s.cmdProjectRelease(),
-		s.cmdProjectTest(),
 	)
 
 	a.BeforeAlways(develAddon.BeforeAlways)
 
 	return a
-}
-
-// projectSource is the project of the current directory, which the devel
-// addon provides.
-type projectSource interface {
-	Project() (*pipeline.Project, error)
-	DisableUnlessProject() error
-}
-
-// state is what the lint, release and test commands need until they move
-// into the devel addon.
-type state struct {
-	src projectSource
-	// release runs the release. nil means prj.Release.
-	release func(sess *session.Context, prj *pipeline.Project, allowDirty, skipRemoteChecks bool) error
-}
-
-// Project returns the project of the current directory.
-func (s *state) Project() (*pipeline.Project, error) {
-	if s.src == nil {
-		return nil, pipeline.ErrOpeningProject
-	}
-	return s.src.Project()
-}
-
-// disableUnlessProject is the shared first check of project command Disable
-// funcs. It must run before any call to Project().
-func (s *state) disableUnlessProject() error {
-	if s.src == nil {
-		return fmt.Errorf("%w: not inside a happy project (no project found from the working directory)", pipeline.Error)
-	}
-	return s.src.DisableUnlessProject()
 }

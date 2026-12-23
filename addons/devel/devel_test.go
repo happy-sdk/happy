@@ -18,6 +18,7 @@ import (
 	"github.com/happy-sdk/happy/addons/workspace/pkg/project"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/settings"
+	"github.com/happy-sdk/happy/sdk/addon"
 	"github.com/happy-sdk/happy/sdk/session"
 )
 
@@ -112,6 +113,36 @@ func TestAddonSwitchesOffSections(t *testing.T) {
 					testutils.Assert(t, strings.Contains(err.Error(), k), "error %q must name %q", err, k)
 				}
 			}
+		})
+	}
+}
+
+func TestAddonCommandsFollowSwitches(t *testing.T) {
+	for name, tt := range map[string]struct {
+		cnf  devel.Config
+		want []string
+	}{
+		"all":        {devel.Config{}, []string{"info", "lint", "release", "test"}},
+		"no-test":    {devel.Config{NoTest: true}, []string{"info", "lint", "release"}},
+		"no-lint":    {devel.Config{NoLint: true}, []string{"info", "release", "test"}},
+		"no-release": {devel.Config{NoRelease: true}, []string{"info", "lint", "test"}},
+		"none":       {devel.Config{NoTest: true, NoLint: true, NoRelease: true, NoInfo: true}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, err := devel.Addon(newWorkspace(t), tt.cnf)
+			if !testutils.NoError(t, err) {
+				return
+			}
+			m := addon.NewManager()
+			if !testutils.NoError(t, m.Add(a)) {
+				return
+			}
+			var got []string
+			for _, c := range m.Commands() {
+				got = append(got, c.Name())
+			}
+			slices.Sort(got)
+			testutils.Equal(t, strings.Join(tt.want, ","), strings.Join(got, ","))
 		})
 	}
 }

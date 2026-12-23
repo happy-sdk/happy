@@ -2,12 +2,12 @@
 //
 // Copyright © 2022 The Happy Authors
 
-package main
+package cmd
 
 import (
 	"fmt"
 
-	"github.com/happy-sdk/happy/addons/devel"
+	"github.com/happy-sdk/happy/addons/devel/internal/state"
 	"github.com/happy-sdk/happy/addons/devel/pkg/pipeline"
 	"github.com/happy-sdk/happy/sdk/action"
 	"github.com/happy-sdk/happy/sdk/cli"
@@ -15,35 +15,42 @@ import (
 	"github.com/happy-sdk/happy/sdk/session"
 )
 
-func (s *state) cmdProjectRelease() *command.Command {
+// releaseFunc runs the release of a project.
+type releaseFunc func(sess *session.Context, prj *pipeline.Project, allowDirty, skipRemoteChecks bool) error
+
+// Release returns the release command. It is disabled, with the cause in the
+// message, when there is no project, the go toolchain is missing or the
+// releaser of the project is disabled.
+func Release(src Source) *command.Command {
+	return release(src, nil)
+}
+
+// release builds the command. A nil fn runs prj.Release.
+func release(src Source, fn releaseFunc) *command.Command {
 	return command.New("release",
 		command.Config{
 			Description: "Release current project",
 			Category:    "project",
 		}).
-		Disable(s.checkRelease).
+		Disable(func(*session.Context) error { return disableRelease(src) }).
 		WithFlags(
 			cli.NewBoolFlag("skip-lint", false, "skip running linters"),
 			cli.NewBoolFlag("skip-tests", false, "skip running tests"),
 			cli.NewBoolFlag("skip-remote-checks", false, "skip running remote checks"),
 			cli.NewBoolFlag("dirty", false, "allow dirty working directory"),
 		).
-		Before(s.beforeRelease).
-		Do(s.doRelease)
+		Before(func(_ *session.Context, args action.Args) error { return beforeRelease(src, args) }).
+		Do(func(sess *session.Context, args action.Args) error { return doRelease(src, fn, sess, args) })
 }
 
-func (s *state) checkRelease(sess *session.Context) error {
-	return s.disableRelease()
-}
-
-func (s *state) disableRelease() error {
-	if err := s.disableUnlessProject(); err != nil {
+func disableRelease(src Source) error {
+	if err := src.DisableUnlessProject(); err != nil {
 		return err
 	}
-	if err := devel.RequireGo(); err != nil {
+	if err := state.RequireGo(); err != nil {
 		return err
 	}
-	prj, err := s.Project()
+	prj, err := src.Project()
 	if err != nil {
 		return err
 	}
@@ -53,8 +60,8 @@ func (s *state) disableRelease() error {
 	return nil
 }
 
-func (s *state) beforeRelease(sess *session.Context, args action.Args) error {
-	prj, err := s.Project()
+func beforeRelease(src Source, args action.Args) error {
+	prj, err := src.Project()
 	if err != nil {
 		return err
 	}
@@ -73,18 +80,17 @@ func (s *state) beforeRelease(sess *session.Context, args action.Args) error {
 	return nil
 }
 
-func (s *state) doRelease(sess *session.Context, args action.Args) error {
-	prj, err := s.Project()
+func doRelease(src Source, fn releaseFunc, sess *session.Context, args action.Args) error {
+	prj, err := src.Project()
 	if err != nil {
 		return err
 	}
-	releaseFn := s.release
-	if releaseFn == nil {
-		releaseFn = func(sess *session.Context, prj *pipeline.Project, allowDirty, skipRemoteChecks bool) error {
+	if fn == nil {
+		fn = func(sess *session.Context, prj *pipeline.Project, allowDirty, skipRemoteChecks bool) error {
 			return prj.Release(sess, allowDirty, skipRemoteChecks)
 		}
 	}
-	return releaseFn(sess, prj,
+	return fn(sess, prj,
 		args.Flag("dirty").Var().Bool(),
 		args.Flag("skip-remote-checks").Var().Bool(),
 	)

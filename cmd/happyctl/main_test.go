@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/happy-sdk/happy/addons/devel/pkg/pipeline"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
@@ -87,28 +86,7 @@ func TestConfigDisableKeysExist(t *testing.T) {
 }
 
 func TestNewAppDoesNotRun(t *testing.T) {
-	testutils.Assert(t, newApp(&state{}) != nil, "newApp returned nil")
-}
-
-func TestCommandGates(t *testing.T) {
-	s := &state{}
-	for name, err := range map[string]error{
-		"lint":    s.checkLint(nil),
-		"release": s.checkRelease(nil),
-		"test":    s.checkTest(nil),
-	} {
-		testutils.ErrorIs(t, err, pipeline.Error, name)
-	}
-
-	ok := openedState(t, "linter:\n  enabled: true\nreleaser:\n  enabled: true\n")
-	withGo(t, true)
-	testutils.NoError(t, ok.checkLint(nil), "lint")
-	testutils.NoError(t, ok.checkRelease(nil), "release")
-	testutils.NoError(t, ok.checkTest(nil), "test")
-
-	off := openedState(t, "linter:\n  enabled: false\nreleaser:\n  enabled: false\n")
-	testutils.ErrorIs(t, off.checkLint(nil), pipeline.Error, "lint disabled")
-	testutils.ErrorIs(t, off.checkRelease(nil), pipeline.Error, "release disabled")
+	testutils.Assert(t, newApp() != nil, "newApp returned nil")
 }
 
 func TestMainProjectsLsRunsAPI(t *testing.T) {

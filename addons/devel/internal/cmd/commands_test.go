@@ -2,7 +2,7 @@
 //
 // Copyright © 2022 The Happy Authors
 
-package main
+package cmd
 
 import (
 	"errors"
@@ -16,6 +16,7 @@ import (
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/vars/varflag"
 	"github.com/happy-sdk/happy/sdk/action"
+	"github.com/happy-sdk/happy/sdk/cli/command"
 	"github.com/happy-sdk/happy/sdk/session"
 )
 
@@ -30,35 +31,35 @@ func newProjectDir(t *testing.T, extra string) string {
 	return dir
 }
 
-// fakeSource stands for the project of the current directory, as the devel
+// stubSource stands for the project of the current directory, as the devel
 // addon provides it.
-type fakeSource struct {
+type stubSource struct {
 	prj   *pipeline.Project
 	found bool
 }
 
-func (f fakeSource) Project() (*pipeline.Project, error) {
+func (f stubSource) Project() (*pipeline.Project, error) {
 	if f.prj == nil {
 		return nil, pipeline.ErrOpeningProject
 	}
 	return f.prj, nil
 }
 
-func (f fakeSource) DisableUnlessProject() error {
+func (f stubSource) DisableUnlessProject() error {
 	if !f.found {
 		return fmt.Errorf("%w: not inside a happy project (no project found from the working directory)", pipeline.Error)
 	}
 	return nil
 }
 
-// openedState returns a state with the project opened.
-func openedState(t *testing.T, extra string) *state {
+// openedState returns a source with the project opened.
+func openedState(t *testing.T, extra string) stubSource {
 	t.Helper()
 	prj, err := pipeline.Open(nil, newProjectDir(t, extra), project.Options{})
 	if !testutils.NoError(t, err, "open") {
 		t.FailNow()
 	}
-	return &state{src: fakeSource{prj: prj, found: true}}
+	return stubSource{prj: prj, found: true}
 }
 
 // withGo makes PATH contain (or not contain) a go binary.
@@ -96,46 +97,39 @@ func releaseArgs(t *testing.T, argv ...string) action.Args {
 	return action.NewArgs(fs)
 }
 
-func TestProjectBeforeOpen(t *testing.T) {
-	s := &state{}
-	prj, err := s.Project()
-	testutils.ErrorIs(t, err, pipeline.ErrOpeningProject, "Project() want ErrOpeningProject")
-	testutils.Nil(t, prj, "Project() must be nil")
-}
-
 func TestDisableProjectMissing(t *testing.T) {
 	withGo(t, true)
-	s := &state{}
-	for name, fn := range map[string]func() error{
-		"lint":    s.disableLint,
-		"release": s.disableRelease,
-		"test":    s.disableTest,
+	s := stubSource{}
+	for name, fn := range map[string]func(Source) error{
+		"lint":    disableLint,
+		"release": disableRelease,
+		"test":    disableTest,
 	} {
-		if err := fn(); testutils.Error(t, err, name) {
+		if err := fn(s); testutils.Error(t, err, name) {
 			testutils.ContainsString(t, err.Error(), "not inside a happy project", name)
 		}
 	}
 }
 
 func TestDisableLint(t *testing.T) {
-	if err := openedState(t, "linter:\n  enabled: false\n").disableLint(); testutils.Error(t, err, "disabled") {
+	if err := disableLint(openedState(t, "linter:\n  enabled: false\n")); testutils.Error(t, err, "disabled") {
 		testutils.ContainsString(t, err.Error(), "linting disabled", "disabled")
 	}
-	testutils.NoError(t, openedState(t, "linter:\n  enabled: true\n").disableLint(), "enabled")
+	testutils.NoError(t, disableLint(openedState(t, "linter:\n  enabled: true\n")), "enabled")
 	// found but never opened
-	s := &state{src: fakeSource{found: true}}
-	testutils.ErrorIs(t, s.disableLint(), pipeline.ErrOpeningProject, "unopened")
+	s := stubSource{found: true}
+	testutils.ErrorIs(t, disableLint(s), pipeline.ErrOpeningProject, "unopened")
 }
 
 func TestDisableRelease(t *testing.T) {
 	withGo(t, true)
-	if err := openedState(t, "releaser:\n  enabled: false\n").disableRelease(); testutils.Error(t, err, "disabled") {
+	if err := disableRelease(openedState(t, "releaser:\n  enabled: false\n")); testutils.Error(t, err, "disabled") {
 		testutils.ContainsString(t, err.Error(), "releaser disabled", "disabled")
 	}
-	testutils.NoError(t, openedState(t, "releaser:\n  enabled: true\n").disableRelease(), "enabled")
+	testutils.NoError(t, disableRelease(openedState(t, "releaser:\n  enabled: true\n")), "enabled")
 	s := openedState(t, "releaser:\n  enabled: true\n")
 	withGo(t, false)
-	if err := s.disableRelease(); testutils.Error(t, err, "no go") {
+	if err := disableRelease(s); testutils.Error(t, err, "no go") {
 		testutils.ContainsString(t, err.Error(), "go toolchain not found", "no go")
 	}
 }
@@ -143,9 +137,9 @@ func TestDisableRelease(t *testing.T) {
 func TestDisableTest(t *testing.T) {
 	s := openedState(t, "")
 	withGo(t, true)
-	testutils.NoError(t, s.disableTest(), "with go")
+	testutils.NoError(t, disableTest(s), "with go")
 	withGo(t, false)
-	if err := s.disableTest(); testutils.Error(t, err, "no go") {
+	if err := disableTest(s); testutils.Error(t, err, "no go") {
 		testutils.ContainsString(t, err.Error(), "go toolchain not found", "no go")
 	}
 }
@@ -153,7 +147,7 @@ func TestDisableTest(t *testing.T) {
 func TestBeforeRelease(t *testing.T) {
 	const both = "linter:\n  enabled: true\ntests:\n  enabled: true\n"
 	const neither = "linter:\n  enabled: false\ntests:\n  enabled: false\n"
-	enabled := func(s *state, key string) bool {
+	enabled := func(s stubSource, key string) bool {
 		prj, _ := s.Project()
 		return prj.Config().Get(key).Value().Bool()
 	}
@@ -173,7 +167,7 @@ func TestBeforeRelease(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			s := openedState(t, tc.cfg)
-			if !testutils.NoError(t, s.beforeRelease(nil, releaseArgs(t, tc.argv...))) {
+			if !testutils.NoError(t, beforeRelease(s, releaseArgs(t, tc.argv...))) {
 				t.FailNow()
 			}
 			testutils.Equal(t, tc.lint, enabled(s, "linter.enabled"), "linter.enabled")
@@ -181,7 +175,7 @@ func TestBeforeRelease(t *testing.T) {
 		})
 	}
 	// project not open
-	testutils.ErrorIs(t, (&state{}).beforeRelease(nil, releaseArgs(t)), pipeline.ErrOpeningProject, "unopened")
+	testutils.ErrorIs(t, beforeRelease(stubSource{}, releaseArgs(t)), pipeline.ErrOpeningProject, "unopened")
 }
 
 func TestDoReleaseArgumentOrder(t *testing.T) {
@@ -197,39 +191,59 @@ func TestDoReleaseArgumentOrder(t *testing.T) {
 	for _, tc := range cases {
 		s := openedState(t, "")
 		calls := 0
-		s.release = func(_ *session.Context, prj *pipeline.Project, dirty, remote bool) error {
+		fn := func(_ *session.Context, prj *pipeline.Project, dirty, remote bool) error {
 			calls++
 			testutils.NotNil(t, prj, "nil project")
 			testutils.Assert(t, dirty == tc.dirty && remote == tc.remote,
 				"argv %v: dirty=%v remote=%v, want %v %v", tc.argv, dirty, remote, tc.dirty, tc.remote)
 			return nil
 		}
-		if !testutils.NoError(t, s.doRelease(nil, releaseArgs(t, tc.argv...))) {
+		if !testutils.NoError(t, doRelease(s, fn, nil, releaseArgs(t, tc.argv...))) {
 			t.FailNow()
 		}
 		testutils.Equal(t, 1, calls, "release call count")
 	}
 	wantErr := errors.New("release failed")
 	s := openedState(t, "")
-	s.release = func(*session.Context, *pipeline.Project, bool, bool) error { return wantErr }
-	testutils.ErrorIs(t, s.doRelease(nil, releaseArgs(t)), wantErr)
-	testutils.ErrorIs(t, (&state{}).doRelease(nil, releaseArgs(t)), pipeline.ErrOpeningProject, "unopened")
+	fail := func(*session.Context, *pipeline.Project, bool, bool) error { return wantErr }
+	testutils.ErrorIs(t, doRelease(s, fail, nil, releaseArgs(t)), wantErr)
+	testutils.ErrorIs(t, doRelease(stubSource{}, nil, nil, releaseArgs(t)), pipeline.ErrOpeningProject, "unopened")
 }
 
 func TestCommandConstructors(t *testing.T) {
-	s := &state{}
-	for name, c := range map[string]interface{ Name() string }{
-		"lint":    s.cmdProjectLint(),
-		"release": s.cmdProjectRelease(),
-		"test":    s.cmdProjectTest(),
+	s := stubSource{}
+	for name, c := range map[string]*command.Command{
+		"lint":    Lint(s),
+		"release": Release(s),
+		"test":    Test(s),
 	} {
 		testutils.Equal(t, name, c.Name(), "name")
 	}
 }
 
 func TestActionsWithoutProject(t *testing.T) {
-	s := &state{}
-	args := releaseArgs(t)
-	testutils.ErrorIs(t, s.doLint(nil, args), pipeline.ErrOpeningProject, "lint")
-	testutils.ErrorIs(t, s.doTest(nil, args), pipeline.ErrOpeningProject, "test")
+	s := stubSource{}
+	testutils.ErrorIs(t, doLint(s, nil), pipeline.ErrOpeningProject, "lint")
+	testutils.ErrorIs(t, doTest(s, nil), pipeline.ErrOpeningProject, "test")
+}
+
+func TestCommandGates(t *testing.T) {
+	s := stubSource{}
+	for name, err := range map[string]error{
+		"lint":    disableLint(s),
+		"release": disableRelease(s),
+		"test":    disableTest(s),
+	} {
+		testutils.ErrorIs(t, err, pipeline.Error, name)
+	}
+
+	withGo(t, true)
+	ok := openedState(t, "linter:\n  enabled: true\nreleaser:\n  enabled: true\n")
+	testutils.NoError(t, disableLint(ok), "lint")
+	testutils.NoError(t, disableRelease(ok), "release")
+	testutils.NoError(t, disableTest(ok), "test")
+
+	off := openedState(t, "linter:\n  enabled: false\nreleaser:\n  enabled: false\n")
+	testutils.ErrorIs(t, disableLint(off), pipeline.Error, "lint disabled")
+	testutils.ErrorIs(t, disableRelease(off), pipeline.Error, "release disabled")
 }

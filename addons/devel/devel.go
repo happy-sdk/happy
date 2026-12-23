@@ -63,12 +63,12 @@ type Config struct {
 	// Settings are the settings devel owns. The names of the files come from
 	// the workspace addon, not from here.
 	Settings Settings
-	// NoRelease switches off the release feature: the "releaser",
-	// "changelog" and "deps" sections of the project file.
+	// NoRelease switches off the release feature: the release command and
+	// the "releaser", "changelog" and "deps" sections of the project file.
 	NoRelease bool
-	// NoTest switches off the test feature: the "tests" section.
+	// NoTest switches off the test feature: the test command and the "tests" section.
 	NoTest bool
-	// NoLint switches off the lint feature: the "linter" section.
+	// NoLint switches off the lint feature: the lint command and the "linter" section.
 	NoLint bool
 	// NoInfo switches off the info feature. It has no project file section.
 	NoInfo bool
@@ -139,6 +139,15 @@ func New(ws *workspace.Addon, cnf Config) (*Devel, error) {
 		})
 	if !cnf.NoInfo {
 		a.ProvideCommands(cmd.Info(st))
+	}
+	if !cnf.NoLint {
+		a.ProvideCommands(cmd.Lint(st))
+	}
+	if !cnf.NoRelease {
+		a.ProvideCommands(cmd.Release(st))
+	}
+	if !cnf.NoTest {
+		a.ProvideCommands(cmd.Test(st))
 	}
 	return &Devel{addon: a, state: st, cnf: cnf}, nil
 }
