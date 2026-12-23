@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -150,4 +151,47 @@ func TestProjectsCommandDisabled(t *testing.T) {
 	out, exit := runBinary(t, workspace.Config{}, "projects", "ls")
 	testutils.Equal(t, 0, exit, out)
 	testutils.ContainsString(t, out, "no projects found")
+}
+
+func listDir(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+func TestInitEmptyDirWritesMarker(t *testing.T) {
+	root := t.TempDir()
+	out, exit := runBinary(t, workspace.Config{}, "workspace", "init", "--yes", root)
+	testutils.Equal(t, 0, exit, out)
+	testutils.Assert(t, markerExists(t, root, workspace.DefaultMarker), "marker not written")
+}
+
+func TestInitRefusesNonEmptyDir(t *testing.T) {
+	root := t.TempDir()
+	// A hidden entry counts as content.
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	before := listDir(t, root)
+	out, exit := runBinary(t, workspace.Config{}, "workspace", "init", "--yes", root)
+	testutils.Assert(t, exit != 0, "exit must be non-zero: %s", out)
+	testutils.Assert(t, slices.Equal(before, listDir(t, root)), "directory changed: %v", listDir(t, root))
+	testutils.Assert(t, !markerExists(t, root, workspace.DefaultMarker), "marker must not be written")
+}
+
+func TestInitAllowNonEmpty(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "file.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, exit := runBinary(t, workspace.Config{AllowNonEmptyInit: true}, "workspace", "init", "--yes", root)
+	testutils.Equal(t, 0, exit, out)
+	testutils.Assert(t, markerExists(t, root, workspace.DefaultMarker), "marker not written")
 }

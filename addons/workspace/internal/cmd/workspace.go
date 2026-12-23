@@ -7,6 +7,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,6 +35,9 @@ type Env struct {
 	Format wsfile.Format
 	// Projects lists the projects for the "projects" command.
 	Projects *projects.API
+	// AllowNonEmptyInit lets init create a workspace in a directory that
+	// already has entries. By default init refuses such a directory.
+	AllowNonEmptyInit bool
 }
 
 // Workspace is the command tree for creating and maintaining a
@@ -68,7 +72,8 @@ func Init(env Env) *command.Command {
 			MaxArgs:     1,
 		}).
 		AddInfo("Writes the workspace marker, creates its directories, and generates the "+
-			"agent entrypoints. Existing files are never overwritten.").
+			"agent entrypoints. Existing files are never overwritten. Unless the binary allows "+
+			"it, the directory must be empty, hidden entries included.").
 		WithFlags(
 			cli.NewStringFlag("org", "", "Organization name"),
 			cli.NewStringFlag("remote", "", "Clone URL template, e.g. git@github.com:acme/{repo}.git"),
@@ -85,6 +90,11 @@ func Init(env Env) *command.Command {
 			root, err := initRoot(sess, args)
 			if err != nil {
 				return err
+			}
+			if !env.AllowNonEmptyInit {
+				if err := checkEmptyDir(root); err != nil {
+					return err
+				}
 			}
 
 			answers := views.WorkspaceAnswers{
@@ -114,6 +124,11 @@ func Init(env Env) *command.Command {
 					return nil
 				}
 				answers = wizard.Answers
+				if answers.Root != root && !env.AllowNonEmptyInit {
+					if err := checkEmptyDir(answers.Root); err != nil {
+						return err
+					}
+				}
 				root = answers.Root
 			}
 
@@ -293,6 +308,36 @@ func resolveWorkspace(env Env, sess *session.Context, args action.Args) (*wsfile
 		}
 	}
 	return env.Format.Resolve("")
+}
+
+// maxListed is how many entries the non-empty directory error names.
+const maxListed = 5
+
+// checkEmptyDir returns an error that names the directory and its first
+// entries unless dir is empty or does not exist yet. Hidden entries count.
+func checkEmptyDir(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("%w: read %s: %w", Error, dir, err)
+	}
+	if len(entries) == 0 {
+		return nil
+	}
+	names := make([]string, 0, maxListed)
+	for _, e := range entries {
+		if len(names) == maxListed {
+			break
+		}
+		names = append(names, e.Name())
+	}
+	list := strings.Join(names, ", ")
+	if len(entries) > maxListed {
+		list += fmt.Sprintf(", and %d more", len(entries)-maxListed)
+	}
+	return fmt.Errorf("%w: directory %s is not empty (%s); init a new or empty directory", Error, dir, list)
 }
 
 func initRoot(sess *session.Context, args action.Args) (string, error) {

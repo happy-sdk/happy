@@ -47,6 +47,10 @@ type Config struct {
 	// InitAtTopLevel also mounts "init" at the top level of the binary. It
 	// does exactly what "workspace init" does. It is off by default.
 	InitAtTopLevel bool
+	// AllowNonEmptyInit lets "init" create a workspace in a directory that
+	// already has entries. By default "init" refuses a directory that is not
+	// empty, before it asks or writes anything.
+	AllowNonEmptyInit bool
 }
 
 // projectsKeyPrefix is where the addon's "projects" settings group appears
@@ -64,6 +68,7 @@ type Addon struct {
 	marker, projectFile, metaDir string
 	noWorkspaceCmd, topLevelInit bool
 	noProjectsCmd                bool
+	allowNonEmptyInit            bool
 	projectSettings              projects.Settings
 	finder                       project.Finder
 	projectsAPI                  *projects.API
@@ -87,9 +92,10 @@ func New(cnf Config) (*Addon, error) {
 	a := &Addon{
 		marker: marker, projectFile: projectFile, metaDir: metaDir,
 		noWorkspaceCmd: cnf.DisableWorkspaceCommand, topLevelInit: cnf.InitAtTopLevel,
-		noProjectsCmd:   cnf.DisableProjectsCommand,
-		projectSettings: cnf.Settings.Projects,
-		finder:          project.Finder{File: projectFile, Detector: cnf.ProjectDetector},
+		noProjectsCmd:     cnf.DisableProjectsCommand,
+		allowNonEmptyInit: cnf.AllowNonEmptyInit,
+		projectSettings:   cnf.Settings.Projects,
+		finder:            project.Finder{File: projectFile, Detector: cnf.ProjectDetector},
 	}
 	a.projectsAPI = projects.New(projects.Config{
 		Finder:          a.finder,
@@ -183,7 +189,7 @@ func (a *API) ProjectRegistry() *wsfile.Registry { return a.owner.ProjectRegistr
 // Addon returns the addon to give to WithAddons. It registers the settings,
 // the API and the commands the Config switches on.
 func (a *Addon) Addon() *addon.Addon {
-	env := cmd.Env{Format: a.Format(), Projects: a.projectsAPI}
+	env := cmd.Env{Format: a.Format(), Projects: a.projectsAPI, AllowNonEmptyInit: a.allowNonEmptyInit}
 	var cmds []*command.Command
 	if !a.noWorkspaceCmd {
 		cmds = append(cmds, cmd.Workspace(env))

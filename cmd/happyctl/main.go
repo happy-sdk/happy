@@ -48,6 +48,8 @@ func workspaceConfig() workspace.Config {
 				},
 			},
 		},
+		// Turning a directory of existing checkouts into a workspace stays possible.
+		AllowNonEmptyInit:  true,
 		ProjectDetector:    devel.ProjectDetector,
 		LegacyProjectsKeys: develprojects.LegacyKeyPrefix,
 	}
