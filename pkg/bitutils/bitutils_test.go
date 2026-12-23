@@ -530,6 +530,7 @@ func TestFastModZeroCase(t *testing.T) {
 	}
 	testutils.Assert(t, errors.Is(err, Error), "error should wrap Error")
 	testutils.Assert(t, errors.Is(err, ErrDivideByZero), "error should be ErrDivideByZero")
+	testutils.Equal(t, "bitutils: division by zero: FastMod: m must not be zero", err.Error())
 	testutils.Equal(t, uint64(0), result)
 }
 
@@ -572,6 +573,9 @@ func TestFastModErrorCases(t *testing.T) {
 			_, err := FastMod(42, m) // Use arbitrary n value
 			testutils.Assert(t, err != nil, "FastMod(42, %d) should return error for non-power-of-2", m)
 			testutils.Assert(t, errors.Is(err, Error), "error should wrap Error")
+			testutils.Assert(t, errors.Is(err, ErrAlignment), "error should wrap ErrAlignment")
+			expected := "bitutils: alignment: FastMod: m must be a power of 2"
+			testutils.Assert(t, err != nil && err.Error() == expected, "error message should be %q, got %v", expected, err)
 
 			// Check error message contains expected text
 			if err != nil {
@@ -811,7 +815,7 @@ func TestAlignUp(t *testing.T) {
 				if err != nil {
 					testutils.Assert(t, errors.Is(err, ErrAlignment),
 						"error should wrap the base Error: %v", err)
-					expectedMsg := "bitutils:alignment: AlignUp: align must be a power of 2"
+					expectedMsg := "bitutils: alignment: AlignUp: align must be a power of 2"
 					testutils.Assert(t, err.Error() == expectedMsg,
 						"error message should be '%s', got '%s'", expectedMsg, err.Error())
 				}
@@ -958,7 +962,8 @@ func TestCeilDiv(t *testing.T) {
 					"CeilDiv(%d, 0) should return 0 when error occurs", a)
 				testutils.Assert(t, errors.Is(err, ErrDivideByZero),
 					"error should be ErrDivideByZero: %v", err)
-				expectedMsg := "bitutils division by zero"
+				testutils.Assert(t, errors.Is(err, Error), "error should wrap Error")
+				expectedMsg := "bitutils: division by zero: CeilDiv: b must not be zero"
 				testutils.Assert(t, err.Error() == expectedMsg,
 					"error message should be '%s', got '%s'", expectedMsg, err.Error())
 			})

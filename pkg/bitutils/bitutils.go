@@ -18,9 +18,9 @@ var (
 	Error = errors.New("bitutils")
 	// ErrAlignment is returned when an alignment is invalid (not a power of 2)
 	// or when aligning a value would overflow uint64.
-	ErrAlignment = fmt.Errorf("%w:alignment", Error)
+	ErrAlignment = fmt.Errorf("%w: alignment", Error)
 	// ErrDivideByZero is returned when a zero divisor or modulus is given.
-	ErrDivideByZero = fmt.Errorf("%w division by zero", Error)
+	ErrDivideByZero = fmt.Errorf("%w: division by zero", Error)
 )
 
 // NextPowerOfTwo returns the smallest power of 2 >= n.
@@ -80,7 +80,7 @@ func FastMod(n, m uint64) (uint64, error) {
 		return 0, fmt.Errorf("%w: FastMod: m must not be zero", ErrDivideByZero)
 	}
 	if m&(m-1) != 0 {
-		return 0, fmt.Errorf("%w: FastMod: m must be a power of 2", Error)
+		return 0, fmt.Errorf("%w: FastMod: m must be a power of 2", ErrAlignment)
 	}
 	return n & (m - 1), nil
 }
@@ -101,7 +101,7 @@ func AlignUp(n, align uint64) (uint64, error) {
 // CeilDiv computes the ceiling of a/b without floating-point arithmetic.
 func CeilDiv(a, b uint64) (uint64, error) {
 	if b == 0 {
-		return 0, ErrDivideByZero
+		return 0, fmt.Errorf("%w: CeilDiv: b must not be zero", ErrDivideByZero)
 	}
 	q := a / b
 	if a%b != 0 {
