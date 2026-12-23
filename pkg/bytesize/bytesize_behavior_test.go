@@ -130,14 +130,14 @@ func TestParseErrors(t *testing.T) {
 		in   string
 		want string // substring of the error
 	}{
-		{"", "invalid number"},
-		{"   ", "invalid number"},
-		{"KB", "invalid number"},
+		{"", "missing number"},
+		{"   ", "missing number"},
+		{"KB", "missing number"},
 		{"1 ZB", "unknown unit: zb"},
 		{"1 YiB", "unknown unit: yib"},
-		{"-5", "unknown unit: -5"},
-		{"+5", "unknown unit: +5"},
-		{"1e3", "unknown unit: e3"},
+		{"-5", "signs are not supported"},
+		{"+5", "signs are not supported"},
+		{"1e3", "exponents are not supported"},
 		{"0x10", "unknown unit: x10"},
 		{"1 MB MB", "unknown unit: mb mb"},
 		{"1 B B", "unknown unit: b b"},
@@ -155,7 +155,10 @@ func TestParseErrors(t *testing.T) {
 		{"16 EiB", "too large"},
 		{"19 EB", "too large"},
 		{"18.5 EB", "too large"},
-		{"1e30 B", "unknown unit"},
+		{"1e30 B", "exponents are not supported"},
+		{"1E+3", "exponents are not supported"},
+		{"-1 KB", "signs are not supported"},
+		{" -", "signs are not supported"},
 		{"99999999999999999999.5", "too large"},
 	}
 	for _, tc := range tests {

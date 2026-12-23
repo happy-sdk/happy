@@ -222,6 +222,9 @@ var (
 // "1,5", is rejected rather than guessed at.
 func Parse(s string) (Size, error) {
 	s = strings.TrimSpace(s)
+	if s != "" && (s[0] == '+' || s[0] == '-') {
+		return nil, fmt.Errorf("signs are not supported: %q", quote(s))
+	}
 	lastDigit := strings.IndexFunc(s, func(r rune) bool {
 		return !unicode.IsDigit(r) && r != '.' && r != ','
 	})
@@ -230,6 +233,12 @@ func Parse(s string) (Size, error) {
 	}
 
 	num := s[:lastDigit]
+	if num == "" {
+		return nil, fmt.Errorf("missing number: %q", quote(s))
+	}
+	if isExponent(s[lastDigit:]) {
+		return nil, fmt.Errorf("exponents are not supported: %q", quote(s))
+	}
 	if strings.Contains(num, ",") {
 		intPart, frac, _ := strings.Cut(num, ".")
 		if strings.Contains(frac, ",") || !validGrouping(intPart) {
@@ -279,6 +288,19 @@ func Parse(s string) (Size, error) {
 		return SISize(bytesVal), nil
 	}
 	return IECSize(bytesVal), nil
+}
+
+// isExponent reports whether rest, the text after the number, looks like an
+// exponent such as "e3", "E+3" or "e-3".
+func isExponent(rest string) bool {
+	if len(rest) < 2 || (rest[0] != 'e' && rest[0] != 'E') {
+		return false
+	}
+	d := rest[1]
+	if (d == '+' || d == '-') && len(rest) > 2 {
+		d = rest[2]
+	}
+	return d >= '0' && d <= '9'
 }
 
 const (
