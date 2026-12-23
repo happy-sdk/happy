@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/happy-sdk/happy/addons/devel"
+	"github.com/happy-sdk/happy/addons/devel/pkg/pipeline"
 	"github.com/happy-sdk/happy/addons/workspace"
 	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
 	"github.com/happy-sdk/happy/addons/workspace/pkg/project"
@@ -142,4 +143,17 @@ func TestAddonReportsConflictWithABinarySection(t *testing.T) {
 func TestAddonNeedsWorkspace(t *testing.T) {
 	_, err := devel.Addon(nil, devel.Config{})
 	testutils.Error(t, err)
+}
+
+func TestNewHasNoProjectBeforeDiscovery(t *testing.T) {
+	d, err := devel.New(newWorkspace(t), devel.Config{})
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Assert(t, d.Addon() != nil, "no addon")
+	testutils.Assert(t, d.WorkDirFlag() != nil, "no --wd flag")
+	testutils.Assert(t, !d.Found(), "Found before discovery")
+	_, err = d.Project()
+	testutils.ErrorIs(t, err, pipeline.ErrOpeningProject)
+	testutils.ErrorIs(t, d.DisableUnlessProject(), pipeline.Error)
 }

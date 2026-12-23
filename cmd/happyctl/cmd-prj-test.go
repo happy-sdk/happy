@@ -5,6 +5,7 @@
 package main
 
 import (
+	"github.com/happy-sdk/happy/addons/devel"
 	"github.com/happy-sdk/happy/sdk/action"
 	"github.com/happy-sdk/happy/sdk/cli/command"
 	"github.com/happy-sdk/happy/sdk/session"
@@ -14,7 +15,7 @@ func (s *state) disableTest() error {
 	if err := s.disableUnlessProject(); err != nil {
 		return err
 	}
-	return requireGo()
+	return devel.RequireGo()
 }
 
 func (s *state) checkTest(sess *session.Context) error {

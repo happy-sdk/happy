@@ -7,6 +7,7 @@ package main
 import (
 	"fmt"
 
+	"github.com/happy-sdk/happy/addons/devel"
 	"github.com/happy-sdk/happy/addons/devel/pkg/pipeline"
 	"github.com/happy-sdk/happy/sdk/action"
 	"github.com/happy-sdk/happy/sdk/cli"
@@ -39,7 +40,7 @@ func (s *state) disableRelease() error {
 	if err := s.disableUnlessProject(); err != nil {
 		return err
 	}
-	if err := requireGo(); err != nil {
+	if err := devel.RequireGo(); err != nil {
 		return err
 	}
 	prj, err := s.Project()

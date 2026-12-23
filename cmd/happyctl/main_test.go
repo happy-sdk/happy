@@ -93,7 +93,6 @@ func TestNewAppDoesNotRun(t *testing.T) {
 func TestCommandGates(t *testing.T) {
 	s := &state{}
 	for name, err := range map[string]error{
-		"info":    s.disableInfo(nil),
 		"lint":    s.checkLint(nil),
 		"release": s.checkRelease(nil),
 		"test":    s.checkTest(nil),
@@ -103,7 +102,6 @@ func TestCommandGates(t *testing.T) {
 
 	ok := openedState(t, "linter:\n  enabled: true\nreleaser:\n  enabled: true\n")
 	withGo(t, true)
-	testutils.NoError(t, ok.disableInfo(nil), "info")
 	testutils.NoError(t, ok.checkLint(nil), "lint")
 	testutils.NoError(t, ok.checkRelease(nil), "release")
 	testutils.NoError(t, ok.checkTest(nil), "test")
@@ -111,10 +109,6 @@ func TestCommandGates(t *testing.T) {
 	off := openedState(t, "linter:\n  enabled: false\nreleaser:\n  enabled: false\n")
 	testutils.ErrorIs(t, off.checkLint(nil), pipeline.Error, "lint disabled")
 	testutils.ErrorIs(t, off.checkRelease(nil), pipeline.Error, "release disabled")
-}
-
-func TestRunInfoWithoutProject(t *testing.T) {
-	testutils.ErrorIs(t, (&state{}).runInfo(nil, releaseArgs(t)), pipeline.ErrOpeningProject)
 }
 
 func TestMainProjectsLsRunsAPI(t *testing.T) {

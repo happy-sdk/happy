@@ -6,12 +6,13 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
 	"testing"
 
 	"github.com/happy-sdk/happy/addons/devel/pkg/pipeline"
+	"github.com/happy-sdk/happy/addons/workspace/pkg/project"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/vars/varflag"
 	"github.com/happy-sdk/happy/sdk/action"
@@ -29,15 +30,35 @@ func newProjectDir(t *testing.T, extra string) string {
 	return dir
 }
 
-// openedState returns a state with the project at dir found and opened.
+// fakeSource stands for the project of the current directory, as the devel
+// addon provides it.
+type fakeSource struct {
+	prj   *pipeline.Project
+	found bool
+}
+
+func (f fakeSource) Project() (*pipeline.Project, error) {
+	if f.prj == nil {
+		return nil, pipeline.ErrOpeningProject
+	}
+	return f.prj, nil
+}
+
+func (f fakeSource) DisableUnlessProject() error {
+	if !f.found {
+		return fmt.Errorf("%w: not inside a happy project (no project found from the working directory)", pipeline.Error)
+	}
+	return nil
+}
+
+// openedState returns a state with the project opened.
 func openedState(t *testing.T, extra string) *state {
 	t.Helper()
-	s := &state{}
-	s.markFound(newProjectDir(t, extra))
-	if !testutils.NoError(t, s.open(nil), "open") {
+	prj, err := pipeline.Open(nil, newProjectDir(t, extra), project.Options{})
+	if !testutils.NoError(t, err, "open") {
 		t.FailNow()
 	}
-	return s
+	return &state{src: fakeSource{prj: prj, found: true}}
 }
 
 // withGo makes PATH contain (or not contain) a go binary.
@@ -80,64 +101,12 @@ func TestProjectBeforeOpen(t *testing.T) {
 	prj, err := s.Project()
 	testutils.ErrorIs(t, err, pipeline.ErrOpeningProject, "Project() want ErrOpeningProject")
 	testutils.Nil(t, prj, "Project() must be nil")
-	testutils.Assert(t, !s.Found(), "Found() true on zero state")
-	testutils.ErrorIs(t, s.open(nil), pipeline.ErrOpeningProject, "open without found")
-}
-
-func TestMarkFoundAndOpen(t *testing.T) {
-	s := &state{}
-	dir := newProjectDir(t, "")
-	s.markFound(dir)
-	if !testutils.Assert(t, s.Found(), "Found() false after markFound") {
-		t.FailNow()
-	}
-	_, err := s.Project()
-	testutils.ErrorIs(t, err, pipeline.ErrOpeningProject, "Project() before open")
-	if !testutils.NoError(t, s.open(nil)) {
-		t.FailNow()
-	}
-	prj, err := s.Project()
-	if !testutils.NoError(t, err) || !testutils.NotNil(t, prj) {
-		t.FailNow()
-	}
-	testutils.Equal(t, dir, prj.Dir().Path, "dir")
-}
-
-func TestOpenSeam(t *testing.T) {
-	wantErr := errors.New("boom")
-	var gotDir string
-	s := &state{openProject: func(_ *session.Context, dir string) (*pipeline.Project, error) {
-		gotDir = dir
-		return nil, wantErr
-	}}
-	s.markFound("/some/dir")
-	testutils.ErrorIs(t, s.open(nil), wantErr, "open")
-	testutils.Equal(t, "/some/dir", gotDir, "seam dir")
-	_, err := s.Project()
-	testutils.ErrorIs(t, err, pipeline.ErrOpeningProject, "failed open must leave project unset")
-}
-
-func TestStateConcurrent(t *testing.T) {
-	s := &state{}
-	dir := newProjectDir(t, "")
-	var wg sync.WaitGroup
-	for i := 0; i < 16; i++ {
-		wg.Add(3)
-		go func() { defer wg.Done(); s.markFound(dir) }()
-		go func() { defer wg.Done(); _ = s.Found(); _, _ = s.Project() }()
-		go func() { defer wg.Done(); _ = s.open(nil) }()
-	}
-	wg.Wait()
-	testutils.Assert(t, s.Found(), "not found after concurrent markFound")
-	_, err := s.Project()
-	testutils.NoError(t, err, "Project()")
 }
 
 func TestDisableProjectMissing(t *testing.T) {
 	withGo(t, true)
 	s := &state{}
 	for name, fn := range map[string]func() error{
-		"info":    s.disableUnlessProject,
 		"lint":    s.disableLint,
 		"release": s.disableRelease,
 		"test":    s.disableTest,
@@ -154,8 +123,7 @@ func TestDisableLint(t *testing.T) {
 	}
 	testutils.NoError(t, openedState(t, "linter:\n  enabled: true\n").disableLint(), "enabled")
 	// found but never opened
-	s := &state{}
-	s.markFound(t.TempDir())
+	s := &state{src: fakeSource{found: true}}
 	testutils.ErrorIs(t, s.disableLint(), pipeline.ErrOpeningProject, "unopened")
 }
 
@@ -251,7 +219,6 @@ func TestDoReleaseArgumentOrder(t *testing.T) {
 func TestCommandConstructors(t *testing.T) {
 	s := &state{}
 	for name, c := range map[string]interface{ Name() string }{
-		"info":    s.cmdProjectInfo(),
 		"lint":    s.cmdProjectLint(),
 		"release": s.cmdProjectRelease(),
 		"test":    s.cmdProjectTest(),
@@ -260,59 +227,9 @@ func TestCommandConstructors(t *testing.T) {
 	}
 }
 
-func TestInfoTable(t *testing.T) {
-	s := openedState(t, "linter:\n  enabled: true\n")
-	prj, err := s.Project()
-	if !testutils.NoError(t, err) {
-		t.FailNow()
-	}
-	out, err := infoTable(prj)
-	if !testutils.NoError(t, err) {
-		t.FailNow()
-	}
-	for _, want := range []string{"dir.path", prj.Dir().Path, "dir.has_config_file", "config.linter.enabled", "Schema version"} {
-		testutils.ContainsString(t, out, want, "output missing %q", want)
-	}
-}
-
-func TestDiscover(t *testing.T) {
-	dir := newProjectDir(t, "")
-	sub := filepath.Join(dir, "a", "b")
-	if !testutils.NoError(t, os.MkdirAll(sub, 0o755)) {
-		t.FailNow()
-	}
+func TestActionsWithoutProject(t *testing.T) {
 	s := &state{}
-	if !testutils.NoError(t, s.discover(nil, sub)) {
-		t.FailNow()
-	}
-	if !testutils.Assert(t, s.Found(), "project not found from subdirectory") {
-		t.FailNow()
-	}
-	prj, err := s.Project()
-	if testutils.NoError(t, err) && testutils.NotNil(t, prj) {
-		testutils.Equal(t, dir, prj.Dir().Path, "project dir")
-	}
-
-	// No project: no error, not found, Project() still errors.
-	none := &state{}
-	if !testutils.NoError(t, none.discover(nil, t.TempDir())) {
-		t.FailNow()
-	}
-	testutils.Assert(t, !none.Found(), "Found() for dir without project")
-
-}
-
-func TestDiscoverOpenFailureIsDeferred(t *testing.T) {
-	dir := newProjectDir(t, "")
-	wantErr := errors.New("preferences provided key(foo) not found")
-	bad := &state{openProject: func(*session.Context, string) (*pipeline.Project, error) { return nil, wantErr }}
-	testutils.NoError(t, bad.discover(nil, dir), "discover must not fail the app")
-	testutils.Assert(t, bad.Found(), "Found()")
-	err := bad.disableUnlessProject()
-	if testutils.ErrorIs(t, err, wantErr, "disableUnlessProject") {
-		testutils.ContainsString(t, err.Error(), "key(foo)")
-	}
-	_, err = bad.Project()
-	testutils.ErrorIs(t, err, wantErr, "Project()")
-	testutils.ErrorIs(t, err, pipeline.ErrOpeningProject, "Project()")
+	args := releaseArgs(t)
+	testutils.ErrorIs(t, s.doLint(nil, args), pipeline.ErrOpeningProject, "lint")
+	testutils.ErrorIs(t, s.doTest(nil, args), pipeline.ErrOpeningProject, "test")
 }

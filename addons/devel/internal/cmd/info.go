@@ -2,16 +2,16 @@
 //
 // Copyright © 2022 The Happy Authors
 
-package main
+package cmd
 
 import (
 	"fmt"
-	"github.com/happy-sdk/happy/addons/devel/pkg/pipeline"
 	"io"
 	"os"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/happy-sdk/happy/addons/devel/pkg/pipeline"
 	"github.com/happy-sdk/happy/pkg/settings"
 	"github.com/happy-sdk/happy/pkg/strings/textfmt"
 	"github.com/happy-sdk/happy/pkg/vars"
@@ -21,26 +21,30 @@ import (
 	"github.com/happy-sdk/happy/sdk/session"
 )
 
-func (s *state) cmdProjectInfo() *command.Command {
+// Source is the project of the current directory, as the commands need it.
+// *state.State implements it.
+type Source interface {
+	// Project returns the project, or an error wrapping
+	// pipeline.ErrOpeningProject.
+	Project() (*pipeline.Project, error)
+	// DisableUnlessProject returns the reason there is no project to work on.
+	DisableUnlessProject() error
+}
+
+// Info returns the info command. It is disabled, with the cause in the
+// message, when there is no project or it cannot be opened.
+func Info(src Source) *command.Command {
 	return command.New("info",
 		command.Config{
 			Description: "Print info about current project",
 			Category:    "project",
 		}).
-		Disable(s.disableInfo).
-		Do(s.runInfo)
+		Disable(func(*session.Context) error { return src.DisableUnlessProject() }).
+		Do(func(*session.Context, action.Args) error { return doInfo(src, os.Stdout) })
 }
 
-func (s *state) disableInfo(sess *session.Context) error {
-	return s.disableUnlessProject()
-}
-
-func (s *state) runInfo(sess *session.Context, args action.Args) error {
-	return s.doInfo(os.Stdout)
-}
-
-func (s *state) doInfo(w io.Writer) error {
-	prj, err := s.Project()
+func doInfo(src Source, w io.Writer) error {
+	prj, err := src.Project()
 	if err != nil {
 		return err
 	}

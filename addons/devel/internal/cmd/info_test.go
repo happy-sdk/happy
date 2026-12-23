@@ -2,14 +2,18 @@
 //
 // Copyright © 2022 The Happy Authors
 
-package main
+package cmd
 
 import (
+	"bytes"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
+	"github.com/happy-sdk/happy/addons/devel/pkg/pipeline"
+	"github.com/happy-sdk/happy/addons/workspace/pkg/project"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/settings"
 	"github.com/happy-sdk/happy/pkg/vars"
@@ -52,30 +56,6 @@ func sliceVar(t *testing.T, name string, items ...string) vars.Variable {
 		t.FailNow()
 	}
 	return variable
-}
-
-func TestDisableReasons(t *testing.T) {
-	s := &state{}
-	if err := s.disableUnlessProject(); testutils.Error(t, err, "expected project-not-found reason") {
-		testutils.ContainsString(t, err.Error(), "not inside a happy project")
-	}
-	s.markFound(t.TempDir())
-	testutils.NoError(t, s.disableUnlessProject())
-}
-
-func TestCheckWorkDir(t *testing.T) {
-	dir := t.TempDir()
-	testutils.NoError(t, checkWorkDir(dir), "dir")
-	if err := checkWorkDir(dir + "/nonexistent"); testutils.Error(t, err, "missing dir") {
-		testutils.ContainsString(t, err.Error(), "--wd")
-	}
-	f := dir + "/file"
-	if !testutils.NoError(t, os.WriteFile(f, nil, 0o600)) {
-		t.FailNow()
-	}
-	if err := checkWorkDir(f); testutils.Error(t, err, "file") {
-		testutils.ContainsString(t, err.Error(), "not a directory")
-	}
 }
 
 type infoRule struct {
@@ -154,4 +134,69 @@ func TestSettingRowsScalarsKeepOrderAndDefaultSource(t *testing.T) {
 	testutils.Equal(t, "config.mode", rows[0][0])
 	testutils.Equal(t, "fast", rows[0][1])
 	testutils.Equal(t, "default", rows[0][5])
+}
+
+// fakeSource is a Source with a project opened from a temp directory, or none.
+type fakeSource struct {
+	prj    *pipeline.Project
+	reason error
+}
+
+func (f fakeSource) Project() (*pipeline.Project, error) {
+	if f.prj == nil {
+		return nil, pipeline.ErrOpeningProject
+	}
+	return f.prj, nil
+}
+
+func (f fakeSource) DisableUnlessProject() error { return f.reason }
+
+func openedSource(t *testing.T, extra string) fakeSource {
+	t.Helper()
+	dir := t.TempDir()
+	body := "version: \"1\"\n" + extra
+	if !testutils.NoError(t, os.WriteFile(filepath.Join(dir, pipeline.ConfigFileName), []byte(body), 0o600)) {
+		t.FailNow()
+	}
+	prj, err := pipeline.Open(nil, dir, project.Options{})
+	if !testutils.NoError(t, err, "open") {
+		t.FailNow()
+	}
+	return fakeSource{prj: prj}
+}
+
+func TestInfoCommand(t *testing.T) {
+	testutils.Equal(t, "info", Info(fakeSource{}).Name())
+}
+
+func TestDoInfoWithoutProject(t *testing.T) {
+	var buf bytes.Buffer
+	testutils.ErrorIs(t, doInfo(fakeSource{}, &buf), pipeline.ErrOpeningProject)
+	testutils.Equal(t, 0, buf.Len(), "info must print nothing")
+}
+
+func TestDoInfoPrints(t *testing.T) {
+	s := openedSource(t, "linter:\n  enabled: true\n")
+	prj, _ := s.Project()
+	var buf bytes.Buffer
+	if !testutils.NoError(t, doInfo(s, &buf)) {
+		return
+	}
+	testutils.ContainsString(t, buf.String(), prj.Dir().Path)
+	testutils.ContainsString(t, buf.String(), "config.linter.enabled")
+}
+
+func TestInfoTable(t *testing.T) {
+	s := openedSource(t, "linter:\n  enabled: true\n")
+	prj, err := s.Project()
+	if !testutils.NoError(t, err) {
+		t.FailNow()
+	}
+	out, err := infoTable(prj)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
+	}
+	for _, want := range []string{"dir.path", prj.Dir().Path, "dir.has_config_file", "config.linter.enabled", "Schema version"} {
+		testutils.ContainsString(t, out, want, "output missing %q", want)
+	}
 }

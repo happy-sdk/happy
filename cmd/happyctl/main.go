@@ -6,10 +6,6 @@ package main
 
 import (
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"sync"
 
 	"github.com/happy-sdk/happy"
 	"github.com/happy-sdk/happy/addons/devel"
@@ -19,12 +15,9 @@ import (
 	"github.com/happy-sdk/happy/addons/mcp"
 	"github.com/happy-sdk/happy/addons/workspace"
 	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
-	"github.com/happy-sdk/happy/addons/workspace/pkg/project"
 	"github.com/happy-sdk/happy/addons/workspace/pkg/projects"
 	"github.com/happy-sdk/happy/pkg/branding"
-	"github.com/happy-sdk/happy/sdk/action"
 	"github.com/happy-sdk/happy/sdk/app"
-	"github.com/happy-sdk/happy/sdk/cli"
 	"github.com/happy-sdk/happy/sdk/cli/cmd/config"
 	"github.com/happy-sdk/happy/sdk/session"
 )
@@ -127,196 +120,62 @@ func newApp(s *state) *app.Main {
 		panic(err)
 	}
 
-	develAddon, err := devel.Addon(ws, devel.Config{})
+	develAddon, err := devel.New(ws, devel.Config{})
 	if err != nil {
 		panic(err)
 	}
 
-	s.options = project.Options{
-		Finder:     ws.Finder(),
-		MetaDir:    ws.MetaDir(),
-		Extensions: ws.ProjectRegistry().Extensions(),
-	}
+	s.src = develAddon
 
 	a.WithAddons(
-		develAddon,
+		develAddon.Addon(),
 		ws.Addon(),
 		l10n.Addon(),
 		mcp.Addon(),
 	)
 
-	a.WithFlags(
-		cli.NewStringFlag("wd", ".", "Working directory"),
-	)
+	a.WithFlags(develAddon.WorkDirFlag())
 
 	a.WithCommands(
 		config.Command(configCommandConfig()),
-		s.cmdProjectInfo(),
 		s.cmdProjectLint(),
 		s.cmdProjectRelease(),
 		s.cmdProjectTest(),
 	)
 
-	a.BeforeAlways(s.beforeAlways)
+	a.BeforeAlways(develAddon.BeforeAlways)
 
 	return a
 }
 
-// beforeAlways applies the --wd flag and discovers the project to work on.
-func (s *state) beforeAlways(sess *session.Context, args action.Args) error {
-	if args.Flag("wd").Present() {
-		wd, err := absWorkDir(args.Flag("wd").String())
-		if err != nil {
-			return err
-		}
-
-		if err := sess.Opts().Set("app.fs.path.wd", wd); err != nil {
-			return err
-		}
-	}
-
-	return s.discover(sess, sess.Get("app.fs.path.wd").String())
+// projectSource is the project of the current directory, which the devel
+// addon provides.
+type projectSource interface {
+	Project() (*pipeline.Project, error)
+	DisableUnlessProject() error
 }
 
+// state is what the lint, release and test commands need until they move
+// into the devel addon.
 type state struct {
-	mu  sync.RWMutex
-	prj *pipeline.Project
-
-	dir     string
-	found   bool
-	openErr error // why the project found at dir could not be opened
-
-	// options names the project file and the meta directory, as the
-	// workspace addon is configured. The zero value is the defaults of devel.
-	options project.Options
-	// openProject opens the project at dir. nil means pipeline.Open with
-	// options.
-	openProject func(sess *session.Context, dir string) (*pipeline.Project, error)
+	src projectSource
 	// release runs the release. nil means prj.Release.
 	release func(sess *session.Context, prj *pipeline.Project, allowDirty, skipRemoteChecks bool) error
 }
 
-// finder returns the finder of the options, or the one of devel when the
-// options name none.
-func (s *state) finder() project.Finder {
-	if s.options.Finder.File == "" && s.options.Finder.Detector == nil {
-		return pipeline.DefaultFinder()
-	}
-	return s.options.Finder
-}
-
+// Project returns the project of the current directory.
 func (s *state) Project() (*pipeline.Project, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	if s.prj == nil {
-		if s.openErr != nil {
-			return nil, fmt.Errorf("%w: %w", pipeline.ErrOpeningProject, s.openErr)
-		}
+	if s.src == nil {
 		return nil, pipeline.ErrOpeningProject
 	}
-	return s.prj, nil
-}
-
-func (s *state) Found() bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	return s.found
-}
-
-func (s *state) markFound(dir string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	s.dir = dir
-	s.found = true
-}
-
-func (s *state) open(sess *session.Context) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if s.found {
-		openFn := s.openProject
-		if openFn == nil {
-			opts := s.options
-			openFn = func(sess *session.Context, dir string) (*pipeline.Project, error) {
-				return pipeline.Open(sess, dir, opts)
-			}
-		}
-		prj, err := openFn(sess, s.dir)
-		if err != nil {
-			s.openErr = err
-			return err
-		}
-		s.prj = prj
-		s.openErr = nil
-		return nil
-	}
-	return pipeline.ErrOpeningProject
-}
-
-// discover looks for a project from wd and, when one is found, opens it.
-// Neither not finding a project nor failing to open one is an error here:
-// commands that need a project gate themselves via Disable and report the
-// cause, so project-independent commands keep working.
-func (s *state) discover(sess *session.Context, wd string) error {
-	dir, found, err := s.finder().FindProjectDir(wd)
-	if err != nil {
-		return err
-	}
-	if !found {
-		return nil
-	}
-	s.markFound(dir)
-	_ = s.open(sess) // the error is kept in s.openErr
-	return nil
-}
-
-// absWorkDir resolves the --wd value to an absolute path of an existing directory.
-func absWorkDir(raw string) (string, error) {
-	wd, err := filepath.Abs(raw)
-	if err != nil {
-		return "", err
-	}
-	if err := checkWorkDir(wd); err != nil {
-		return "", err
-	}
-	return wd, nil
-}
-
-// checkWorkDir returns an error unless dir is an existing directory.
-func checkWorkDir(dir string) error {
-	fi, err := os.Stat(dir)
-	if err != nil {
-		return fmt.Errorf("invalid --wd: %w", err)
-	}
-	if !fi.IsDir() {
-		return fmt.Errorf("invalid --wd: %s is not a directory", dir)
-	}
-	return nil
+	return s.src.Project()
 }
 
 // disableUnlessProject is the shared first check of project command Disable
 // funcs. It must run before any call to Project().
 func (s *state) disableUnlessProject() error {
-	s.mu.RLock()
-	openErr := s.openErr
-	s.mu.RUnlock()
-	if openErr != nil {
-		return fmt.Errorf("%w: cannot open project: %w", pipeline.Error, openErr)
-	}
-	if !s.Found() {
+	if s.src == nil {
 		return fmt.Errorf("%w: not inside a happy project (no project found from the working directory)", pipeline.Error)
 	}
-	return nil
-}
-
-// requireGo returns an error naming the missing go toolchain.
-func requireGo() error {
-	if _, err := exec.LookPath("go"); err != nil {
-		return fmt.Errorf("go toolchain not found in PATH: %w", err)
-	}
-	return nil
+	return s.src.DisableUnlessProject()
 }
