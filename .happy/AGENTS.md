@@ -6,7 +6,7 @@ overrides the org file where they disagree.
 
 ## Shape of the repository
 
-A Go multi-module monorepo: 32 modules (31 in `go.work`, plus `pkg/logging/internal/bench`, which is outside it and listed in `.happy.yaml` `ignore:`), each module versioned and
+A Go multi-module monorepo: 33 modules (32 in `go.work`, plus `pkg/logging/internal/bench`, which is outside it and listed in `.happy.yaml` `ignore:`), each module versioned and
 released independently.
 
 ```
@@ -16,8 +16,9 @@ sdk/       framework internals, also zero third-party deps
            (app, session, cli, services, addon, api, events, engine, migration, stats)
 happy      root package: thin facade — New(), API[T](), ServiceLoader()
 lib/       reusable libraries that MAY pull third-party deps
-           (taskrunner→bubbletea, scm/gitutils→go-git, changelog, tail)
-addons/    feature bundles of commands+services (devel, l10n)
+           (taskrunner→bubbletea, scm/gitutils→go-git, changelog, tail; lib/workspace is a deprecated
+           forwarder to addons/workspace/lib/wsfile)
+addons/    feature bundles of commands+services (devel, l10n, workspace)
 cmd/       happyctl — the org's dev tool, built from this repo
 tools/     happyvet — go vet-style analyzer
 ```

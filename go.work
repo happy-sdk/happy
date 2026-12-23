@@ -5,6 +5,7 @@ use (
 	./addons/devel
 	./addons/l10n
 	./addons/mcp
+	./addons/workspace
 	./cmd/happyctl
 	./lib/changelog
 	./lib/scm/gitutils
@@ -33,3 +34,7 @@ use (
 	./pkg/version
 	./tools/happyvet
 )
+
+// The forwarder in lib/workspace requires a version of addons/workspace that
+// is set at release; until then the local module stands in for it.
+replace github.com/happy-sdk/happy/addons/workspace v0.0.0 => ./addons/workspace

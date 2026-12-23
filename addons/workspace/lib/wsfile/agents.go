@@ -2,7 +2,7 @@
 //
 // Copyright © 2026 The Happy Authors
 
-package workspace
+package wsfile
 
 import (
 	"errors"
