@@ -15,6 +15,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -120,10 +121,17 @@ func BackupDir(ctx context.Context, srcDir, outArchive string, removeSrc bool, s
 	}
 
 	// Create output file with atomic write (write to temp, then rename)
-	tempArchive := outArchive + ".tmp"
-	out, err := os.OpenFile(tempArchive, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
+	// The temporary file is created exclusively with a unique name next to the destination,
+	// so it never clobbers an existing file and concurrent backups do not share it.
+	out, err := os.CreateTemp(filepath.Dir(outArchive), filepath.Base(outArchive)+".*.tmp")
 	if err != nil {
-		return fmt.Errorf("%w: create temporary archive %s: %w", Error, tempArchive, err)
+		return fmt.Errorf("%w: create temporary archive for %s: %w", Error, outArchive, err)
+	}
+	tempArchive := out.Name()
+	if e := out.Chmod(0644); e != nil && runtime.GOOS != "windows" {
+		_ = out.Close()
+		_ = os.Remove(tempArchive)
+		return fmt.Errorf("%w: chmod temporary archive %s: %w", Error, tempArchive, e)
 	}
 
 	// Set up gzip and tar writers
@@ -147,11 +155,11 @@ func BackupDir(ctx context.Context, srcDir, outArchive string, removeSrc bool, s
 
 		// Handle temp file cleanup and atomic rename
 		if archiveSuccess && err == nil {
-			if e := os.Rename(tempArchive, outArchive); e != nil {
-				err = fmt.Errorf("%w: rename temp archive: %w", Error, e)
-				if e2 := os.Remove(tempArchive); e2 != nil {
-					err = errors.Join(err, fmt.Errorf("remove temp archive: %w", e2))
-				}
+			if e := publishArchive(tempArchive, outArchive); e != nil {
+				err = e
+			}
+			if e2 := os.Remove(tempArchive); e2 != nil && !errors.Is(e2, os.ErrNotExist) {
+				err = errors.Join(err, fmt.Errorf("remove temp archive: %w", e2))
 			}
 		} else {
 			// Clean up temp file on failure
@@ -423,4 +431,24 @@ func archiveEntry(tw *tar.Writer, srcDir, path string) (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+// publishArchive makes tmp visible as dst without replacing an existing dst: a hard link
+// fails if dst exists, so of several concurrent backups exactly one succeeds. Where hard
+// links are unsupported it falls back to a rename. The caller removes tmp.
+func publishArchive(tmp, dst string) error {
+	lerr := os.Link(tmp, dst)
+	if lerr == nil {
+		return nil
+	}
+	if errors.Is(lerr, os.ErrExist) {
+		return fmt.Errorf("%w: destination archive %s already exists", Error, dst)
+	}
+	if _, err := os.Lstat(dst); err == nil {
+		return fmt.Errorf("%w: destination archive %s already exists", Error, dst)
+	}
+	if e := os.Rename(tmp, dst); e != nil {
+		return fmt.Errorf("%w: rename temp archive: %w", Error, e)
+	}
+	return nil
 }
