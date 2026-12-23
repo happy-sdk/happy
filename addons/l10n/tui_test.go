@@ -15,11 +15,11 @@ import (
 
 func TestL10nTUIConstructor(t *testing.T) {
 	cmd := l10nTUI()
-	if err := cmd.Err(); err != nil {
-		t.Fatalf("l10nTUI() returned error: %v", err)
+	if err := cmd.Err(); !testutils.NoError(t, err, "l10nTUI() returned error") {
+		t.FailNow()
 	}
-	if cmd.Name() != "tui" {
-		t.Errorf("Name() = %q, want %q", cmd.Name(), "tui")
+	if !testutils.Equal(t, "tui", cmd.Name(), "Name() = %q, want %q", cmd.Name(), "tui") {
+		return
 	}
 }
 
@@ -55,7 +55,8 @@ func runTUIHeadless(t *testing.T, m tea.Model) tea.Model {
 	case fm := <-done:
 		return fm
 	case <-time.After(5 * time.Second):
-		t.Fatal("timed out waiting for the headless TUI program to exit")
+		testutils.Assert(t, false, "timed out waiting for the headless TUI program to exit")
+		t.FailNow()
 		return nil
 	}
 }
@@ -66,8 +67,8 @@ func TestTUIRootModelRunsHeadlessAndQuitsCleanly(t *testing.T) {
 
 	m := newTUIRootModel(sess, language.Und, false)
 	fm := runTUIHeadless(t, m)
-	if _, ok := fm.(tuiRootModel); !ok {
-		t.Fatalf("expected the final model to be a tuiRootModel, got %T", fm)
+	if _, ok := fm.(tuiRootModel); !testutils.Assert(t, ok, "expected the final model to be a tuiRootModel, got %T", fm) {
+		t.FailNow()
 	}
 }
 

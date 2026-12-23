@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/options"
 	"github.com/happy-sdk/happy/pkg/settings"
 	"github.com/happy-sdk/happy/sdk/session"
@@ -30,16 +31,16 @@ func newTestSessionInModule(t *testing.T, modulePath string, requireLines ...str
 		}
 		gomod += ")\n"
 	}
-	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(gomod), 0644); err != nil {
-		t.Fatalf("failed to write go.mod: %v", err)
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(gomod), 0644); !testutils.NoError(t, err, "failed to write go.mod") {
+		t.FailNow()
 	}
 
 	sess, _, cleanup, err := session.CreateTestSession(nil,
 		options.NewOption("app.module", modulePath),
 		options.NewOption("app.fs.path.wd", dir),
 	)
-	if err != nil {
-		t.Fatalf("failed to create test session: %v", err)
+	if !testutils.NoError(t, err, "failed to create test session") {
+		t.FailNow()
 	}
 	return sess, cleanup
 }
@@ -50,12 +51,12 @@ func TestFindModuleRoot(t *testing.T) {
 		defer cleanup()
 
 		root, err := findModuleRoot(sess)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, err) {
+			t.FailNow()
 		}
 		wd := sess.Opts().Get("app.fs.path.wd").String()
-		if root != wd {
-			t.Errorf("root = %q, want %q", root, wd)
+		if !testutils.Assert(t, root == wd, "root = %q, want %q", root, wd) {
+			return
 		}
 	})
 
@@ -66,28 +67,28 @@ func TestFindModuleRoot(t *testing.T) {
 		// Override app.module to a subpackage of the same module; the go.mod
 		// found at the working directory should still match via the
 		// "subdirectory of module path" rule.
-		if err := sess.Opts().Set("app.module", "github.com/example/test/cmd/sub"); err != nil {
-			t.Fatalf("failed to override app.module: %v", err)
+		if err := sess.Opts().Set("app.module", "github.com/example/test/cmd/sub"); !testutils.NoError(t, err, "failed to override app.module") {
+			t.FailNow()
 		}
 		root, err := findModuleRoot(sess)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if !testutils.NoError(t, err) {
+			t.FailNow()
 		}
-		if root == "" {
-			t.Error("expected a non-empty module root")
+		if !testutils.Assert(t, root != "", "expected a non-empty module root") {
+			return
 		}
 	})
 
 	t.Run("no app.module set", func(t *testing.T) {
 		sess, _, cleanup, err := session.CreateTestSession(nil)
-		if err != nil {
-			t.Fatalf("failed to create test session: %v", err)
+		if !testutils.NoError(t, err, "failed to create test session") {
+			t.FailNow()
 		}
 		defer cleanup()
 
 		_, err = findModuleRoot(sess)
-		if err == nil {
-			t.Error("expected an error when app.module is not set")
+		if !testutils.NotNil(t, err, "expected an error when app.module is not set") {
+			return
 		}
 	})
 
@@ -97,14 +98,14 @@ func TestFindModuleRoot(t *testing.T) {
 			options.NewOption("app.module", "github.com/example/test"),
 			options.NewOption("app.fs.path.wd", dir),
 		)
-		if err != nil {
-			t.Fatalf("failed to create test session: %v", err)
+		if !testutils.NoError(t, err, "failed to create test session") {
+			t.FailNow()
 		}
 		defer cleanup()
 
 		_, err = findModuleRoot(sess)
-		if err == nil {
-			t.Error("expected an error when no go.mod is found")
+		if !testutils.NotNil(t, err, "expected an error when no go.mod is found") {
+			return
 		}
 	})
 }
@@ -114,12 +115,12 @@ func TestGetAppModulePrefix(t *testing.T) {
 	defer cleanup()
 
 	prefix, err := getAppModulePrefix(sess)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	want := "com.github.happy-sdk.banctl"
-	if prefix != want {
-		t.Errorf("getAppModulePrefix() = %q, want %q", prefix, want)
+	if !testutils.Equal(t, want, prefix, "getAppModulePrefix() = %q, want %q", prefix, want) {
+		return
 	}
 }
 
@@ -131,14 +132,14 @@ func TestGetDependencyIdentifiers(t *testing.T) {
 	defer cleanup()
 
 	deps, err := getDependencyIdentifiers(sess)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
-	if len(deps) != 2 {
-		t.Fatalf("expected 2 dependencies, got %d: %v", len(deps), deps)
+	if !testutils.Equal(t, 2, len(deps), "expected 2 dependencies, got %d: %v", len(deps), deps) {
+		t.FailNow()
 	}
-	if !deps["com.github.some.dependency"] {
-		t.Errorf("expected dependency identifier for github.com/some/dependency, got %v", deps)
+	if !testutils.Assert(t, deps["com.github.some.dependency"], "expected dependency identifier for github.com/some/dependency, got %v", deps) {
+		return
 	}
 }
 
@@ -152,14 +153,14 @@ func TestGetDependencyIdentifiersExcludesOwnModule(t *testing.T) {
 	defer cleanup()
 
 	deps, err := getDependencyIdentifiers(sess)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
-	if deps["com.github.happy-sdk.banctl"] {
-		t.Error("expected the module's own identifier to be excluded from dependencies")
+	if !testutils.Assert(t, !deps["com.github.happy-sdk.banctl"], "expected the module's own identifier to be excluded from dependencies") {
+		return
 	}
-	if !deps["com.github.real.dependency"] {
-		t.Errorf("expected real dependency to be present, got %v", deps)
+	if !testutils.Assert(t, deps["com.github.real.dependency"], "expected real dependency to be present, got %v", deps) {
+		return
 	}
 }
 
@@ -170,51 +171,51 @@ func TestIsDependencyKey(t *testing.T) {
 	defer cleanup()
 
 	isDep, err := isDependencyKey(sess, "com.github.some.dependency.feature.key")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
-	if !isDep {
-		t.Error("expected key to be identified as a dependency key")
+	if !testutils.Assert(t, isDep, "expected key to be identified as a dependency key") {
+		return
 	}
 
 	isDep, err = isDependencyKey(sess, "com.github.happy-sdk.banctl.own.key")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
-	if isDep {
-		t.Error("expected own-module key to not be identified as a dependency key")
+	if !testutils.Assert(t, !isDep, "expected own-module key to not be identified as a dependency key") {
+		return
 	}
 }
 
 func TestGetAppSupportedLanguages(t *testing.T) {
 	t.Run("not set", func(t *testing.T) {
 		sess, _, cleanup, err := session.CreateTestSession(nil)
-		if err != nil {
-			t.Fatalf("failed to create test session: %v", err)
+		if !testutils.NoError(t, err, "failed to create test session") {
+			t.FailNow()
 		}
 		defer cleanup()
 
 		got := getAppSupportedLanguages(sess)
-		if got != nil {
-			t.Errorf("expected nil when not set, got %v", got)
+		if !testutils.Nil(t, got, "expected nil when not set, got %v", got) {
+			return
 		}
 	})
 
 	t.Run("configured via settings", func(t *testing.T) {
 		sess, _, cleanup, err := session.CreateTestSession(&appI18nSettings{})
-		if err != nil {
-			t.Fatalf("failed to create test session: %v", err)
+		if !testutils.NoError(t, err, "failed to create test session") {
+			t.FailNow()
 		}
 		defer cleanup()
 
 		got := getAppSupportedLanguages(sess)
 		want := []language.Tag{language.English, language.French, language.German}
-		if len(got) != len(want) {
-			t.Fatalf("got %v, want %v", got, want)
+		if !testutils.Assert(t, len(got) == len(want), "got %v, want %v", got, want) {
+			t.FailNow()
 		}
 		for i := range want {
-			if got[i] != want[i] {
-				t.Errorf("got[%d] = %v, want %v", i, got[i], want[i])
+			if !testutils.Assert(t, got[i] == want[i], "got[%d] = %v, want %v", i, got[i], want[i]) {
+				return
 			}
 		}
 	})

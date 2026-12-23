@@ -11,6 +11,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/i18n"
 	"github.com/happy-sdk/happy/sdk/session"
 	"golang.org/x/text/language"
@@ -29,8 +30,8 @@ func newDashboardTestSession(t *testing.T) *session.Context {
 	ensureI18nInitialized(t)
 
 	mustRegister := func(lang language.Tag, key, value string) {
-		if err := i18n.RegisterTranslation(lang, key, value); err != nil {
-			t.Fatalf("RegisterTranslation(%s, %s) failed: %v", lang, key, err)
+		if err := i18n.RegisterTranslation(lang, key, value); !testutils.NoError(t, err, "RegisterTranslation(%s, %s) failed: %v", lang, key) {
+			t.FailNow()
 		}
 	}
 	mustRegister(language.English, "com.github.happy-sdk.banctl.greeting", "Hello")
@@ -44,19 +45,19 @@ func TestComputeDashboardRowsAppOnly(t *testing.T) {
 	sess := newDashboardTestSession(t)
 
 	rows := computeDashboardRows(sess, false)
-	if len(rows) == 0 {
-		t.Fatal("expected at least one row")
+	if !testutils.Assert(t, len(rows) != 0, "expected at least one row") {
+		t.FailNow()
 	}
 	for _, row := range rows {
 		if row.Total == 0 {
 			continue
 		}
 		wantPct := float64(row.Translated) / float64(row.Total) * 100.0
-		if row.Translated+row.Missing != row.Total {
-			t.Errorf("%s: translated(%d)+missing(%d) != total(%d)", row.Language, row.Translated, row.Missing, row.Total)
+		if !testutils.Assert(t, row.Translated+row.Missing == row.Total, "%s: translated(%d)+missing(%d) != total(%d)", row.Language, row.Translated, row.Missing, row.Total) {
+			return
 		}
-		if diff := row.Percentage - wantPct; diff > 0.01 || diff < -0.01 {
-			t.Errorf("%s: percentage = %v, want %v", row.Language, row.Percentage, wantPct)
+		if diff := row.Percentage - wantPct; !testutils.Assert(t, !(diff > 0.01 || diff < -0.01), "%s: percentage = %v, want %v", row.Language, row.Percentage, wantPct) {
+			return
 		}
 	}
 }
@@ -89,23 +90,23 @@ func TestComputeDashboardRowsReflectsRegisteredTranslation(t *testing.T) {
 
 	beforeTotal, _ := frenchTotal(computeDashboardRows(sess, false))
 
-	if err := i18n.RegisterTranslation(language.English, key, "Hello"); err != nil {
-		t.Fatalf("RegisterTranslation failed: %v", err)
+	if err := i18n.RegisterTranslation(language.English, key, "Hello"); !testutils.NoError(t, err, "RegisterTranslation failed") {
+		t.FailNow()
 	}
 	afterEnglishTotal, afterEnglishMissing := frenchTotal(computeDashboardRows(sess, false))
-	if afterEnglishTotal != beforeTotal+1 {
-		t.Fatalf("expected total to grow by exactly 1 after registering a new key, got %d -> %d", beforeTotal, afterEnglishTotal)
+	if !testutils.Assert(t, afterEnglishTotal == beforeTotal+1, "expected total to grow by exactly 1 after registering a new key, got %d -> %d", beforeTotal, afterEnglishTotal) {
+		t.FailNow()
 	}
-	if afterEnglishMissing == 0 {
-		t.Fatal("expected the new key to count as missing for French until French is registered too")
+	if !testutils.Assert(t, afterEnglishMissing != 0, "expected the new key to count as missing for French until French is registered too") {
+		t.FailNow()
 	}
 
-	if err := i18n.RegisterTranslation(language.French, key, "Bonjour"); err != nil {
-		t.Fatalf("RegisterTranslation failed: %v", err)
+	if err := i18n.RegisterTranslation(language.French, key, "Bonjour"); !testutils.NoError(t, err, "RegisterTranslation failed") {
+		t.FailNow()
 	}
 	_, afterFrenchMissing := frenchTotal(computeDashboardRows(sess, false))
-	if afterFrenchMissing != afterEnglishMissing-1 {
-		t.Errorf("expected missing count to drop by exactly 1 once French was registered, got %d -> %d", afterEnglishMissing, afterFrenchMissing)
+	if !testutils.Assert(t, afterFrenchMissing == afterEnglishMissing-1, "expected missing count to drop by exactly 1 once French was registered, got %d -> %d", afterEnglishMissing, afterFrenchMissing) {
+		return
 	}
 }
 
@@ -126,8 +127,8 @@ func TestComputeDashboardRowsWithDepsIncludesMore(t *testing.T) {
 			depTotal = r.Total
 		}
 	}
-	if depTotal <= appTotal {
-		t.Errorf("expected --with-deps total (%d) to exceed app-only total (%d)", depTotal, appTotal)
+	if !testutils.Assert(t, depTotal > appTotal, "expected --with-deps total (%d) to exceed app-only total (%d)", depTotal, appTotal) {
+		return
 	}
 }
 
@@ -135,16 +136,16 @@ func TestDashboardModelToggleDepsKey(t *testing.T) {
 	sess := newDashboardTestSession(t)
 	m := newDashboardModel(sess, false)
 
-	if m.withDeps {
-		t.Fatal("expected withDeps to start false")
+	if !testutils.Assert(t, !m.withDeps, "expected withDeps to start false") {
+		t.FailNow()
 	}
 
 	newM, cmd := m.Update(tea.KeyPressMsg{Text: "d", Code: 'd'})
-	if cmd != nil {
-		t.Error("expected no command from toggling deps")
+	if !testutils.Nil(t, cmd, "expected no command from toggling deps") {
+		return
 	}
-	if !newM.withDeps {
-		t.Error("expected 'd' to toggle withDeps on")
+	if !testutils.Assert(t, newM.withDeps, "expected 'd' to toggle withDeps on") {
+		return
 	}
 }
 
@@ -153,18 +154,18 @@ func TestDashboardModelViewRendersLanguagesAndPercentages(t *testing.T) {
 	m := newDashboardModel(sess, false)
 
 	content := m.View().Content
-	if !strings.Contains(content, "%") {
-		t.Errorf("expected view to render a percentage, got:\n%s", content)
+	if !testutils.Assert(t, strings.Contains(content, "%"), "expected view to render a percentage, got:\n%s", content) {
+		return
 	}
-	if !strings.Contains(content, "fr") {
-		t.Errorf("expected view to mention the French language row, got:\n%s", content)
+	if !testutils.Assert(t, strings.Contains(content, "fr"), "expected view to mention the French language row, got:\n%s", content) {
+		return
 	}
 }
 
 func TestDashboardModelViewNoLanguages(t *testing.T) {
 	sess, _, cleanup, err := session.CreateTestSession(nil)
-	if err != nil {
-		t.Fatalf("failed to create test session: %v", err)
+	if !testutils.NoError(t, err, "failed to create test session") {
+		t.FailNow()
 	}
 	defer cleanup()
 
@@ -172,8 +173,8 @@ func TestDashboardModelViewNoLanguages(t *testing.T) {
 	// without panicking, just with an explanatory message instead of rows.
 	m := dashboardModel{sess: sess, bar: newDashboardModel(sess, false).bar}
 	content := m.View().Content
-	if content == "" {
-		t.Error("expected a non-empty view even with zero rows")
+	if !testutils.Assert(t, content != "", "expected a non-empty view even with zero rows") {
+		return
 	}
 }
 
@@ -182,7 +183,7 @@ func TestDashboardModelWindowSizeMsg(t *testing.T) {
 	m := newDashboardModel(sess, false)
 
 	newM, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	if newM.width != 120 {
-		t.Errorf("width = %d, want 120", newM.width)
+	if !testutils.Equal(t, 120, newM.width, "width = %d, want 120", newM.width) {
+		return
 	}
 }

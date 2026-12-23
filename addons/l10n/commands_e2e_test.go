@@ -410,8 +410,8 @@ func (s etDeSub) Blueprint() (*settings.Blueprint, error) { return settings.New(
 func TestTranslateUnsupportedLanguage(t *testing.T) {
 	ensureI18nInitialized(t)
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module github.com/acme/langapp\n\ngo 1.25\n"), 0644); err != nil {
-		t.Fatal(err)
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module github.com/acme/langapp\n\ngo 1.25\n"), 0644); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	sess, _, cleanup, err := session.CreateTestSession(&etDeSettings{},
 		options.NewOption("app.module", "github.com/acme/langapp"),

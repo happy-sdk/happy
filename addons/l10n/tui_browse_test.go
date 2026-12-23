@@ -12,6 +12,7 @@ import (
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/i18n"
 	"golang.org/x/text/language"
 )
@@ -26,24 +27,24 @@ func TestBuildBrowseItemsExcludesDepsByDefault(t *testing.T) {
 	nonce := time.Now().UnixNano()
 	appKey := fmt.Sprintf("com.github.happy-sdk.browseitemstest.unique.app%d", nonce)
 	depKey := fmt.Sprintf("com.github.some.dependency.unique.dep%d", nonce)
-	if err := i18n.RegisterTranslation(language.English, appKey, "App"); err != nil {
-		t.Fatalf("RegisterTranslation failed: %v", err)
+	if err := i18n.RegisterTranslation(language.English, appKey, "App"); !testutils.NoError(t, err, "RegisterTranslation failed") {
+		t.FailNow()
 	}
-	if err := i18n.RegisterTranslation(language.English, depKey, "Dep"); err != nil {
-		t.Fatalf("RegisterTranslation failed: %v", err)
+	if err := i18n.RegisterTranslation(language.English, depKey, "Dep"); !testutils.NoError(t, err, "RegisterTranslation failed") {
+		t.FailNow()
 	}
 
 	appOnly := buildBrowseItems(sess, false, false, browseSearchByKey, i18n.GetFallbackLanguage())
-	if containsBrowseKey(appOnly, depKey) {
-		t.Error("expected dependency key to be excluded when withDeps is false")
+	if !testutils.Assert(t, !containsBrowseKey(appOnly, depKey), "expected dependency key to be excluded when withDeps is false") {
+		return
 	}
-	if !containsBrowseKey(appOnly, appKey) {
-		t.Error("expected app key to be present when withDeps is false")
+	if !testutils.Assert(t, containsBrowseKey(appOnly, appKey), "expected app key to be present when withDeps is false") {
+		return
 	}
 
 	withDeps := buildBrowseItems(sess, true, false, browseSearchByKey, i18n.GetFallbackLanguage())
-	if !containsBrowseKey(withDeps, depKey) {
-		t.Error("expected dependency key to be present when withDeps is true")
+	if !testutils.Assert(t, containsBrowseKey(withDeps, depKey), "expected dependency key to be present when withDeps is true") {
+		return
 	}
 }
 
@@ -65,8 +66,8 @@ func TestBrowseModelToggleKeysIgnoredWhileFiltering(t *testing.T) {
 	// (see bubbles/v2/list's updateKeybindings), so this test needs at
 	// least one registered translation to actually exercise filter mode.
 	key := fmt.Sprintf("com.github.happy-sdk.browsefiltertest.unique.k%d", time.Now().UnixNano())
-	if err := i18n.RegisterTranslation(language.English, key, "Value"); err != nil {
-		t.Fatalf("RegisterTranslation failed: %v", err)
+	if err := i18n.RegisterTranslation(language.English, key, "Value"); !testutils.NoError(t, err, "RegisterTranslation failed") {
+		t.FailNow()
 	}
 
 	m := newBrowseModel(sess, false)
@@ -75,14 +76,14 @@ func TestBrowseModelToggleKeysIgnoredWhileFiltering(t *testing.T) {
 
 	// Enter filtering mode.
 	newM, _ := m.Update(tea.KeyPressMsg{Text: "/", Code: '/'})
-	if !newM.list.SettingFilter() {
-		t.Fatal("expected '/' to enter filter mode")
+	if !testutils.Assert(t, newM.list.SettingFilter(), "expected '/' to enter filter mode") {
+		t.FailNow()
 	}
 
 	before := newM.withDeps
 	newM, _ = newM.Update(tea.KeyPressMsg{Text: "d", Code: 'd'})
-	if newM.withDeps != before {
-		t.Error("expected 'd' typed while filtering to be treated as filter text, not a toggle")
+	if !testutils.Assert(t, newM.withDeps == before, "expected 'd' typed while filtering to be treated as filter text, not a toggle") {
+		return
 	}
 }
 
@@ -94,11 +95,11 @@ func TestBrowseModelDToggleOutsideFilter(t *testing.T) {
 	m.list.SetSize(80, 20)
 
 	newM, cmd := m.Update(tea.KeyPressMsg{Text: "d", Code: 'd'})
-	if cmd != nil {
-		t.Error("expected no command from toggling deps")
+	if !testutils.Nil(t, cmd, "expected no command from toggling deps") {
+		return
 	}
-	if !newM.withDeps {
-		t.Error("expected 'd' to toggle withDeps on")
+	if !testutils.Assert(t, newM.withDeps, "expected 'd' to toggle withDeps on") {
+		return
 	}
 }
 
@@ -109,8 +110,8 @@ func TestBrowseModelEnterSendsSelectKeyMsg(t *testing.T) {
 
 	nonce := time.Now().UnixNano()
 	key := fmt.Sprintf("com.github.happy-sdk.browseentertest.unique.k%d", nonce)
-	if err := i18n.RegisterTranslation(language.English, key, "Value"); err != nil {
-		t.Fatalf("RegisterTranslation failed: %v", err)
+	if err := i18n.RegisterTranslation(language.English, key, "Value"); !testutils.NoError(t, err, "RegisterTranslation failed") {
+		t.FailNow()
 	}
 
 	m := newBrowseModel(sess, false)
@@ -125,15 +126,15 @@ func TestBrowseModelEnterSendsSelectKeyMsg(t *testing.T) {
 	}
 
 	_, cmd := m.Update(tea.KeyPressMsg{Text: "enter", Code: tea.KeyEnter})
-	if cmd == nil {
-		t.Fatal("expected enter to produce a command")
+	if !testutils.NotNil(t, cmd, "expected enter to produce a command") {
+		t.FailNow()
 	}
 	msg, ok := cmd().(browseSelectKeyMsg)
-	if !ok {
-		t.Fatalf("expected browseSelectKeyMsg, got %T", msg)
+	if !testutils.Assert(t, ok, "expected browseSelectKeyMsg, got %T", msg) {
+		t.FailNow()
 	}
-	if msg.Key != key {
-		t.Errorf("Key = %q, want %q", msg.Key, key)
+	if !testutils.Assert(t, msg.Key == key, "Key = %q, want %q", msg.Key, key) {
+		return
 	}
 }
 
@@ -144,28 +145,28 @@ func TestBrowseModelSToggleSearchMode(t *testing.T) {
 	m := newBrowseModel(sess, false)
 	m.list.SetSize(80, 20)
 
-	if m.searchMode != browseSearchByKey {
-		t.Fatalf("initial searchMode = %v, want browseSearchByKey", m.searchMode)
+	if !testutils.Equal(t, browseSearchByKey, m.searchMode, "initial searchMode = %v, want browseSearchByKey", m.searchMode) {
+		t.FailNow()
 	}
 	keyTitle := m.list.Title
 
 	newM, cmd := m.Update(tea.KeyPressMsg{Text: "s", Code: 's'})
-	if cmd != nil {
-		t.Error("expected no command from toggling search mode")
+	if !testutils.Nil(t, cmd, "expected no command from toggling search mode") {
+		return
 	}
-	if newM.searchMode != browseSearchByContent {
-		t.Error("expected 's' to switch searchMode to browseSearchByContent")
+	if !testutils.Equal(t, browseSearchByContent, newM.searchMode, "expected 's' to switch searchMode to browseSearchByContent") {
+		return
 	}
-	if newM.list.Title == keyTitle {
-		t.Error("expected list.Title to change after switching search mode")
+	if !testutils.Assert(t, newM.list.Title != keyTitle, "expected list.Title to change after switching search mode") {
+		return
 	}
 
 	backM, _ := newM.Update(tea.KeyPressMsg{Text: "s", Code: 's'})
-	if backM.searchMode != browseSearchByKey {
-		t.Error("expected a second 's' to switch searchMode back to browseSearchByKey")
+	if !testutils.Equal(t, browseSearchByKey, backM.searchMode, "expected a second 's' to switch searchMode back to browseSearchByKey") {
+		return
 	}
-	if backM.list.Title != keyTitle {
-		t.Error("expected list.Title to be restored after switching back to key mode")
+	if !testutils.Assert(t, backM.list.Title == keyTitle, "expected list.Title to be restored after switching back to key mode") {
+		return
 	}
 }
 
@@ -175,8 +176,8 @@ func TestBrowseModelSToggleIgnoredWhileFiltering(t *testing.T) {
 	ensureI18nInitialized(t)
 
 	key := fmt.Sprintf("com.github.happy-sdk.browsesearchmodefiltertest.unique.k%d", time.Now().UnixNano())
-	if err := i18n.RegisterTranslation(language.English, key, "Value"); err != nil {
-		t.Fatalf("RegisterTranslation failed: %v", err)
+	if err := i18n.RegisterTranslation(language.English, key, "Value"); !testutils.NoError(t, err, "RegisterTranslation failed") {
+		t.FailNow()
 	}
 
 	m := newBrowseModel(sess, false)
@@ -184,14 +185,14 @@ func TestBrowseModelSToggleIgnoredWhileFiltering(t *testing.T) {
 	m.Invalidate()
 
 	newM, _ := m.Update(tea.KeyPressMsg{Text: "/", Code: '/'})
-	if !newM.list.SettingFilter() {
-		t.Fatal("expected '/' to enter filter mode")
+	if !testutils.Assert(t, newM.list.SettingFilter(), "expected '/' to enter filter mode") {
+		t.FailNow()
 	}
 
 	before := newM.searchMode
 	newM, _ = newM.Update(tea.KeyPressMsg{Text: "s", Code: 's'})
-	if newM.searchMode != before {
-		t.Error("expected 's' typed while filtering to be treated as filter text, not a mode toggle")
+	if !testutils.Assert(t, newM.searchMode == before, "expected 's' typed while filtering to be treated as filter text, not a mode toggle") {
+		return
 	}
 }
 
@@ -202,16 +203,16 @@ func TestBrowseModelCycleContentLangWrapsBothDirections(t *testing.T) {
 
 	nonce := time.Now().UnixNano()
 	key := fmt.Sprintf("com.github.happy-sdk.browsecyclelangtest.unique.k%d", nonce)
-	if err := i18n.RegisterTranslation(language.English, key, "Value"); err != nil {
-		t.Fatalf("RegisterTranslation failed: %v", err)
+	if err := i18n.RegisterTranslation(language.English, key, "Value"); !testutils.NoError(t, err, "RegisterTranslation failed") {
+		t.FailNow()
 	}
-	if err := i18n.RegisterTranslation(language.Estonian, key, "Väärtus"); err != nil {
-		t.Fatalf("RegisterTranslation failed: %v", err)
+	if err := i18n.RegisterTranslation(language.Estonian, key, "Väärtus"); !testutils.NoError(t, err, "RegisterTranslation failed") {
+		t.FailNow()
 	}
 
 	langs := browseContentLanguages()
-	if len(langs) < 2 {
-		t.Fatalf("expected at least 2 registered languages for a meaningful wrap test, got %d (%v)", len(langs), langs)
+	if !testutils.Assert(t, len(langs) >= 2, "expected at least 2 registered languages for a meaningful wrap test, got %d (%v)", len(langs), langs) {
+		t.FailNow()
 	}
 
 	m := newBrowseModel(sess, false)
@@ -220,23 +221,23 @@ func TestBrowseModelCycleContentLangWrapsBothDirections(t *testing.T) {
 	// Cycling backward from the first language should wrap to the last.
 	m.contentLang = langs[0]
 	m.cycleContentLang(-1)
-	if m.contentLang != langs[len(langs)-1] {
-		t.Errorf("cycleContentLang(-1) from first = %v, want wrap to last %v", m.contentLang, langs[len(langs)-1])
+	if !testutils.Assert(t, m.contentLang == langs[len(langs)-1], "cycleContentLang(-1) from first = %v, want wrap to last %v", m.contentLang, langs[len(langs)-1]) {
+		return
 	}
 
 	// Cycling forward from the last language should wrap to the first.
 	m.contentLang = langs[len(langs)-1]
 	m.cycleContentLang(1)
-	if m.contentLang != langs[0] {
-		t.Errorf("cycleContentLang(1) from last = %v, want wrap to first %v", m.contentLang, langs[0])
+	if !testutils.Assert(t, m.contentLang == langs[0], "cycleContentLang(1) from last = %v, want wrap to first %v", m.contentLang, langs[0]) {
+		return
 	}
 
 	// A middle step (not wrapping) should just move by one.
 	if len(langs) >= 3 {
 		m.contentLang = langs[1]
 		m.cycleContentLang(1)
-		if m.contentLang != langs[2] {
-			t.Errorf("cycleContentLang(1) from middle = %v, want %v", m.contentLang, langs[2])
+		if !testutils.Assert(t, m.contentLang == langs[2], "cycleContentLang(1) from middle = %v, want %v", m.contentLang, langs[2]) {
+			return
 		}
 	}
 }
@@ -248,11 +249,11 @@ func TestBrowseModelCycleContentLangKeysOutsideFilter(t *testing.T) {
 
 	nonce := time.Now().UnixNano()
 	key := fmt.Sprintf("com.github.happy-sdk.browsecyclelangkeystest.unique.k%d", nonce)
-	if err := i18n.RegisterTranslation(language.English, key, "Value"); err != nil {
-		t.Fatalf("RegisterTranslation failed: %v", err)
+	if err := i18n.RegisterTranslation(language.English, key, "Value"); !testutils.NoError(t, err, "RegisterTranslation failed") {
+		t.FailNow()
 	}
-	if err := i18n.RegisterTranslation(language.Estonian, key, "Väärtus"); err != nil {
-		t.Fatalf("RegisterTranslation failed: %v", err)
+	if err := i18n.RegisterTranslation(language.Estonian, key, "Väärtus"); !testutils.NoError(t, err, "RegisterTranslation failed") {
+		t.FailNow()
 	}
 
 	m := newBrowseModel(sess, false)
@@ -260,16 +261,16 @@ func TestBrowseModelCycleContentLangKeysOutsideFilter(t *testing.T) {
 	before := m.contentLang
 
 	newM, cmd := m.Update(tea.KeyPressMsg{Text: "]", Code: ']'})
-	if cmd != nil {
-		t.Error("expected no command from cycling contentLang")
+	if !testutils.Nil(t, cmd, "expected no command from cycling contentLang") {
+		return
 	}
-	if newM.contentLang == before {
-		t.Error("expected ']' to change contentLang when at least 2 languages are registered")
+	if !testutils.Assert(t, newM.contentLang != before, "expected ']' to change contentLang when at least 2 languages are registered") {
+		return
 	}
 
 	backM, _ := newM.Update(tea.KeyPressMsg{Text: "[", Code: '['})
-	if backM.contentLang != before {
-		t.Errorf("expected '[' to undo the ']' cycle: got %v, want %v", backM.contentLang, before)
+	if !testutils.Assert(t, backM.contentLang == before, "expected '[' to undo the ']' cycle: got %v, want %v", backM.contentLang, before) {
+		return
 	}
 }
 
@@ -282,14 +283,14 @@ func TestBuildBrowseItemsContentModeUsesRawTranslationText(t *testing.T) {
 	withEstonian := fmt.Sprintf("com.github.happy-sdk.browsecontentmodetest.unique.with%d", nonce)
 	withoutEstonian := fmt.Sprintf("com.github.happy-sdk.browsecontentmodetest.unique.without%d", nonce)
 
-	if err := i18n.RegisterTranslation(language.English, withEstonian, "Hello"); err != nil {
-		t.Fatalf("RegisterTranslation failed: %v", err)
+	if err := i18n.RegisterTranslation(language.English, withEstonian, "Hello"); !testutils.NoError(t, err, "RegisterTranslation failed") {
+		t.FailNow()
 	}
-	if err := i18n.RegisterTranslation(language.Estonian, withEstonian, "Tere"); err != nil {
-		t.Fatalf("RegisterTranslation failed: %v", err)
+	if err := i18n.RegisterTranslation(language.Estonian, withEstonian, "Tere"); !testutils.NoError(t, err, "RegisterTranslation failed") {
+		t.FailNow()
 	}
-	if err := i18n.RegisterTranslation(language.English, withoutEstonian, "Goodbye"); err != nil {
-		t.Fatalf("RegisterTranslation failed: %v", err)
+	if err := i18n.RegisterTranslation(language.English, withoutEstonian, "Goodbye"); !testutils.NoError(t, err, "RegisterTranslation failed") {
+		t.FailNow()
 	}
 
 	items := buildBrowseItems(sess, false, false, browseSearchByContent, language.Estonian)
@@ -303,27 +304,27 @@ func TestBuildBrowseItemsContentModeUsesRawTranslationText(t *testing.T) {
 		switch bi.key {
 		case withEstonian:
 			found = true
-			if bi.FilterValue() != "Tere" {
-				t.Errorf("FilterValue() = %q, want the raw registered text %q", bi.FilterValue(), "Tere")
+			if !testutils.Equal(t, "Tere", bi.FilterValue(), "FilterValue() = %q, want the raw registered text %q", bi.FilterValue(), "Tere") {
+				return
 			}
-			if strings.Contains(bi.FilterValue(), "MISSING") {
-				t.Errorf("FilterValue() contains rendered-missing-arg noise: %q", bi.FilterValue())
+			if !testutils.Assert(t, !strings.Contains(bi.FilterValue(), "MISSING"), "FilterValue() contains rendered-missing-arg noise: %q", bi.FilterValue()) {
+				return
 			}
 		case withoutEstonian:
 			foundWithout = true
-			if bi.FilterValue() != "" {
-				t.Errorf("FilterValue() for a key with no Estonian translation = %q, want empty", bi.FilterValue())
+			if !testutils.Equal(t, "", bi.FilterValue(), "FilterValue() for a key with no Estonian translation = %q, want empty", bi.FilterValue()) {
+				return
 			}
-			if !strings.Contains(bi.Description(), "no translation for") {
-				t.Errorf("Description() = %q, want a no-translation placeholder", bi.Description())
+			if !testutils.Assert(t, strings.Contains(bi.Description(), "no translation for"), "Description() = %q, want a no-translation placeholder", bi.Description()) {
+				return
 			}
 		}
 	}
-	if !found {
-		t.Fatal("expected the Estonian-translated key to be present in content-mode items")
+	if !testutils.Assert(t, found, "expected the Estonian-translated key to be present in content-mode items") {
+		t.FailNow()
 	}
-	if !foundWithout {
-		t.Fatal("expected the key with no Estonian translation to still be LISTED in content-mode items, not hidden")
+	if !testutils.Assert(t, foundWithout, "expected the key with no Estonian translation to still be LISTED in content-mode items, not hidden") {
+		t.FailNow()
 	}
 }
 
@@ -331,20 +332,20 @@ func TestDescribeContentPreviewTruncatesLongContent(t *testing.T) {
 	long := strings.Repeat("a", browseContentPreviewRunes+10)
 	preview := describeContentPreview(long, language.English)
 	runes := []rune(preview)
-	if len(runes) != browseContentPreviewRunes+1 {
-		t.Fatalf("preview length = %d, want %d (truncated text + ellipsis)", len(runes), browseContentPreviewRunes+1)
+	if !testutils.Assert(t, len(runes) == browseContentPreviewRunes+1, "preview length = %d, want %d (truncated text + ellipsis)", len(runes), browseContentPreviewRunes+1) {
+		t.FailNow()
 	}
-	if runes[len(runes)-1] != '…' {
-		t.Errorf("expected preview to end with an ellipsis, got %q", preview)
+	if !testutils.Equal(t, '…', runes[len(runes)-1], "expected preview to end with an ellipsis, got %q", preview) {
+		return
 	}
 
 	short := "short text"
-	if describeContentPreview(short, language.English) != short {
-		t.Error("expected short content to be returned unchanged, without truncation")
+	if !testutils.Assert(t, describeContentPreview(short, language.English) == short, "expected short content to be returned unchanged, without truncation") {
+		return
 	}
 
-	if got := describeContentPreview("", language.Estonian); got != "(no translation for et)" {
-		t.Errorf("describeContentPreview(\"\", et) = %q, want %q", got, "(no translation for et)")
+	if got := describeContentPreview("", language.Estonian); !testutils.Equal(t, "(no translation for et)", got, "describeContentPreview(\"\", et) = %q, want %q", got, "(no translation for et)") {
+		return
 	}
 }
 
@@ -354,10 +355,10 @@ func TestBrowseModelWindowSizeMsg(t *testing.T) {
 
 	m := newBrowseModel(sess, false)
 	newM, cmd := m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	if cmd != nil {
-		t.Error("expected no command from a resize")
+	if !testutils.Nil(t, cmd, "expected no command from a resize") {
+		return
 	}
-	if newM.list.Width() != 100 {
-		t.Errorf("list width = %d, want 100", newM.list.Width())
+	if !testutils.Equal(t, 100, newM.list.Width(), "list width = %d, want 100", newM.list.Width()) {
+		return
 	}
 }

@@ -18,14 +18,14 @@ func TestLoadL10nFileConfigNoFile(t *testing.T) {
 	dir := t.TempDir()
 
 	cnf, err := loadL10nFileConfig(dir)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
-	if cnf.isUnified() {
-		t.Error("expected per-lang layout by default")
+	if !testutils.Assert(t, !cnf.isUnified(), "expected per-lang layout by default") {
+		return
 	}
-	if got := cnf.filenamePattern(); got != defaultPerLangFilenamePattern {
-		t.Errorf("filenamePattern() = %q, want %q", got, defaultPerLangFilenamePattern)
+	if got := cnf.filenamePattern(); !testutils.Equal(t, defaultPerLangFilenamePattern, got, "filenamePattern() = %q, want %q", got, defaultPerLangFilenamePattern) {
+		return
 	}
 }
 
@@ -41,11 +41,11 @@ linter:
 `)
 
 	cnf, err := loadL10nFileConfig(dir)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
-	if cnf.isUnified() {
-		t.Error("expected per-lang layout when l10n: key is absent")
+	if !testutils.Assert(t, !cnf.isUnified(), "expected per-lang layout when l10n: key is absent") {
+		return
 	}
 }
 
@@ -60,19 +60,21 @@ l10n:
 `)
 
 	cnf, err := loadL10nFileConfig(dir)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
-	if !cnf.isUnified() {
-		t.Error("expected unified layout")
+	if !testutils.Assert(t, cnf.isUnified(), "expected unified layout") {
+		return
 	}
-	if got := cnf.filenamePattern(); got != defaultUnifiedFilename {
-		t.Errorf("filenamePattern() = %q, want %q", got, defaultUnifiedFilename)
+	if got := cnf.filenamePattern(); !testutils.Equal(t, defaultUnifiedFilename, got, "filenamePattern() = %q, want %q", got, defaultUnifiedFilename) {
+		return
 	}
 	want := filepath.Join(dir, "l10n", defaultUnifiedFilename)
-	if got, err := cnf.appFilePath(filepath.Join(dir, "l10n"), language.German); err != nil || got != want {
-		t.Errorf("appFilePath() = %q, want %q", got, want)
+	got, err := cnf.appFilePath(filepath.Join(dir, "l10n"), language.German)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
+	testutils.Equal(t, want, got, "appFilePath()")
 }
 
 func TestLoadL10nFileConfigCustomFilename(t *testing.T) {
@@ -84,27 +86,31 @@ l10n:
 `)
 
 	cnf, err := loadL10nFileConfig(dir)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	want := filepath.Join(dir, "l10n", "app.et.strings.json")
-	if got, err := cnf.appFilePath(filepath.Join(dir, "l10n"), language.Estonian); err != nil || got != want {
-		t.Errorf("appFilePath() = %q, want %q", got, want)
+	got, err := cnf.appFilePath(filepath.Join(dir, "l10n"), language.Estonian)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
+	testutils.Equal(t, want, got, "appFilePath()")
 }
 
 func TestAppFilePathPerLangDefault(t *testing.T) {
 	cnf := defaultL10nFileConfig()
 	want := filepath.Join("l10n", "fr.json")
-	if got, err := cnf.appFilePath("l10n", language.French); err != nil || got != want {
-		t.Errorf("appFilePath() = %q, want %q", got, want)
+	got, err := cnf.appFilePath("l10n", language.French)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
+	testutils.Equal(t, want, got, "appFilePath()")
 }
 
 func writeHappyYAML(t *testing.T, dir, content string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, ".happy.yaml"), []byte(content), 0644); err != nil {
-		t.Fatalf("failed to write .happy.yaml: %v", err)
+	if err := os.WriteFile(filepath.Join(dir, ".happy.yaml"), []byte(content), 0644); !testutils.NoError(t, err, "failed to write .happy.yaml") {
+		t.FailNow()
 	}
 }
 
