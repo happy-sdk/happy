@@ -70,3 +70,10 @@ func TestRegisterAddsSection(t *testing.T) {
 	_, err = workspace.New(workspace.Config{ProjectExtensions: []wsfile.Extension{ProjectSection{}}})
 	testutils.NoError(t, err)
 }
+
+func TestProjectExtension(t *testing.T) {
+	ext := ProjectExtension()
+	testutils.Equal(t, "l10n", ext.Key())
+	_, err := workspace.New(workspace.Config{ProjectExtensions: []wsfile.Extension{ext}})
+	testutils.NoError(t, err)
+}

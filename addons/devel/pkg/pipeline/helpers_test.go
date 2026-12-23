@@ -59,6 +59,11 @@ func configProfile(t *testing.T, prefs map[string]string) (*settings.Profile, er
 	if !testutils.NoError(t, err) {
 		t.FailNow()
 	}
+	for _, ext := range ProjectExtensions("") {
+		if !testutils.NoError(t, bp.Extend(ext.Key(), ext)) {
+			t.FailNow()
+		}
+	}
 	schema, err := bp.Schema("project", ConfigVersion)
 	if !testutils.NoError(t, err) {
 		t.FailNow()

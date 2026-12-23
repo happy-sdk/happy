@@ -59,7 +59,7 @@ const projectsKeyPrefix = projects.DefaultKeyPrefix
 
 // projectCoreKeys are the top-level keys of the project file that belong to
 // the workspace addon. An extension cannot take one.
-var projectCoreKeys = []string{"version", "ignore", "agent", "git"}
+var projectCoreKeys = project.CoreKeys
 
 // Addon is the workspace addon before it is registered. Create it with New;
 // New reports every conflict between names and extensions, before any file is

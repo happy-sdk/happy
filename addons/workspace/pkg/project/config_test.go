@@ -5,9 +5,6 @@
 package project
 
 import (
-	"os"
-	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
@@ -78,87 +75,4 @@ func TestAgentConfigCanBeDisabled(t *testing.T) {
 func TestConfigRejectsUnknownKey(t *testing.T) {
 	_, err := configProfile(t, map[string]string{"agent.mcp.tools": "[]"})
 	testutils.Error(t, err, "an unknown key must fail the whole profile")
-}
-
-// happyctl release --skip-lint/--skip-tests override these at runtime on a
-// config that already set them from .happy.yaml; without mutation:"mutable"
-// Set failed with "setting can only be set once".
-func TestLinterAndTestsEnabledMutableAfterLoad(t *testing.T) {
-	for _, key := range []string{"linter.enabled", "tests.enabled"} {
-		t.Run(key, func(t *testing.T) {
-			profile, err := configProfile(t, map[string]string{key: "true"})
-			testutils.NoError(t, err)
-			testutils.Equal(t, true, profile.Get(key).Value().Bool())
-
-			testutils.NoError(t, profile.Set(key, false))
-			testutils.Equal(t, false, profile.Get(key).Value().Bool())
-		})
-	}
-}
-
-// fakeGolangCILint puts an executable named golangci-lint alone on PATH and
-// returns the directory it is in.
-func fakeGolangCILint(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	name := "golangci-lint"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	if !testutils.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"), 0o755)) {
-		t.FailNow()
-	}
-	t.Setenv("PATH", dir)
-	return dir
-}
-
-func TestLinterEnabledWhenGolangCILintOnPath(t *testing.T) {
-	fakeGolangCILint(t)
-	t.Setenv("GITHUB_WORKSPACE", "")
-	_ = os.Unsetenv("GITHUB_WORKSPACE")
-
-	profile, err := configProfile(t, nil)
-	if !testutils.NoError(t, err) {
-		return
-	}
-	testutils.Equal(t, true, profile.Get("linter.golangci-lint.enabled").Value().Bool())
-	testutils.Equal(t, true, profile.Get("linter.enabled").Value().Bool(),
-		"detecting golangci-lint must enable the linter")
-}
-
-func TestLinterExplicitDisableWinsOverDetection(t *testing.T) {
-	fakeGolangCILint(t)
-
-	profile, err := configProfile(t, map[string]string{"linter.enabled": "false"})
-	if !testutils.NoError(t, err) {
-		return
-	}
-	testutils.Equal(t, false, profile.Get("linter.enabled").Value().Bool())
-}
-
-func TestLinterDisabledWithoutGolangCILint(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
-	t.Setenv("GITHUB_WORKSPACE", "")
-	_ = os.Unsetenv("GITHUB_WORKSPACE")
-
-	profile, err := configProfile(t, nil)
-	if !testutils.NoError(t, err) {
-		return
-	}
-	testutils.Equal(t, false, profile.Get("linter.enabled").Value().Bool())
-}
-
-// addons/l10n reads l10n.layout and l10n.filename from the same .happy.yaml;
-// the strict project schema must know them or every happyctl command fails
-// with "preferences provided key(l10n.layout) not found".
-func TestL10nConfigAcceptsAddonKeys(t *testing.T) {
-	profile, err := configProfile(t, map[string]string{
-		"l10n.layout":   "per-lang",
-		"l10n.filename": "{lang}.json",
-	})
-	if !testutils.NoError(t, err) {
-		return
-	}
-	testutils.Equal(t, "per-lang", profile.Get("l10n.layout").String())
-	testutils.Equal(t, "{lang}.json", profile.Get("l10n.filename").String())
 }

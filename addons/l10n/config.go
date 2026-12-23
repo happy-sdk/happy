@@ -92,6 +92,11 @@ func (s ProjectSection) Blueprint() (*settings.Blueprint, error) {
 	return settings.New(s)
 }
 
+// ProjectExtension returns the "l10n:" section of the project file, to pass in
+// workspace.Config.ProjectExtensions. A binary that does not pass it refuses
+// the key as unknown.
+func ProjectExtension() wsfile.Extension { return ProjectSection{} }
+
 // Register adds the section to the project file of w, the same way a binary
 // does with workspace.Config.ProjectExtensions. Call it before the
 // application runs.

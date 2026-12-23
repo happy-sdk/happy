@@ -177,10 +177,15 @@ profile is built from it as the `project` source over the schema defaults. Two c
    ```
    settings: profile: unknown key "agent.mcp.enabled" (known: enabled, instructions, mcp, skills)
    ```
-   Never add a key without adding the corresponding field to `project.Config`
-   first. `Project.loadConfig` (`addons/workspace/pkg/project/open.go`) is where it fails.
+   Never add a key without declaring it first: `version`, `ignore`, `agent` and `git` are
+   fields of `project.Config` (`addons/workspace/pkg/project/config.go`); `releaser`,
+   `linter`, `tests`, `changelog` and `deps` are extension structs in
+   `addons/devel/pkg/pipeline/config.go`; `l10n` is `l10n.ProjectExtension()`. Extensions
+   are registered through `workspace.Config.ProjectExtensions` and an app without one
+   refuses its key. `Project.loadConfig` (`addons/workspace/pkg/project/open.go`) is where
+   it fails.
 2. **The tree is not flattened.** Nested groups are keys of the schema, and a list of
-   objects is a `settings.List[T]` field of `project.Config`. `T` is a struct of settings
+   objects is a `settings.List[T]` field of `project.Config` or of an extension struct. `T` is a struct of settings
    types with one field tagged `id:"true"`, which identifies an item; `merge:"union"` on a
    list of plain values merges sources by union instead of replacing. For example:
    ```go
@@ -198,7 +203,7 @@ profile is built from it as the `project` source over the schema defaults. Two c
    wrong type inside an item is an error naming the key. Merging two sources matches items
    by the `id` field and merges each object per field. `config add` and `config remove`
    change items, `key[id].field` addresses one. Until a field of that kind is declared in
-   `project.Config`, a list of objects in `.happy.yaml` is a wrong-type error naming the
+   `project.Config` or an extension, a list of objects in `.happy.yaml` is a wrong-type error naming the
    key. See the `pkg/settings` package documentation for the full model. Structured
    configuration that is not part of the project schema belongs in its own file under
    `.happy/`, referenced by a path setting.

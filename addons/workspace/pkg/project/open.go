@@ -8,8 +8,11 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"reflect"
+	"slices"
 	"sync"
 
+	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
 	"github.com/happy-sdk/happy/lib/scm/gitutils"
 	"github.com/happy-sdk/happy/pkg/settings"
 	"github.com/happy-sdk/happy/pkg/version"
@@ -32,6 +35,10 @@ var (
 	ErrOpeningProject = fmt.Errorf("%w: opening project", Error)
 )
 
+// CoreKeys are the top-level keys of the project file that the workspace
+// addon owns. An extension cannot take one.
+var CoreKeys = []string{"version", "ignore", "agent", "git"}
+
 // Options says how Open finds and reads a project. The zero value is the
 // default project file name, no extra detector and the default meta
 // directory.
@@ -42,6 +49,13 @@ type Options struct {
 	// agent files and of the release output directory live in. Empty means
 	// DefaultMetaDir.
 	MetaDir string
+	// Extensions are the sections of the project file besides the core ones
+	// (version, ignore, agent, git). A key that is neither a core key nor
+	// the key of an extension is refused with the "unknown key" error. Each
+	// Open works on its own copy of an extension. Check the set with
+	// wsfile.NewRegistry first: Open does not report a conflict with a core
+	// key other than by refusing to open the project.
+	Extensions []wsfile.Extension
 }
 
 // Project is an opened project: its directory and its configuration.
@@ -74,7 +88,7 @@ func Open(sess *session.Context, dir string, opts ...Options) (*Project, error) 
 
 	prj := &Project{dir: dirInfo}
 
-	if err := prj.loadConfig(sess, opt.metaDir()); err != nil {
+	if err := prj.loadConfig(sess, opt.metaDir(), opt.Extensions); err != nil {
 		return nil, err
 	}
 	return prj, nil
@@ -108,7 +122,7 @@ func (prj *Project) Dir() DirInfo {
 	return prj.dir
 }
 
-func (prj *Project) loadConfig(sess *session.Context, metaDir string) (err error) {
+func (prj *Project) loadConfig(sess *session.Context, metaDir string, exts []wsfile.Extension) (err error) {
 	cnf := &Config{metaDir: metaDir}
 
 	if prj.dir.HasGit {
@@ -121,6 +135,21 @@ func (prj *Project) loadConfig(sess *session.Context, metaDir string) (err error
 	cnfBp, err := cnf.Blueprint()
 	if err != nil {
 		return err
+	}
+
+	for _, ext := range exts {
+		// Extend refuses a key that is a group but not one that is a plain
+		// setting such as "version", so the core keys are checked here.
+		if slices.Contains(CoreKeys, ext.Key()) {
+			return fmt.Errorf("%w: key %q is a key of the project file itself", wsfile.ErrExtension, ext.Key())
+		}
+		cp, err := copyExtension(ext)
+		if err != nil {
+			return err
+		}
+		if err := cnfBp.Extend(ext.Key(), cp); err != nil {
+			return fmt.Errorf("%w: project file section %q: %w", wsfile.ErrExtension, ext.Key(), err)
+		}
 	}
 
 	cnfSchema, err := cnfBp.Schema("project", ConfigVersion)
@@ -168,6 +197,22 @@ func (prj *Project) loadConfig(sess *session.Context, metaDir string) (err error
 
 	prj.cnf = cnfProfile
 	return nil
+}
+
+// copyExtension returns a shallow copy of ext, so that one Open does not
+// change the defaults another one starts from.
+func copyExtension(ext wsfile.Extension) (wsfile.Extension, error) {
+	rv := reflect.ValueOf(ext)
+	switch {
+	case !rv.IsValid():
+	case rv.Kind() == reflect.Struct:
+		return ext, nil // already a copy
+	case rv.Kind() == reflect.Pointer && !rv.IsNil() && rv.Elem().Kind() == reflect.Struct:
+		cp := reflect.New(rv.Type().Elem())
+		cp.Elem().Set(rv.Elem())
+		return cp.Interface().(wsfile.Extension), nil
+	}
+	return nil, fmt.Errorf("%w: extension %T is not a struct or a non-nil pointer to one", wsfile.ErrExtension, ext)
 }
 
 // checkConfigVersion requires the file to name the schema version it was

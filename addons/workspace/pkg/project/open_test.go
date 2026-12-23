@@ -5,7 +5,6 @@
 package project
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -96,8 +95,7 @@ func TestOpenBrokenConfigNamesTheKey(t *testing.T) {
 	for name, tt := range map[string]struct{ content, key string }{
 		"unknown key":        {"version: \"v1.0.0\"\nagent:\n  nope: x\n", "agent.nope"},
 		"unknown top key":    {"version: \"v1.0.0\"\nno_such: 1\n", "no_such"},
-		"wrong type":         {"version: \"v1.0.0\"\ndeps:\n  go:\n    latest:\n      - a: b\n", "deps.go.latest"},
-		"version is missing": {"tests:\n  enabled: true\n", "version"},
+		"version is missing": {"ignore:\n  - x\n", "version"},
 		"version not string": {"version: [1]\n", "version"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -112,38 +110,6 @@ func TestOpenBrokenConfigNamesTheKey(t *testing.T) {
 	}
 }
 
-func TestOpenRepositoryProjectFile(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".happy.yaml"))
-	if !testutils.NoError(t, err) {
-		return
-	}
-	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, ".happy.yaml"), string(data))
-
-	prj, err := Open(testSession(t), dir)
-	if !testutils.NoError(t, err) {
-		return
-	}
-	cnf := prj.Config()
-	if !testutils.Assert(t, cnf != nil, "Config must be loaded") {
-		return
-	}
-
-	testutils.Equal(t, "pkg/logging/internal/bench", strings.Join(cnf.Get("ignore").Value().Fields(), ","))
-	testutils.Equal(t, strings.Join([]string{
-		"charm.land/bubbles/v2",
-		"charm.land/bubbletea/v2",
-		"charm.land/lipgloss/v2",
-		"github.com/fsnotify/fsnotify",
-		"codeberg.org/go-pdf/fpdf",
-		"github.com/go-git/go-git/v6",
-	}, ","), strings.Join(cnf.Get("deps.go.latest").Value().Fields(), ","))
-	testutils.Equal(t, "The Happy Authors", cnf.Get("git.author.name").String())
-	testutils.Equal(t, "hello@happy-sdk.dev", cnf.Get("git.author.email").String())
-	testutils.Equal(t, "main", cnf.Get("git.branch").String())
-	testutils.Equal(t, ".happy/build", cnf.Get("releaser.dist").String())
-}
-
 func TestOpenConfigVersion(t *testing.T) {
 	sess := testSession(t)
 	for name, tt := range map[string]struct {
@@ -155,7 +121,7 @@ func TestOpenConfigVersion(t *testing.T) {
 		"unquoted number": {"version: 1\n", false},
 		"newer patch":     {"version: \"v1.0.1\"\n", false},
 		"newer major":     {"version: \"v2.0.0\"\n", false},
-		"missing version": {"tests:\n  enabled: true\n", false},
+		"missing version": {"ignore:\n  - x\n", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -190,7 +156,6 @@ func TestOpenMetaDirProducesDefaults(t *testing.T) {
 			testutils.Equal(t, tt.dir+"/AGENTS.md", cnf.Get("agent.instructions").String())
 			testutils.Equal(t, tt.dir+"/skills", cnf.Get("agent.skills").String())
 			testutils.Equal(t, tt.dir+"/mcp.yaml", cnf.Get("agent.mcp").String())
-			testutils.Equal(t, tt.dir+"/build", cnf.Get("releaser.dist").String())
 		})
 	}
 }

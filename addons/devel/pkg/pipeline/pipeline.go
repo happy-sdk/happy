@@ -44,11 +44,15 @@ type Project struct {
 }
 
 // Open opens the project at dir. Without Options it detects projects the way
-// devel does: DefaultFinder.
+// devel does (DefaultFinder) and reads the sections of devel
+// (ProjectExtensions). Options that name no extensions get those as well.
 func Open(sess *session.Context, dir string, opts ...project.Options) (*Project, error) {
 	opt := project.Options{Finder: DefaultFinder()}
 	if len(opts) > 0 {
 		opt = opts[len(opts)-1]
+	}
+	if opt.Extensions == nil {
+		opt.Extensions = ProjectExtensions(opt.MetaDir)
 	}
 	core, err := project.Open(sess, dir, opt)
 	if err != nil {
