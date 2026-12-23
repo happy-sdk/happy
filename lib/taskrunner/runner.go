@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"slices"
@@ -152,6 +153,8 @@ func (tr *Runner) AddD(dep TaskID, name string, action Action) TaskID {
 }
 
 // Run executes all tasks and blocks until they complete or the user quits.
+// When the user quits, no further task is started, but an action already
+// running cannot be cancelled: Run waits for it to return before it does.
 //
 // While Run is active os.Stdout is redirected: lines written to it are shown
 // above the progress display. Use Executor.Stdout or Executor.Println inside
@@ -203,10 +206,23 @@ func (tr *Runner) Run() error {
 	go tr.captureOutput(pr)
 
 	// Start task execution goroutine
-	go tr.executeTasks(originalStdout)
+	executed := make(chan struct{})
+	go func() {
+		defer close(executed)
+		tr.executeTasks(originalStdout)
+	}()
 
 	// Run the program
 	fm, err := tr.program.Run()
+
+	// The program has quit, normally or not. An action cannot be cancelled:
+	// stop starting new tasks and wait for the one in flight, so nothing
+	// runs after Run returns.
+	done()
+	// captureOutput stops reading on done: keep draining the pipe so an
+	// action that is still writing cannot block on a full pipe.
+	go func() { _, _ = io.Copy(io.Discard, pr) }()
+	<-executed
 
 	if err != nil {
 		return err

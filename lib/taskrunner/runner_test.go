@@ -499,6 +499,26 @@ func TestRunnerRunInterrupted(t *testing.T) {
 	testutils.Assert(t, !laterRan.Load(), "task started after the run was interrupted")
 }
 
+func TestRunnerRunWaitsForInFlightAction(t *testing.T) {
+	withHeadlessNewProgram(t)
+	tr := New("root")
+	var finished atomic.Bool
+	tr.Add("slow", func(ex *Executor) (res Result) {
+		ex.program.Send(tea.KeyPressMsg{Code: 'q', Text: "q"})
+		time.Sleep(300 * time.Millisecond)
+		finished.Store(true)
+		return Success("ok")
+	})
+
+	err := tr.Run()
+	testutils.Assert(t, errors.Is(err, ErrInterrupted), "expected ErrInterrupted, got %v", err)
+	testutils.Assert(t, finished.Load(), "Run returned while the action was still running")
+
+	// A second Run right after must not race with the first one.
+	err = tr.Run()
+	testutils.Assert(t, errors.Is(err, ErrInterrupted), "expected ErrInterrupted, got %v", err)
+}
+
 func TestRunnerSkipsSubtasksOfFailedOrSkippedParent(t *testing.T) {
 	for name, tc := range map[string]struct {
 		parent  func() Result

@@ -47,7 +47,7 @@ func main() {
   the renderer is disabled without an output terminal.
 - A nil action, or one that panics, becomes a `Failure` result.
 - `Run` returns an error wrapping `ErrCompletedWithFailures` if any task
-  failed, and `ErrInterrupted` if the user quit early.
+  failed, and `ErrInterrupted` if the user quit early. When the user quits, no new task starts and `Run` waits for the action in flight before it returns.
 - `Run` may be called again: each call runs every task anew and starts with no
   failures or durations from earlier calls.
 - A task depending (`AddD`, `SubtaskD`) on a failed or skipped task is skipped.
