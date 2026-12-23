@@ -21,11 +21,11 @@ var finder = Finder{Detector: goutils.DependsOnHappy}
 
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
+	if err := os.WriteFile(path, []byte(content), 0o600); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 }
 

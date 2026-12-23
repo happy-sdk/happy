@@ -33,8 +33,8 @@ func TestCheckEmptyDir(t *testing.T) {
 
 	dir := t.TempDir()
 	for _, n := range []string{".a", "b", "c", "d", "e", "f", "g"} {
-		if err := os.WriteFile(filepath.Join(dir, n), nil, 0o600); err != nil {
-			t.Fatal(err)
+		if err := os.WriteFile(filepath.Join(dir, n), nil, 0o600); !testutils.NoError(t, err) {
+			t.FailNow()
 		}
 	}
 	err := checkEmptyDir(dir)

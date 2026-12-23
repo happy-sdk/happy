@@ -137,7 +137,8 @@ func TestCreateIterator(t *testing.T) {
 	testutils.Assert(t, slices.Equal(got, []int{1, 2}), "break must stop iteration, got %v", got)
 
 	for range createIterator[int](nil) {
-		t.Fatal("nil slice must yield nothing")
+		testutils.Assert(t, false, "nil slice must yield nothing")
+		t.FailNow()
 	}
 }
 

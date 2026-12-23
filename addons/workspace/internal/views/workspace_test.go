@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 func key(s string) tea.KeyPressMsg {
@@ -56,12 +58,8 @@ func TestWizardSeedsFromFlags(t *testing.T) {
 	}
 	m := NewWorkspaceWizard(seed)
 
-	if got := m.inputs[0].Value(); got != "/tmp/ws" {
-		t.Errorf("root input = %q, want the seeded value", got)
-	}
-	if got := m.inputs[1].Value(); got != "acme" {
-		t.Errorf("org input = %q, want the seeded value", got)
-	}
+	testutils.Equal(t, "/tmp/ws", m.inputs[0].Value(), "root input, want the seeded value")
+	testutils.Equal(t, "acme", m.inputs[1].Value(), "org input, want the seeded value")
 }
 
 func TestWizardSubmitCollectsAnswers(t *testing.T) {
@@ -75,30 +73,26 @@ func TestWizardSubmitCollectsAnswers(t *testing.T) {
 		Clone:    true,
 	}))
 
-	if m.Cancelled {
-		t.Fatal("submitting must not report cancellation")
+	if !testutils.Assert(t, !m.Cancelled, "submitting must not report cancellation") {
+		t.FailNow()
 	}
-	if !m.done {
-		t.Fatal("expected the wizard to finish")
+	if !testutils.Assert(t, m.done, "expected the wizard to finish") {
+		t.FailNow()
 	}
-	if m.Answers.Org != "acme" || m.Answers.Repos != "alpha,beta" {
-		t.Fatalf("answers not collected: %+v", m.Answers)
+	if !testutils.Assert(t, m.Answers.Org == "acme" && m.Answers.Repos == "alpha,beta", "answers not collected: %+v", m.Answers) {
+		t.FailNow()
 	}
-	if !m.Answers.Clone {
-		t.Error("clone answer lost; y must round-trip through the boolean field")
-	}
+	testutils.Assert(t, m.Answers.Clone, "clone answer lost; y must round-trip through the boolean field")
 }
 
 // Abandoning the wizard must not be mistaken for accepting the defaults.
 func TestWizardCancel(t *testing.T) {
 	m := send(NewWorkspaceWizard(WorkspaceAnswers{Root: "/tmp/ws", ReposDir: "src"}), "esc")
 
-	if !m.Cancelled {
-		t.Fatal("esc must cancel")
+	if !testutils.Assert(t, m.Cancelled, "esc must cancel") {
+		t.FailNow()
 	}
-	if !m.done {
-		t.Fatal("cancelling must end the program")
-	}
+	testutils.Assert(t, m.done, "cancelling must end the program")
 }
 
 // Validation runs on submit and keeps the user's other answers, so a mistake
@@ -133,12 +127,10 @@ func TestWizardValidation(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			m := submit(NewWorkspaceWizard(tt.answers))
 
-			if m.done {
-				t.Fatal("an invalid form must not complete")
+			if !testutils.Assert(t, !m.done, "an invalid form must not complete") {
+				t.FailNow()
 			}
-			if !strings.Contains(m.err, tt.want) {
-				t.Fatalf("error %q does not mention %q", m.err, tt.want)
-			}
+			testutils.Assert(t, strings.Contains(m.err, tt.want), "error %q does not mention %q", m.err, tt.want)
 		})
 	}
 }
@@ -152,9 +144,7 @@ func TestWizardFocusWraps(t *testing.T) {
 	for i := 0; i <= last; i++ {
 		keys = append(keys, "tab")
 	}
-	if got := send(m, keys...).focus; got != 0 {
-		t.Fatalf("focus = %d after wrapping, want 0", got)
-	}
+	testutils.Equal(t, 0, send(m, keys...).focus, "focus after wrapping")
 }
 
 // The last field is a decision, and a typo in it should be corrected rather
@@ -164,10 +154,8 @@ func TestWizardRejectsNonBooleanAnswer(t *testing.T) {
 	m.inputs[len(m.fields)-1].SetValue("maybe")
 
 	m = submit(m)
-	if m.done {
-		t.Fatal("an unparseable y/n answer must not complete the form")
+	if !testutils.Assert(t, !m.done, "an unparseable y/n answer must not complete the form") {
+		t.FailNow()
 	}
-	if !strings.Contains(m.err, "answer y or n") {
-		t.Fatalf("error %q does not explain the expected answer", m.err)
-	}
+	testutils.Assert(t, strings.Contains(m.err, "answer y or n"), "error %q does not explain the expected answer", m.err)
 }

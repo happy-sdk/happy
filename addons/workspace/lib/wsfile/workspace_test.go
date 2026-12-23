@@ -16,11 +16,11 @@ import (
 
 func write(t *testing.T, path, content string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
+	if err := os.WriteFile(path, []byte(content), 0o600); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 }
 
@@ -142,8 +142,8 @@ func TestLoadRejectsBadConfig(t *testing.T) {
 func TestFindAscends(t *testing.T) {
 	root := marked(t, "version: \"1\"\n")
 	deep := filepath.Join(root, "src", "repo", "pkg", "deep")
-	if err := os.MkdirAll(deep, 0o755); err != nil {
-		t.Fatal(err)
+	if err := os.MkdirAll(deep, 0o755); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 
 	ws, err := Find(deep)
@@ -154,8 +154,8 @@ func TestFindAscends(t *testing.T) {
 func TestFindSkipsNonRegularMarker(t *testing.T) {
 	root := marked(t, "version: \"1\"\n")
 	inner := filepath.Join(root, "inner")
-	if err := os.MkdirAll(filepath.Join(inner, DefaultMarker), 0o755); err != nil {
-		t.Fatal(err)
+	if err := os.MkdirAll(filepath.Join(inner, DefaultMarker), 0o755); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 
 	ws, err := Find(inner)
@@ -240,8 +240,8 @@ repos:
 	write(t, filepath.Join(src, "declared", ".git", "HEAD"), "ref: refs/heads/main\n")
 	write(t, filepath.Join(src, "org", ".git", "HEAD"), "ref: refs/heads/main\n")
 	write(t, filepath.Join(src, "undeclared", ".git", "HEAD"), "ref: refs/heads/main\n")
-	if err := os.MkdirAll(filepath.Join(src, "notes"), 0o755); err != nil {
-		t.Fatal(err)
+	if err := os.MkdirAll(filepath.Join(src, "notes"), 0o755); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 
 	ws, err := Load(root)
@@ -586,8 +586,8 @@ repos:
   - name: dangling
 `)
 	src := filepath.Join(root, "src")
-	if err := os.MkdirAll(src, 0o755); err != nil {
-		t.Fatal(err)
+	if err := os.MkdirAll(src, 0o755); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	other := t.TempDir()
 	write(t, filepath.Join(other, "target", ".git", "HEAD"), "ref: refs/heads/main\n")
@@ -650,8 +650,8 @@ func TestResolvePrecedence(t *testing.T) {
 	fromEnv := marked(t, "version: \"1\"\n")
 	fromCwd := marked(t, "version: \"1\"\n")
 	sub := filepath.Join(fromCwd, "src", "x")
-	if err := os.MkdirAll(sub, 0o755); err != nil {
-		t.Fatal(err)
+	if err := os.MkdirAll(sub, 0o755); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 
 	t.Run("environment wins over cwd", func(t *testing.T) {
@@ -765,8 +765,8 @@ func TestLoadErrors(t *testing.T) {
 		root := t.TempDir()
 		// A directory where the marker should be makes ReadFile fail
 		// with something other than not-exist.
-		if err := os.Mkdir(filepath.Join(root, DefaultMarker), 0o755); err != nil {
-			t.Fatal(err)
+		if err := os.Mkdir(filepath.Join(root, DefaultMarker), 0o755); !testutils.NoError(t, err) {
+			t.FailNow()
 		}
 		_, err := Load(root)
 		testutils.Assert(t, errors.Is(err, Error), "expected workspace error, got %v", err)
@@ -863,8 +863,8 @@ func TestInstructionsPathEmpty(t *testing.T) {
 
 func TestHasInstructionsDirectoryIsFalse(t *testing.T) {
 	root := marked(t, "version: \"1\"\nagents:\n  instructions: src/org/AGENTS.md\n")
-	if err := os.MkdirAll(filepath.Join(root, "src", "org", "AGENTS.md"), 0o755); err != nil {
-		t.Fatal(err)
+	if err := os.MkdirAll(filepath.Join(root, "src", "org", "AGENTS.md"), 0o755); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	ws, err := Load(root)
 	if !testutils.NoError(t, err) {
@@ -903,8 +903,8 @@ func TestEnsureEntrypointsKeepsExistingBytes(t *testing.T) {
 // and not reported as an error.
 func TestEnsureEntrypointsDirectoryKept(t *testing.T) {
 	root := marked(t, "version: \"1\"\n")
-	if err := os.Mkdir(filepath.Join(root, "AGENTS.md"), 0o755); err != nil {
-		t.Fatal(err)
+	if err := os.Mkdir(filepath.Join(root, "AGENTS.md"), 0o755); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	ws, err := Load(root)
 	if !testutils.NoError(t, err) {
@@ -1095,8 +1095,8 @@ func TestLoadAcceptsSiblingPrefixLayout(t *testing.T) {
 func tempLeftovers(t *testing.T, dir string) []string {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
+	if !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	var names []string
 	for _, e := range entries {
@@ -1122,8 +1122,8 @@ func TestSaveKeepsOldMarkerWhenWriteFails(t *testing.T) {
 	}
 	const original = "version: \"1\"\n"
 	root := marked(t, original)
-	if err := os.Chmod(root, 0o500); err != nil {
-		t.Fatal(err)
+	if err := os.Chmod(root, 0o500); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	t.Cleanup(func() { _ = os.Chmod(root, 0o700) })
 

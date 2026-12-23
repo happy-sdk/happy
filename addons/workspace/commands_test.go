@@ -176,8 +176,8 @@ func TestInitEmptyDirWritesMarker(t *testing.T) {
 func TestInitRefusesNonEmptyDir(t *testing.T) {
 	root := t.TempDir()
 	// A hidden entry counts as content.
-	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
-		t.Fatal(err)
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	before := listDir(t, root)
 	out, exit := runBinary(t, workspace.Config{}, "workspace", "init", "--yes", root)
@@ -188,8 +188,8 @@ func TestInitRefusesNonEmptyDir(t *testing.T) {
 
 func TestInitAllowNonEmpty(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "file.txt"), []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
+	if err := os.WriteFile(filepath.Join(root, "file.txt"), []byte("x"), 0o600); !testutils.NoError(t, err) {
+		t.FailNow()
 	}
 	out, exit := runBinary(t, workspace.Config{AllowNonEmptyInit: true}, "workspace", "init", "--yes", root)
 	testutils.Equal(t, 0, exit, out)
