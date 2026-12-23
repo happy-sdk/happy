@@ -212,10 +212,17 @@ func load(sess *session.Context, args action.Args) (*workspace.Workspace, []*dis
 
 // resolveWorkspace honours --workspace, then the environment, then ascends
 // from the working directory. Clients launch servers with an unpredictable
-// working directory, so the explicit forms matter more than the search does.
+// working directory, so the explicit forms matter more than the search does:
+// a set environment variable is never overridden by a workspace that happens
+// to enclose the working directory.
 func resolveWorkspace(sess *session.Context, args action.Args) (*workspace.Workspace, error) {
 	if flag := args.Flag("workspace"); flag.Present() {
 		return workspace.Resolve(flag.String())
+	}
+	for _, name := range []string{workspace.EnvRoot, workspace.EnvRootLegacy} {
+		if strings.TrimSpace(os.Getenv(name)) != "" {
+			return workspace.Resolve("")
+		}
 	}
 	if wd := sess.Get("app.fs.path.wd").String(); wd != "" {
 		if ws, err := workspace.Find(wd); err == nil {

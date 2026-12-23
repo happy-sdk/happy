@@ -43,7 +43,8 @@ Point a client at the server:
 
 Set `HAPPY_SDK_WORKSPACE` explicitly (`HAPPY_WORKSPACE`, its older name, still works). Clients launch servers with an unpredictable
 working directory, and the fallback search only works if the process happens to
-start inside the workspace.
+start inside the workspace. The environment is consulted before the working
+directory, so it wins even when the server starts inside another workspace.
 
 Before wiring it up, check what it sees:
 

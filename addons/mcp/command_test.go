@@ -229,20 +229,21 @@ func TestWorkspaceFlagBeatsWorkingDirectory(t *testing.T) {
 	testutils.Assert(t, !strings.Contains(out, "fromwd"), "wd workspace leaked into output:\n%s", out)
 }
 
-func TestWorkingDirectoryBeatsEnvironment(t *testing.T) {
+func TestEnvironmentBeatsWorkingDirectory(t *testing.T) {
 	cleanEnv(t)
 	wdRoot := newWorkspace(t, map[string]map[string]string{"fromwd": {"README.md": "x"}})
 	envRoot := newWorkspace(t, map[string]map[string]string{"fromenv": {"README.md": "x"}})
 	t.Setenv(workspace.EnvRoot, envRoot)
 
-	// A nested directory proves the search ascends.
+	// The working directory sits inside workspace A; the environment names B.
 	nested := filepath.Join(wdRoot, "src", "fromwd")
 	out, err := execMCP(t, newSession(t, nested), "list")
 	if !testutils.NoError(t, err) {
 		return
 	}
-	testutils.ContainsString(t, out, "workspace: "+wdRoot)
-	testutils.Assert(t, !strings.Contains(out, "fromenv"), "env workspace used over wd:\n%s", out)
+	testutils.ContainsString(t, out, "workspace: "+envRoot)
+	testutils.ContainsString(t, out, "fromenv")
+	testutils.Assert(t, !strings.Contains(out, "fromwd"), "wd workspace used over env:\n%s", out)
 }
 
 func TestEnvironmentUsedWhenWorkingDirectoryHasNoWorkspace(t *testing.T) {
