@@ -18,7 +18,7 @@ happy      root package: thin facade — New(), API[T](), ServiceLoader()
 lib/       reusable libraries that MAY pull third-party deps
            (taskrunner→bubbletea, scm/gitutils→go-git, changelog, tail; lib/workspace is a deprecated
            forwarder to addons/workspace/lib/wsfile)
-addons/    feature bundles of commands+services (devel, l10n, workspace)
+addons/    feature bundles of commands+services (devel, l10n, mcp, workspace; devel needs workspace)
 cmd/       happyctl — the org's dev tool, built from this repo
 tools/     happyvet — go vet-style analyzer
 ```
@@ -183,7 +183,7 @@ profile is built from it as the `project` source over the schema defaults. Two c
    `addons/devel/pkg/pipeline/config.go`; `l10n` is `l10n.ProjectExtension()`. Extensions
    are registered through `workspace.Config.ProjectExtensions` and an app without one
    refuses its key. `Project.loadConfig` (`addons/workspace/pkg/project/open.go`) is where
-   it fails.
+   it fails. `addons/devel/README.md` has the table of every key (type, default, owner).
 2. **The tree is not flattened.** Nested groups are keys of the schema, and a list of
    objects is a `settings.List[T]` field of `project.Config` or of an extension struct. `T` is a struct of settings
    types with one field tagged `id:"true"`, which identifies an item; `merge:"union"` on a

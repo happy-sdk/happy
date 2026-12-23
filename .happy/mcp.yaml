@@ -7,7 +7,7 @@
 version: "1"
 namespace: happy
 description: >
-  Happy SDK framework monorepo - 32 independently versioned Go modules (31 of them
+  Happy SDK framework monorepo - 33 independently versioned Go modules (32 of them
   in the go.work).
 
 tools:
