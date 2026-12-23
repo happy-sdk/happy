@@ -83,7 +83,12 @@ func newApp() (*app.Main, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := happy.New(&happy.Settings{Name: "Examplectl", Slug: "examplectl"})
+	a := happy.New(&happy.Settings{
+		Name: "Examplectl",
+		Slug: "examplectl",
+		// Without the global flags the SDK has no --help/-h flag.
+		CLI: happy.CliSettings{WithGlobalFlags: true},
+	})
 	a.WithAddons(ws.Addon())
 	a.WithCommands(cmdShow(ws))
 	return a, nil

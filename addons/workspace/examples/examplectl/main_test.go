@@ -173,3 +173,10 @@ func TestExtensionRedefiningAHappyKeyIsAnError(t *testing.T) {
 		})
 	}
 }
+
+func TestInitHelpListsFlags(t *testing.T) {
+	out, exit := run(t, t.TempDir(), "workspace", "init", "--help")
+	testutils.Equal(t, 0, exit, "exit code")
+	testutils.ContainsString(t, out, "--yes")
+	testutils.ContainsString(t, out, "--repos")
+}

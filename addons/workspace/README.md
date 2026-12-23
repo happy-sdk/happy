@@ -47,6 +47,11 @@ if err != nil {
 app.WithAddons(ws.Addon())
 ```
 
+The application needs `CLI: happy.CliSettings{WithGlobalFlags: true}` in its
+`happy.Settings`. Without it the SDK has no `--help`/`-h` flag, and the flags
+of `workspace init` (`--org`, `--remote`, `--repos`, `--yes`, ...) cannot be
+discovered.
+
 `Settings` holds the three names. They are **data set in code**: they are not
 saved and no preference or `config` command changes them. An empty name is the
 default. `Settings.Projects` (search paths, ignored paths, cache) is different:
@@ -142,6 +147,9 @@ mkdir demo && cd demo
 go run github.com/happy-sdk/happy/addons/workspace/examples/examplectl workspace init --yes
 go run github.com/happy-sdk/happy/addons/workspace/examples/examplectl workspace info
 ```
+
+`examplectl` sets `CLI.WithGlobalFlags: true`; a binary that does not gets no
+`--help`. With it, `workspace init --help` lists the flags of `init`.
 
 `init` writes `.acme-workspace.yaml` with the `team` section. Running `init`
 again, or in a directory that already has files, fails and writes nothing.
