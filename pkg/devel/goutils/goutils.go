@@ -77,13 +77,31 @@ func DependsOnHappy(dir string) (ver version.Version, yes bool, err error) {
 }
 
 // IsGoRun detects if the program is running via 'go run', that is when the
-// executable lives in a go-build work directory inside the OS temp dir.
+// executable lives in a go-build work directory inside the directory named by
+// the GOTMPDIR environment variable, or inside the OS temp dir.
 func IsGoRun() bool {
 	executable, err := os.Executable()
 	if err != nil {
 		return false
 	}
-	return isGoRunPath(executable, os.TempDir())
+	return isGoRunIn(executable, os.Getenv("GOTMPDIR"), os.TempDir())
+}
+
+// isGoRunIn reports whether exe is a go run binary inside any of the given
+// directories. Empty directories are ignored; a relative one is made absolute.
+func isGoRunIn(exe string, dirs ...string) bool {
+	for _, dir := range dirs {
+		if dir == "" {
+			continue
+		}
+		if abs, err := filepath.Abs(dir); err == nil {
+			dir = abs
+		}
+		if isGoRunPath(exe, dir) {
+			return true
+		}
+	}
+	return false
 }
 
 // isGoRunPath reports whether exe is located inside tmp and one of its

@@ -254,3 +254,21 @@ func TestIsGoRunPathSymlinks(t *testing.T) {
 		testutils.Assert(t, !isGoRunPath(exe, link), "exe outside the temp dir must not match")
 	})
 }
+
+func TestIsGoRunIn(t *testing.T) {
+	gotmp, err := filepath.EvalSymlinks(t.TempDir())
+	if !testutils.NoError(t, err) {
+		return
+	}
+	other, err := filepath.EvalSymlinks(t.TempDir())
+	if !testutils.NoError(t, err) {
+		return
+	}
+	exe := filepath.Join(gotmp, "go-build42", "b001", "exe", "app")
+
+	testutils.Assert(t, isGoRunIn(exe, gotmp, other), "expected GOTMPDIR build to be recognised")
+	testutils.Assert(t, isGoRunIn(exe, "", gotmp), "empty directory must be ignored")
+	testutils.Assert(t, !isGoRunIn(exe, other), "exe outside the given directories must not match")
+	testutils.Assert(t, !isGoRunIn(exe, ""), "empty directory alone must not match")
+	testutils.Assert(t, !isGoRunIn(exe), "no directories must not match")
+}
