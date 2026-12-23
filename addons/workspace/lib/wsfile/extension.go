@@ -242,22 +242,34 @@ func Section[T Extension](doc *Document, ext T) (T, error) {
 		return zero, fmt.Errorf("%w: key %q: %w", ErrExtension, key, err)
 	}
 
-	out := ext
-	rv := reflect.ValueOf(&out).Elem()
-	target := rv
-	if rv.Kind() == reflect.Pointer {
-		cp := reflect.New(rv.Type().Elem())
-		cp.Elem().Set(rv.Elem())
-		rv.Set(cp)
-		target = cp.Elem()
-	}
-	if target.Kind() != reflect.Struct {
-		return zero, fmt.Errorf("%w: key %q: %T is not a struct", ErrExtension, key, ext)
+	target, result, err := copyOf(ext)
+	if err != nil {
+		return zero, fmt.Errorf("%w: key %q: %w", ErrExtension, key, err)
 	}
 	if err := fill(profile, key+".", target); err != nil {
 		return zero, fmt.Errorf("%w: key %q: %w", ErrExtension, key, err)
 	}
-	return out, nil
+	return result().(T), nil
+}
+
+// copyOf returns the struct value inside a copy of ext that can be filled,
+// and a function that returns the copy as the dynamic type of ext.
+func copyOf(ext Extension) (reflect.Value, func() Extension, error) {
+	rv := reflect.ValueOf(ext)
+	if rv.Kind() == reflect.Pointer {
+		cp := reflect.New(rv.Type().Elem())
+		cp.Elem().Set(rv.Elem())
+		if cp.Elem().Kind() != reflect.Struct {
+			return reflect.Value{}, nil, fmt.Errorf("%T is not a struct", ext)
+		}
+		return cp.Elem(), func() Extension { return cp.Interface().(Extension) }, nil
+	}
+	if rv.Kind() != reflect.Struct {
+		return reflect.Value{}, nil, fmt.Errorf("%T is not a struct", ext)
+	}
+	cp := reflect.New(rv.Type())
+	cp.Elem().Set(rv)
+	return cp.Elem(), func() Extension { return cp.Elem().Interface().(Extension) }, nil
 }
 
 var (

@@ -29,6 +29,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -59,6 +60,10 @@ type Workspace struct {
 	// Marker is the file name the workspace was loaded with. Empty means
 	// DefaultMarker.
 	Marker string
+
+	// registry holds the extensions the workspace was loaded with; nil for
+	// none.
+	registry *Registry
 
 	// doc is the file as it was loaded, kept so that Save changes only what
 	// Config changed. Nil for a workspace that was not read from a file.
@@ -155,15 +160,26 @@ func (f Format) Load(root string) (*Workspace, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: parsing %s: %s", ErrConfig, path, err.Error())
 	}
+	if err := f.checkRegistry(); err != nil {
+		return nil, err
+	}
 	var cnf Config
-	if err := decodeStrict(doc, &cnf); err != nil {
+	if err := decodeStrict(doc, &cnf, f.Registry); err != nil {
 		return nil, fmt.Errorf("%w: parsing %s: %s", ErrConfig, path, err.Error())
 	}
 	cnf = cnf.withDefaults()
 	if err := cnf.validate(name); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	return &Workspace{Root: abs, Config: cnf, Marker: name, doc: doc}, nil
+	ws := &Workspace{Root: abs, Config: cnf, Marker: name, registry: f.Registry, doc: doc}
+	if f.Registry != nil {
+		for _, e := range f.Registry.Extensions() {
+			if _, err := Section(doc, e); err != nil {
+				return nil, fmt.Errorf("%w: parsing %s: %s", ErrConfig, path, err.Error())
+			}
+		}
+	}
+	return ws, nil
 }
 
 // Create writes a marker and the directories it describes. It refuses to
@@ -182,12 +198,15 @@ func (f Format) Create(root string, cnf Config) (*Workspace, error) {
 		return nil, fmt.Errorf("%w: %s already has %s", ErrExists, abs, name)
 	}
 
+	if err := f.checkRegistry(); err != nil {
+		return nil, err
+	}
 	cnf = cnf.withDefaults()
 	if err := cnf.validate(name); err != nil {
 		return nil, err
 	}
 
-	ws := &Workspace{Root: abs, Config: cnf, Marker: name}
+	ws := &Workspace{Root: abs, Config: cnf, Marker: name, registry: f.Registry}
 	if err := os.MkdirAll(ws.ReposDir(), 0o755); err != nil {
 		return nil, err
 	}
@@ -255,6 +274,14 @@ func (w *Workspace) save(exclusive bool) error {
 	}
 	if err := doc.Merge(out, coreKeys); err != nil {
 		return fmt.Errorf("%w: %s", ErrConfig, err.Error())
+	}
+	if exclusive && w.registry != nil {
+		// A new file gets every extension section with its defaults.
+		for _, e := range w.registry.Extensions() {
+			if err := writeSection(doc, e, true); err != nil {
+				return fmt.Errorf("%w: %s", ErrConfig, err.Error())
+			}
+		}
 	}
 	data, err := doc.Encode()
 	if err != nil {
@@ -421,6 +448,50 @@ type Format struct {
 	// Marker is the plain file name of the workspace marker. Empty means
 	// DefaultMarker.
 	Marker string
+	// Registry holds the extensions whose sections the file may have. Nil
+	// means none: the file has only the core keys. Build it with NewRegistry
+	// using Reserved(CoreKeys()...) so that no extension takes a core key.
+	Registry *Registry
+}
+
+// CoreKeys lists the top-level keys of the workspace file that are not
+// extensions.
+func CoreKeys() []string { return slices.Clone(coreKeys) }
+
+// checkRegistry fails when an extension has a core key of the file.
+func (f Format) checkRegistry() error {
+	if f.Registry == nil {
+		return nil
+	}
+	for _, e := range f.Registry.Extensions() {
+		if slices.Contains(coreKeys, e.Key()) {
+			return fmt.Errorf("%w: extension key %q is a key of the workspace file", ErrExtension, e.Key())
+		}
+	}
+	return nil
+}
+
+// SectionOf returns the section of the workspace file that ext names, decoded
+// into a copy of ext. A section the file does not have gives the defaults. Use
+// it with the extensions the workspace was loaded with.
+func SectionOf[T Extension](w *Workspace, ext T) (T, error) {
+	doc := w.doc
+	if doc == nil {
+		doc = NewDocument()
+	}
+	return Section(doc, ext)
+}
+
+// SetSectionOf records the values of ext in the workspace, to be written by
+// Save. Only the values that changed are touched; see SetSection.
+func SetSectionOf[T Extension](w *Workspace, ext T) error {
+	if w.doc == nil {
+		w.doc = NewDocument()
+	}
+	if w.registry == nil || !w.registry.Has(ext.Key()) {
+		return fmt.Errorf("%w: key %q is not a registered extension", ErrExtension, ext.Key())
+	}
+	return SetSection(w.doc, ext)
 }
 
 // name returns the validated marker name.

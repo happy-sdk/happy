@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v4"
@@ -266,11 +267,31 @@ var coreKeys = []string{"version", "org", "layout", "agents", "repos", "hq"}
 
 // decodeStrict decodes the document into the core Config. A key the core does
 // not know, at any depth, is an error naming it.
-func decodeStrict(d *Document, cnf *Config) error {
-	if err := checkKeys(d.root, reflect.TypeOf(*cnf), ""); err != nil {
+// Top-level keys of registered extensions are left to the extensions; any
+// other key is an error that lists the known ones.
+func decodeStrict(d *Document, cnf *Config, reg *Registry) error {
+	core := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	for i := 0; i+1 < len(d.root.Content); i += 2 {
+		k := d.root.Content[i]
+		switch {
+		case slices.Contains(coreKeys, k.Value):
+			core.Content = append(core.Content, k, d.root.Content[i+1])
+		case reg != nil && reg.Has(k.Value):
+		default:
+			known := slices.Clone(coreKeys)
+			if reg != nil {
+				for _, e := range reg.Extensions() {
+					known = append(known, e.Key())
+				}
+			}
+			slices.Sort(known)
+			return fmt.Errorf("line %d: unknown key %q (known keys: %s)", k.Line, k.Value, strings.Join(known, ", "))
+		}
+	}
+	if err := checkKeys(core, reflect.TypeOf(*cnf), ""); err != nil {
 		return err
 	}
-	return d.Decode(cnf)
+	return core.Decode(cnf)
 }
 
 // checkKeys walks the node along the struct type and fails on a mapping key
