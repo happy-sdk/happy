@@ -7,6 +7,7 @@ package discovery
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/happy-sdk/happy/lib/workspace"
@@ -391,4 +392,36 @@ func TestSplitFrontmatterFences(t *testing.T) {
 			testutils.Equal(t, tt.body, string(body))
 		})
 	}
+}
+
+func TestLoadRepoProjectFileSymlinkEscape(t *testing.T) {
+	_, dir := repoFixture(t, "r", nil)
+	outside := filepath.Join(filepath.Dir(filepath.Dir(dir)), "outside.yaml")
+	write(t, outside, "agent:\n  enabled: false\n")
+	symlinkOrSkip(t, outside, filepath.Join(dir, ".happy.yaml"))
+
+	r := LoadRepo(dir)
+	testutils.Assert(t, r.Enabled, "outside file must not be read")
+	if !testutils.Equal(t, 1, len(r.Issues), "issues: %v", r.Issues) {
+		return
+	}
+	testutils.ContainsString(t, r.Issues[0].String(), ".happy.yaml")
+}
+
+func TestLoadRepoProjectFileTooLarge(t *testing.T) {
+	_, dir := repoFixture(t, "r", nil)
+	big := "# " + strings.Repeat("x", MaxProjectFile) + "\n"
+	write(t, filepath.Join(dir, ".happy.yaml"), big)
+
+	r := LoadRepo(dir)
+	if !testutils.Equal(t, 1, len(r.Issues), "issues: %v", r.Issues) {
+		return
+	}
+	testutils.ContainsString(t, r.Issues[0].String(), "too large")
+}
+
+func TestLoadRepoProjectFileMissingIsNoIssue(t *testing.T) {
+	_, dir := repoFixture(t, "r", nil)
+	r := LoadRepo(dir)
+	testutils.Equal(t, 0, len(r.Issues), "issues: %v", r.Issues)
 }

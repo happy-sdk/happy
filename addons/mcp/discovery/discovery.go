@@ -268,11 +268,39 @@ func agentPaths(r *Repo) (agentPathSet, []Issue) {
 		MCP:          DefaultManifest,
 	}
 
+	issue := func(msg string) []Issue {
+		return []Issue{{Repo: r.Name, Path: ".happy.yaml", Message: msg}}
+	}
 	path := filepath.Join(r.Dir, ".happy.yaml")
-	data, err := os.ReadFile(path)
-	if err != nil {
+	fi, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
 		return paths, nil
 	}
+	if err != nil {
+		return paths, issue(err.Error())
+	}
+	if err := confine(r.Dir, ".happy.yaml"); err != nil {
+		return paths, issue(err.Error())
+	}
+	// Stat follows a link that confine has accepted; only a regular file is
+	// opened, as a FIFO or device would block or never end.
+	if fi, err = os.Stat(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return paths, nil
+		}
+		return paths, issue(err.Error())
+	}
+	if !fi.Mode().IsRegular() {
+		return paths, issue("not a regular file")
+	}
+	text, err := readCapped(path, MaxProjectFile+1)
+	if err != nil {
+		return paths, issue(err.Error())
+	}
+	if len(text) > MaxProjectFile {
+		return paths, issue(fmt.Sprintf("too large (more than %d bytes)", MaxProjectFile))
+	}
+	data := []byte(text)
 
 	var pm projectManifest
 	if err := yaml.Unmarshal(data, &pm); err != nil {
@@ -308,6 +336,9 @@ func agentPaths(r *Repo) (agentPathSet, []Issue) {
 	relocate("agent.mcp", pm.Agent.MCP, &paths.MCP)
 	return paths, issues
 }
+
+// MaxProjectFile is the most bytes of a repository's .happy.yaml that are read.
+const MaxProjectFile = 1 << 20
 
 // MaxInstructions is the most bytes of an instructions file kept in memory.
 const MaxInstructions = 1<<20 + 1
