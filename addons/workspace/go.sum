@@ -1,4 +1,14 @@
 github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1 h1:eCy84IBPhIZa7MMD+GQvgZPHFeWs2/63+d3XvMdSib8=
 github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1/go.mod h1:O8ughpz9QGBa3G55lV1jNynXerRQZaQJjtt/eW5+NoM=
+github.com/happy-sdk/happy/pkg/i18n v1.200.4 h1:36sMPTaAs3oo+vDBfc69B3IToUZ0fcxkj78VS186mYI=
+github.com/happy-sdk/happy/pkg/i18n v1.200.4/go.mod h1:JFHhVV2u/008zoyu46zaT2Di7VxCgXuqZ3pERv46YfQ=
+github.com/happy-sdk/happy/pkg/settings v1.100.6 h1:sZ2vuxijYckSYft8lAhMekNjIVa6EOR/eEDDfR5mzhs=
+github.com/happy-sdk/happy/pkg/settings v1.100.6/go.mod h1:LYNb14KpKTi+AEhMY6Gy0FH8HkL72aMDhf87igjVtyU=
+github.com/happy-sdk/happy/pkg/vars v1.200.4 h1:Iso3336zPfgZK6cg8eOk86bqZJHhGQA59Humj25PzfA=
+github.com/happy-sdk/happy/pkg/vars v1.200.4/go.mod h1:dBIMLjfTD+Pw42E1AICqQXf/y7B8mzLjFMaU2IAVhRM=
+github.com/happy-sdk/happy/pkg/version v1.100.3 h1:d/8syPSiQPhbvR1lM7/fvIU7CRF+/PibkthfW3r9RZg=
+github.com/happy-sdk/happy/pkg/version v1.100.3/go.mod h1:NcVuWsyOY/j7tOslvdOtRD78b/qg04GtiNjBSUWTtH8=
 go.yaml.in/yaml/v4 v4.0.0 h1:/LG1pNO84Z4l603j/xMn69CcS5OYhMQ/f7l2LoQUGuw=
 go.yaml.in/yaml/v4 v4.0.0/go.mod h1:aZqd9kCMsGL7AuUv/m/PvWLdg5sjJsZ4oHDEnfPPfY0=
+golang.org/x/text v0.45.0 h1:cld7bVBlRl50y3P0xk8sJHwwJGrV9w1Nl2dBJV9SHvs=
+golang.org/x/text v0.45.0/go.mod h1:HyjXI45nxFL2/k49Jgo8aVuS9htpab6JRFtRaNntmaU=
