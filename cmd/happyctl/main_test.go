@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"testing"
 
@@ -89,11 +90,40 @@ func TestNewAppDoesNotRun(t *testing.T) {
 	testutils.Assert(t, newApp() != nil, "newApp returned nil")
 }
 
-func TestMainProjectsLsRunsAPI(t *testing.T) {
+// isolateUserDirs points every user config, cache and home directory at a
+// temporary directory, on all supported operating systems.
+func isolateUserDirs(t *testing.T) {
+	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", home)
-	t.Setenv("XDG_CACHE_HOME", home)
+	for _, name := range []string{
+		"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
+		"USERPROFILE", "APPDATA", "LOCALAPPDATA",
+	} {
+		t.Setenv(name, home)
+	}
+}
+
+func TestMainProjectsLsRunsAPI(t *testing.T) {
+	isolateUserDirs(t)
 	out := runMain(t, t.TempDir(), "projects", "ls")
 	testutils.ContainsString(t, out, "no projects found")
+}
+
+// happyctl turns a directory of existing checkouts into a workspace, so
+// workspace init must accept a non-empty directory.
+func TestMainWorkspaceInitAcceptsNonEmptyDir(t *testing.T) {
+	isolateUserDirs(t)
+	dir := t.TempDir()
+	existing := filepath.Join(dir, "f")
+	if !testutils.NoError(t, os.WriteFile(existing, []byte("keep"), 0o600)) {
+		return
+	}
+	out := runMain(t, dir, "workspace", "init", "--yes", "--no-entrypoint")
+	_, err := os.Stat(filepath.Join(dir, ".happy-workspace.yaml"))
+	testutils.NoError(t, err, "marker not written, output:\n%s", out)
+	data, err := os.ReadFile(existing)
+	if !testutils.NoError(t, err) {
+		return
+	}
+	testutils.Equal(t, "keep", string(data))
 }
