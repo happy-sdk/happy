@@ -7,7 +7,6 @@ package main
 import (
 	"github.com/happy-sdk/happy"
 	"github.com/happy-sdk/happy/addons/devel"
-	develprojects "github.com/happy-sdk/happy/addons/devel/projects"
 	"github.com/happy-sdk/happy/addons/l10n"
 	"github.com/happy-sdk/happy/addons/mcp"
 	"github.com/happy-sdk/happy/addons/workspace"
@@ -41,7 +40,7 @@ func workspaceConfig() workspace.Config {
 		// Turning a directory of existing checkouts into a workspace stays possible.
 		AllowNonEmptyInit:  true,
 		ProjectExtensions:  []wsfile.Extension{l10n.ProjectExtension()},
-		LegacyProjectsKeys: develprojects.LegacyKeyPrefix,
+		LegacyProjectsKeys: devel.LegacyProjectsKeyPrefix,
 	}
 }
 
