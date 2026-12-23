@@ -16,6 +16,16 @@ import (
 	"golang.org/x/text/language"
 )
 
+// Settings is the configuration of a Happy application. It is the main
+// configuration surface: the application passes it to New, and every field
+// becomes a setting under the "app." key prefix. Fields are grouped by the
+// area they configure (Engine, CLI, Profiles, DateTime, Instance, Logging,
+// Services, Stats, Devel, I18n); the plain fields describe the application
+// itself: name, slug, identifier, description, copyright and license.
+//
+// Slug is required and must be a valid slug of at most 128 characters; it is
+// checked by Blueprint. Use Migrate to read values saved under a deprecated key.
+// Settings is safe for concurrent use by its own methods.
 type Settings struct {
 	mu sync.Mutex
 
@@ -47,6 +57,12 @@ type Settings struct {
 // legacyTimestampFormatKey is the misspelled key used before v1.300.0.
 const legacyTimestampFormatKey = "app.logging.timeestamp_format"
 
+// Blueprint returns the settings blueprint of the application. It validates
+// that Slug is set, is a valid slug and is at most 128 characters long, and
+// applies the migrations added with Migrate, plus the built-in migration of
+// the misspelled app.logging.timeestamp_format key to
+// app.logging.timestamp_format (unless the caller migrates that key itself).
+// Errors recorded by Migrate are returned together with the blueprint.
 func (s *Settings) Blueprint() (*settings.Blueprint, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -85,6 +101,10 @@ func (s *Settings) Blueprint() (*settings.Blueprint, error) {
 
 // Migrate allows auto migrate old settings from keyfrom to keyto
 // when applying preferences from deprecated keyfrom.
+//
+// Each keyfrom can have one target. When Migrate is called again for the same
+// keyfrom, the later keyto replaces the earlier one and an error is recorded
+// that Blueprint reports. It returns s for chaining.
 func (s *Settings) Migrate(keyfrom, keyto string) *Settings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -119,12 +139,16 @@ func (e extended) Blueprint() (*settings.Blueprint, error) {
 	return b, nil
 }
 
+// GetFallbackLanguage returns the language tag configured in I18n.Language,
+// which the application uses when no other language is selected.
 func (s *Settings) GetFallbackLanguage() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.I18n.Language.String()
 }
 
+// LoggingSettings configures the application logger: level, source location,
+// timestamp format and whether the default slog logger is replaced.
 type LoggingSettings struct {
 	Level           logging.Level   `key:"level,config" default:"info" mutation:"mutable" desc:"logging level"`
 	WithSource      settings.Bool   `key:"with_source,config" default:"false" mutation:"once" desc:"Show source location in log messages"`
@@ -133,10 +157,14 @@ type LoggingSettings struct {
 	NoSlogDefault   settings.Bool   `key:"no_slog_default" default:"false" mutation:"once" desc:"Do not set the default slog logger"`
 }
 
+// Blueprint returns the settings blueprint of s.
 func (s LoggingSettings) Blueprint() (*settings.Blueprint, error) {
 	return settings.New(s)
 }
 
+// ProfileSettings configures the user profiles of the application, that is
+// the persistent per-user configuration: whether it is used at all, which
+// profiles exist, the default one and the development variants.
 type ProfileSettings struct {
 	// Disabled is used to disable the configuration system. When set to true, the configuration
 	// system is disabled and single runtime profile is used. This is useful when the application does not
@@ -160,6 +188,7 @@ type ProfileSettings struct {
 	EnableDevel settings.Bool `default:"false" desc:"Enable profile development mode."`
 }
 
+// Blueprint returns the settings blueprint of s.
 func (s ProfileSettings) Blueprint() (*settings.Blueprint, error) {
 	return settings.New(s)
 }
@@ -172,6 +201,9 @@ type I18nSettings struct {
 	Supported settings.StringSlice `key:"supported"`
 }
 
+// Blueprint returns the settings blueprint of s. It validates that Language
+// is a parseable language tag and sets it as the current language of the
+// i18n package.
 func (s I18nSettings) Blueprint() (*settings.Blueprint, error) {
 
 	b, err := settings.New(s)
@@ -194,6 +226,9 @@ func (s I18nSettings) Blueprint() (*settings.Blueprint, error) {
 	return b, nil
 }
 
+// CliSettings configures the command line interface: the number of arguments
+// accepted by the application main command, the config command, the default
+// global flags and whether disabled commands are hidden.
 type CliSettings struct {
 	settings.Settings
 	MainMinArgs          settings.Uint `default:"0" desc:"Minimum number of arguments for a application main"`
@@ -203,26 +238,35 @@ type CliSettings struct {
 	HideDisabledCommands settings.Bool `default:"false" desc:"Hide disabled commands"`
 }
 
+// Blueprint returns the settings blueprint of s.
 func (s CliSettings) Blueprint() (*settings.Blueprint, error) {
 	return settings.New(s)
 }
 
+// EngineSettings configures the engine that runs the application services
+// and ticks; ThrottleTicks sets the throttle of engine ticks.
 type EngineSettings struct {
 	ThrottleTicks settings.Duration `key:"throttle_ticks,save" default:"1s" mutation:"once" desc:"Throttle engine ticks duration"`
 }
 
+// Blueprint returns the settings blueprint of s.
 func (s *EngineSettings) Blueprint() (*settings.Blueprint, error) {
 	return settings.New(s)
 }
 
+// DateTimeSettings configures time handling of the application; Location is
+// the time location used for time operations.
 type DateTimeSettings struct {
 	Location settings.String `key:"location,save" default:"Local" mutation:"once" desc:"The location to use for time operations."`
 }
 
+// Blueprint returns the settings blueprint of s.
 func (s DateTimeSettings) Blueprint() (*settings.Blueprint, error) {
 	return settings.New(s)
 }
 
+// InstanceSettings configures how many instances of the application may run
+// at the same time.
 type InstanceSettings struct {
 	// How many instances of the applications can be booted at the same time.
 	//
@@ -239,23 +283,30 @@ type InstanceSettings struct {
 	Max settings.Uint `key:"max" default:"0" desc:"Maximum number of instances of the application that can be executed at the same time acquiring lockfile"`
 }
 
+// Blueprint returns the settings blueprint of s.
 func (s InstanceSettings) Blueprint() (*settings.Blueprint, error) {
 	return settings.New(s)
 }
 
+// ServicesSettings configures the application services: the timeout of the
+// service loader and whether cron jobs run when a service starts.
 type ServicesSettings struct {
 	LoaderTimeout  settings.Duration `key:"loader_timeout,save" default:"30s" mutation:"once" desc:"Service loader timeout"`
 	RunCronOnStart settings.Bool     `key:"cron_on_service_start,save" default:"false" mutation:"once" desc:"Run cron jobs on service start"`
 }
 
+// Blueprint returns the settings blueprint of s.
 func (s ServicesSettings) Blueprint() (*settings.Blueprint, error) {
 	return settings.New(s)
 }
 
+// StatsSettings configures runtime statistics; when Enabled the engine
+// collects them and exposes them through the stats API.
 type StatsSettings struct {
 	Enabled settings.Bool `key:"enabled,save" default:"false" mutation:"once"  desc:"Enable runtime statistics"`
 }
 
+// Blueprint returns the settings blueprint of s.
 func (s StatsSettings) Blueprint() (*settings.Blueprint, error) {
 	return settings.New(s)
 }
@@ -267,6 +318,7 @@ type DevelSettings struct {
 	AllowProd settings.Bool `default:"false" desc:"Allow set app into production mode when running from source."`
 }
 
+// Blueprint returns the settings blueprint of s.
 func (s DevelSettings) Blueprint() (*settings.Blueprint, error) {
 	return settings.New(s)
 }
