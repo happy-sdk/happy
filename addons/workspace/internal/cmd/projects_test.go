@@ -95,3 +95,12 @@ func TestProjectsCommandShape(t *testing.T) {
 	c := Projects(Env{})
 	testutils.Equal(t, "projects", c.Name())
 }
+
+func TestDiscoveryHelpNamesTheKeys(t *testing.T) {
+	paths, ignore := discoveryHelp("")
+	testutils.ContainsString(t, paths, "(workspace.projects.search_paths)")
+	testutils.ContainsString(t, ignore, "(workspace.projects.search_path_ignore)")
+	paths, ignore = discoveryHelp("acme.projects")
+	testutils.ContainsString(t, paths, "(acme.projects.search_paths)")
+	testutils.ContainsString(t, ignore, "(acme.projects.search_path_ignore)")
+}

@@ -69,6 +69,7 @@ type Addon struct {
 	noWorkspaceCmd, topLevelInit bool
 	noProjectsCmd                bool
 	allowNonEmptyInit            bool
+	legacyKeys                   string
 	projectSettings              projects.Settings
 	finder                       project.Finder
 	projectsAPI                  *projects.API
@@ -94,6 +95,7 @@ func New(cnf Config) (*Addon, error) {
 		noWorkspaceCmd: cnf.DisableWorkspaceCommand, topLevelInit: cnf.InitAtTopLevel,
 		noProjectsCmd:     cnf.DisableProjectsCommand,
 		allowNonEmptyInit: cnf.AllowNonEmptyInit,
+		legacyKeys:        cnf.LegacyProjectsKeys,
 		projectSettings:   cnf.Settings.Projects,
 		finder:            project.Finder{File: projectFile, Detector: cnf.ProjectDetector},
 	}
@@ -204,7 +206,11 @@ func (a *API) ProjectRegistry() *wsfile.Registry { return a.owner.ProjectRegistr
 // Addon returns the addon to give to WithAddons. It registers the settings,
 // the API and the commands the Config switches on.
 func (a *Addon) Addon() *addon.Addon {
-	env := cmd.Env{Format: a.Format(), Projects: a.projectsAPI, AllowNonEmptyInit: a.allowNonEmptyInit}
+	keys := projectsKeyPrefix
+	if a.legacyKeys != "" {
+		keys = a.legacyKeys
+	}
+	env := cmd.Env{Format: a.Format(), Projects: a.projectsAPI, ProjectsKeyPrefix: keys, AllowNonEmptyInit: a.allowNonEmptyInit}
 	var cmds []*command.Command
 	if !a.noWorkspaceCmd {
 		cmds = append(cmds, cmd.Workspace(env))

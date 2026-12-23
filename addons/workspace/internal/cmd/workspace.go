@@ -35,6 +35,9 @@ type Env struct {
 	Format wsfile.Format
 	// Projects lists the projects for the "projects" command.
 	Projects *projects.API
+	// ProjectsKeyPrefix is the prefix of the discovery options the help of
+	// "projects ls" names. Empty means projects.DefaultKeyPrefix.
+	ProjectsKeyPrefix string
 	// AllowNonEmptyInit lets init create a workspace in a directory that
 	// already has entries. By default init refuses such a directory.
 	AllowNonEmptyInit bool

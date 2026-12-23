@@ -33,6 +33,7 @@ func Projects(env Env) *command.Command {
 }
 
 func cmdProjectsLs(env Env) *command.Command {
+	paths, ignore := discoveryHelp(env.ProjectsKeyPrefix)
 	return command.New("ls",
 		command.Config{
 			Description: "List all projects",
@@ -42,8 +43,8 @@ func cmdProjectsLs(env Env) *command.Command {
 			cli.NewBoolFlag("all", false, "List all detectable projects including ones not directly depending on Happy SDK. E.g. git repositories", "a"),
 			cli.NewBoolFlag("with-subprojects", false, "List also subprojects", "s"),
 		).
-		AddInfo("Use: (workspace.projects.search_paths) to list paths or path patterns for project discovery").
-		AddInfo("Use: (workspace.projects.search_path_ignore) configuration option to define path patterns to ignore").
+		AddInfo(paths).
+		AddInfo(ignore).
 		Do(func(sess *session.Context, args action.Args) error {
 			return runProjectsLs(env.Projects, sess, args)
 		})
@@ -91,4 +92,14 @@ func printProjects(w io.Writer, prjs iter.Seq[project.DirInfo]) error {
 	}
 	_, err := fmt.Fprintln(w, table.String())
 	return err
+}
+
+// discoveryHelp returns the help lines that name the discovery options kept
+// under prefix; an empty prefix means projects.DefaultKeyPrefix.
+func discoveryHelp(prefix string) (paths, ignore string) {
+	if prefix == "" {
+		prefix = projects.DefaultKeyPrefix
+	}
+	return "Use: (" + prefix + ".search_paths) to list paths or path patterns for project discovery",
+		"Use: (" + prefix + ".search_path_ignore) configuration option to define path patterns to ignore"
 }
