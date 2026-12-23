@@ -90,3 +90,27 @@ func TestCommitScopedToArgs(t *testing.T) {
 		testutils.Assert(t, strings.Contains(st, "M  o"), "o should remain staged, status:\n%s", st)
 	})
 }
+
+func TestUntrackedFilesIgnoreUserConfig(t *testing.T) {
+	d := scopedRepo(t)
+	gitIn(t, d, "config", "status.showUntrackedFiles", "no")
+	writeFile(t, d, "sub/new", "n\n")
+
+	t.Run("CheckDirty sees an untracked file", func(t *testing.T) {
+		dirty, err := CheckDirty(nil, d, "sub")
+		if !testutils.NoError(t, err) {
+			t.FailNow()
+		}
+		testutils.Assert(t, dirty, "expected dirty")
+	})
+
+	t.Run("Commit commits an untracked file", func(t *testing.T) {
+		before := gitIn(t, d, "rev-parse", "HEAD")
+		if !testutils.NoError(t, Commit(nil, d, []string{"sub"}, "add new"), "unexpected error") {
+			t.FailNow()
+		}
+		testutils.Assert(t, before != gitIn(t, d, "rev-parse", "HEAD"), "expected a new commit")
+		files := gitIn(t, d, "show", "--name-only", "--format=", "HEAD")
+		testutils.Assert(t, strings.Contains(files, "sub/new"), "commit has wrong files:\n%s", files)
+	})
+}

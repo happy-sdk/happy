@@ -105,7 +105,7 @@ func Dirty(sess *session.Context, wd string, path string) bool {
 // CheckDirty is like Dirty but returns the git status failure (wrapping
 // Error) instead of reporting a clean tree.
 func CheckDirty(sess *session.Context, wd string, path string) (bool, error) {
-	statusCmd := exec.Command("git", "status", "--porcelain", "--", path)
+	statusCmd := exec.Command("git", "status", "--porcelain", "--untracked-files=all", "--", path)
 	statusCmd.Dir = wd
 	status, err := execRaw(sess, statusCmd)
 	if err != nil {
@@ -273,7 +273,8 @@ func tagRefMatches(output, tag string) bool {
 
 // Commit stages and commits the changes under the paths in arg, relative to
 // wd; with no paths it uses ".". It returns nil without committing when
-// `git status --porcelain` reports those paths clean. Only arg is staged and
+// `git status --porcelain --untracked-files=all` reports those paths clean, so
+// the answer does not depend on status.showUntrackedFiles. Only arg is staged and
 // committed, so other dirty or already staged files stay out of the commit.
 // The commit carries a Signed-off-by trailer (git commit -s). Failures of
 // git status, add or commit are returned wrapping Error.
@@ -284,7 +285,7 @@ func Commit(sess *session.Context, wd string, arg []string, commitMsg string) er
 	if len(paths) == 0 {
 		paths = []string{"."}
 	}
-	statusCmd := exec.Command("git", append([]string{"status", "--porcelain", "--"}, paths...)...)
+	statusCmd := exec.Command("git", append([]string{"status", "--porcelain", "--untracked-files=all", "--"}, paths...)...)
 	statusCmd.Dir = wd
 	status, err := execRaw(sess, statusCmd)
 	if err != nil {
