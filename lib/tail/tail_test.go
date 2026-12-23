@@ -1959,3 +1959,26 @@ func TestTailFileChmodDoesNotReopen(t *testing.T) {
 		t.Fatal("never saw appended line")
 	}
 }
+
+func TestSetBufferSizesHugeMaximumKeepsLongLine(t *testing.T) {
+	defer SetBufferSizes(DefaultBufferSize, DefaultMaxBufferSize)
+
+	SetBufferSizes(8*bytesize.KiB, bytesize.IECSize(1<<63))
+	_, maxSize := BufferSizes()
+	if !testutils.Assert(t, maxSize.Bytes() <= uint64(math.MaxInt), "maximum must not exceed math.MaxInt") {
+		return
+	}
+
+	line := strings.Repeat("x", 20000)
+	var got []string
+	for l, err := range TailReader(context.Background(), io.MultiReader(strings.NewReader(line+"\n")), -1) {
+		if !testutils.NoError(t, err) {
+			return
+		}
+		got = append(got, l)
+	}
+	if !testutils.Equal(t, 1, len(got)) {
+		return
+	}
+	testutils.Equal(t, line, got[0])
+}

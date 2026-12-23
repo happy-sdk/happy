@@ -23,7 +23,7 @@ for line, err := range tail.TailFile(ctx, "app.log", 10) {
 | `TailReader(ctx, r, n)` | `iter.Seq2[string, error]` | Same for an `io.Reader`. An `io.ReadSeeker` is seeked; a plain reader is buffered, and with `n >= 0` its lines are yielded only once it reaches EOF. |
 | `TailReaderLines(ctx, r, n)` | `iter.Seq[string]` | `TailReader` without errors; stops at the first one. |
 | `ReadLastLines(rs, n)` | `iter.Seq2[string, error]` | Last `n` lines of an `io.ReadSeeker`, no streaming, no context. `n <= 0` yields nothing. |
-| `SetBufferSizes(buf, max)` / `BufferSizes()` | | Set / read the initial scan buffer (default 8 KiB) and the maximum line length (default 1 MiB). |
+| `SetBufferSizes(buf, max)` / `BufferSizes()` | | Set / read the initial scan buffer (default 8 KiB) and the maximum line length (default 1 MiB). Both are clamped to `math.MaxInt`. |
 
 ## The `n` parameter
 

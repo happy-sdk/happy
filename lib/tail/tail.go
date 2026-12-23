@@ -143,6 +143,7 @@ import (
 	"io"
 	"io/fs"
 	"iter"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -178,7 +179,8 @@ func init() {
 // Valid values are bufferSize > 0 and maxBufferSize >= bufferSize. Invalid
 // values are clamped rather than rejected: a zero bufferSize becomes
 // DefaultBufferSize, and a maxBufferSize below bufferSize is raised to
-// bufferSize. Lines longer than maxBufferSize fail the scan with
+// bufferSize. Both sizes are clamped to math.MaxInt, the largest buffer
+// bufio.Scanner can use. Lines longer than maxBufferSize fail the scan with
 // bufio.ErrTooLong.
 //
 // The change applies to scans started after the call; scans already running
@@ -192,6 +194,10 @@ func SetBufferSizes(bufferSize, maxBufferSize bytesize.IECSize) {
 	if maxBufferSize < bufferSize {
 		maxBufferSize = bufferSize
 	}
+	// Sizes are used as int by bufio.Scanner; a larger value would wrap
+	// negative (always on 32-bit above 2 GiB), so clamp to math.MaxInt.
+	bufferSize = min(bufferSize, bytesize.IECSize(math.MaxInt))
+	maxBufferSize = min(max(maxBufferSize, bufferSize), bytesize.IECSize(math.MaxInt))
 	currentBufferSize.Store(bufferSize.Bytes())
 	currentMaxBufferSize.Store(maxBufferSize.Bytes())
 }
