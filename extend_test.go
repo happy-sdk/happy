@@ -82,3 +82,19 @@ func TestNewExtendSettingsDuplicateKey(t *testing.T) {
 	app.Run()
 	testutils.Assert(t, !ran, "action must not run when extend settings clash")
 }
+
+type extRepeat struct {
+	A settings.String `key:"ext.a" default:"x"`
+}
+
+func (s extRepeat) Blueprint() (*settings.Blueprint, error) { return settings.New(s) }
+
+// New leaves the caller's Settings unchanged, so the same Settings and
+// extension can be passed to New more than once.
+func TestNewTwiceSameSettings(t *testing.T) {
+	s := &happy.Settings{Name: "T", Slug: "ext-twice"}
+	happy.New(s, extRepeat{})
+	happy.New(s, extRepeat{})
+	_, err := s.Blueprint()
+	testutils.NoError(t, err)
+}

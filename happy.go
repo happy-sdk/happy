@@ -23,19 +23,20 @@ import (
 )
 
 // New creates a new Happy application. c may be nil to use all default
-// settings. Any extend settings are merged into c, letting addons or the
-// caller layer additional settings groups onto the application without
-// modifying Settings itself. The returned *app.Main is configured via its
+// settings. The extend settings groups let addons or the caller layer
+// additional settings onto the application. New does not modify c: the
+// extensions are kept by the returned application, so the same c and the same
+// extensions may be passed to New any number of times. The returned *app.Main is configured via its
 // builder methods (Do, WithAddon, WithCommands, WithServices, etc.) and
 // started with Run.
 func New(c *Settings, extend ...settings.Settings) *app.Main {
 	if c == nil {
 		c = &Settings{}
 	}
-	for _, ext := range extend {
-		c.extend(ext)
+	if len(extend) == 0 {
+		return app.New(c)
 	}
-	return app.New(c)
+	return app.New(extended{base: c, ext: append([]settings.Settings(nil), extend...)})
 }
 
 // API returns the API for the given type if it is registered.

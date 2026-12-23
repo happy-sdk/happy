@@ -40,7 +40,6 @@ type Settings struct {
 	Devel    DevelSettings    `key:"app.devel"`
 	I18n     I18nSettings     `key:"app.i18n"`
 
-	global     []settings.Settings
 	migrations map[string]string
 	errs       []error
 }
@@ -69,12 +68,6 @@ func (s *Settings) Blueprint() (*settings.Blueprint, error) {
 		}
 		return nil
 	})
-
-	for _, ext := range s.global {
-		if err := b.Extend("", ext); err != nil {
-			return nil, err
-		}
-	}
 
 	for keyfrom, keyto := range s.migrations {
 		if err := b.Migrate(keyfrom, keyto); err != nil {
@@ -106,9 +99,24 @@ func (s *Settings) Migrate(keyfrom, keyto string) *Settings {
 	return s
 }
 
-// extend adds a new settings group to the application settings.
-func (s *Settings) extend(ss settings.Settings) {
-	s.global = append(s.global, ss)
+// extended is the settings New hands to the application: the caller's
+// Settings plus the extension groups, which are kept here and not in Settings.
+type extended struct {
+	base *Settings
+	ext  []settings.Settings
+}
+
+func (e extended) Blueprint() (*settings.Blueprint, error) {
+	b, err := e.base.Blueprint()
+	if err != nil {
+		return nil, err
+	}
+	for _, ext := range e.ext {
+		if err := b.Extend("", ext); err != nil {
+			return nil, err
+		}
+	}
+	return b, nil
 }
 
 func (s *Settings) GetFallbackLanguage() string {
