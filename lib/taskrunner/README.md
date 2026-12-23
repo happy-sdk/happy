@@ -21,7 +21,7 @@ func main() {
 		return taskrunner.Success("ready")
 	})
 
-	// runs only if prepare did not fail or get skipped
+	// runs unless prepare failed
 	tr.AddD(prepare, "compile", func(ex *taskrunner.Executor) taskrunner.Result {
 		ex.Subtask("link", func(ex *taskrunner.Executor) taskrunner.Result {
 			return taskrunner.Success("linked")
@@ -50,7 +50,10 @@ func main() {
   failed, and `ErrInterrupted` if the user quit early. When the user quits, no new task starts and `Run` waits for the action in flight before it returns.
 - `Run` may be called again: each call runs every task anew and starts with no
   failures or durations from earlier calls.
-- A task depending (`AddD`, `SubtaskD`) on a failed or skipped task is skipped.
+- A task depending (`AddD`, `SubtaskD`) on a failed task is skipped, and so is one
+  depending on a task that was itself skipped because its own dependency or parent
+  failed. A task that returns `Skip` on its own did not fail and does not block
+  its dependents.
 - States are ordered `SUCCESS < SKIPPED < INFO < NOTICE < WARNING < FAILURE`.
   `SKIPPED` ranks above `SUCCESS`, so a skipped subtask elevates its parent's
   state: a parent takes the worst state of its subtasks when any is not

@@ -733,3 +733,42 @@ func TestRunnerTasksAfterASkippedSubtaskStillRun(t *testing.T) {
 		"a task that skipped itself must not block what follows, got: %q", got)
 	testutils.Assert(t, strings.Contains(got, "ran"), "expected the dependent task to run, got: %q", got)
 }
+
+func TestRunnerSelfSkipDoesNotBlockDependent(t *testing.T) {
+	tr := New("root")
+	skipID := tr.Add("self-skips", func(ex *Executor) (res Result) { return Skip("nothing to do") })
+	var ran bool
+	tr.AddD(skipID, "dependent", func(ex *Executor) (res Result) {
+		ran = true
+		return Success("ok")
+	})
+
+	newRunnerWithHeadlessProgram(t, tr, func(p *tea.Program) {
+		tr.executeTasks(os.Stdout)
+	})
+
+	testutils.Assert(t, ran, "expected the dependent of a self-skipped task to run")
+	testutils.Equal(t, 0, len(tr.failedTasks), "expected a self-skip not to be recorded as failed")
+}
+
+func TestRunnerSkipByFailedDependencyChains(t *testing.T) {
+	tr := New("root")
+	failID := tr.Add("fails", func(ex *Executor) (res Result) { return Failure("boom") })
+	var ranB, ranC bool
+	b := tr.AddD(failID, "b", func(ex *Executor) (res Result) {
+		ranB = true
+		return Success("ok")
+	})
+	tr.AddD(b, "c", func(ex *Executor) (res Result) {
+		ranC = true
+		return Success("ok")
+	})
+
+	newRunnerWithHeadlessProgram(t, tr, func(p *tea.Program) {
+		tr.executeTasks(os.Stdout)
+	})
+
+	testutils.Assert(t, !ranB, "expected b to be skipped")
+	testutils.Assert(t, !ranC, "expected c to be skipped because b was skipped by a failed dependency")
+	testutils.Equal(t, 3, len(tr.failedTasks), "expected the failure and both skipped tasks recorded")
+}

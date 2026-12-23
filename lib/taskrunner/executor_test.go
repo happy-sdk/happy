@@ -283,3 +283,46 @@ func TestExecutorSubtaskActionUsesParentExecutor(t *testing.T) {
 	testutils.Equal(t, TaskID{}, nestedD, "SubtaskD on a sealed executor returns the zero TaskID")
 	testutils.Equal(t, 0, queued, "nothing is queued on a sealed executor")
 }
+
+func TestExecutorSubtaskSelfSkipDoesNotBlockDependent(t *testing.T) {
+	var state State
+	var failed []TaskID
+	var ran bool
+
+	runHeadless(t, newTestProgressModel(), func(p *tea.Program) {
+		e := newExecutor("task", p, os.Stdout)
+		skipID := e.Subtask("self-skips", func(ex *Executor) (res Result) { return Skip("nothing") })
+		e.SubtaskD(skipID, "dependent", func(ex *Executor) (res Result) {
+			ran = true
+			return Success("ok")
+		})
+		state, failed = e.runSubtasks(nil)
+	})
+
+	testutils.Assert(t, ran, "expected the dependent of a self-skipped subtask to run")
+	testutils.Equal(t, 0, len(failed), "expected a self-skip not to be recorded as failed")
+	testutils.Equal(t, SKIPPED, state, "expected the skipped subtask to elevate the state")
+}
+
+func TestExecutorSubtaskSkipByFailedDependencyChains(t *testing.T) {
+	var failed []TaskID
+	var ranB, ranC bool
+
+	runHeadless(t, newTestProgressModel(), func(p *tea.Program) {
+		e := newExecutor("task", p, os.Stdout)
+		a := e.Subtask("a", func(ex *Executor) (res Result) { return Failure("boom") })
+		b := e.SubtaskD(a, "b", func(ex *Executor) (res Result) {
+			ranB = true
+			return Success("ok")
+		})
+		e.SubtaskD(b, "c", func(ex *Executor) (res Result) {
+			ranC = true
+			return Success("ok")
+		})
+		_, failed = e.runSubtasks(nil)
+	})
+
+	testutils.Assert(t, !ranB, "expected b to be skipped")
+	testutils.Assert(t, !ranC, "expected c to be skipped because b was skipped by a failed dependency")
+	testutils.Equal(t, 3, len(failed), "expected the failure and both skipped subtasks recorded")
+}

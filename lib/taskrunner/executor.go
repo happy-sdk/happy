@@ -84,8 +84,9 @@ func (e *Executor) Subtask(name string, action Action) TaskID {
 	return task.id
 }
 
-// SubtaskD is like Subtask but the subtask runs only if dep did not fail or
-// get skipped. It is a no-op on a sealed executor, see Subtask.
+// SubtaskD is like Subtask but the subtask is skipped when dep failed, or when
+// dep was itself skipped because its own dependency or parent failed. A dep
+// that returned Skip on its own does not block the subtask. It is a no-op on a sealed executor, see Subtask.
 func (e *Executor) SubtaskD(dep TaskID, name string, action Action) TaskID {
 	e.mu.Lock()
 	defer e.mu.Unlock()

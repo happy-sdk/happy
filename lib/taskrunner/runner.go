@@ -138,14 +138,17 @@ func (tr *Runner) AddTask(task Task) TaskID {
 	return task.id
 }
 
-// Add adds a task without any dependencies.
+// Add adds a task without any dependencies. A task that returns Skip does not
+// block tasks added with AddD that depend on it.
 func (tr *Runner) Add(name string, action Action) TaskID {
 	task := NewTask(name, action)
 	tr.AddTask(task)
 	return task.id
 }
 
-// AddD adds a task with a dependency on other task.
+// AddD adds a task with a dependency on other task. The task is skipped when dep
+// failed, or was itself skipped because its own dependency failed. A dep that
+// returned Skip on its own does not block it.
 func (tr *Runner) AddD(dep TaskID, name string, action Action) TaskID {
 	task := NewTask(name, action).DependsOn(dep)
 	tr.AddTask(task)

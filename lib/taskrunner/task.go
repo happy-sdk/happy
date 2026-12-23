@@ -38,8 +38,9 @@ func NewTask(name string, action Action) Task {
 	}
 }
 
-// DependsOn returns a copy of t that runs only if dep did not fail and was not
-// skipped; otherwise t is skipped.
+// DependsOn returns a copy of t that is skipped when dep failed, or when dep was
+// itself skipped because its own dependency or parent failed. A dep that
+// returned Skip on its own did not fail and does not block t.
 func (t Task) DependsOn(dep TaskID) Task {
 	t.dependsOn = dep
 	return t
