@@ -386,7 +386,7 @@ func saveTranslation(sess *session.Context, lang language.Tag, key, value string
 		}
 		jsonKey := strings.TrimPrefix(key, prefix+".")
 
-		cnf, cerr := loadL10nFileConfig(moduleRoot)
+		cnf, cerr := loadL10nFileConfigFrom(moduleRoot, projectFileName(sess))
 		if cerr != nil {
 			return "", cerr
 		}

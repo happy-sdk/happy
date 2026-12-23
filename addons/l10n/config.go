@@ -12,7 +12,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/goccy/go-yaml"
+	"github.com/happy-sdk/happy"
+	"github.com/happy-sdk/happy/addons/workspace"
+	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
+	"github.com/happy-sdk/happy/pkg/settings"
+	"github.com/happy-sdk/happy/sdk/session"
 	"golang.org/x/text/language"
 )
 
@@ -46,83 +50,118 @@ const (
 	defaultUnifiedFilename = "translations.json"
 )
 
-// l10nFileConfig is addons/l10n's own analog of addons/workspace/pkg/project's
-// Config, scoped to just the "l10n:" top-level key of the shared
-// .happy.yaml file. It is decoded directly via goccy/go-yaml, never through
-// pkg/settings' Blueprint/Schema/Profile machinery - see
-// loadL10nFileConfig's doc comment for why.
+// l10nFileConfig is the resolved "l10n:" section of the project file: the
+// layout and the filename pattern the translation commands work with. It is
+// read from the project file through projectSection.
 type l10nFileConfig struct {
-	// Layout is the raw string form of l10nLayout as written in
-	// .happy.yaml ("per-lang" or "unified"); empty means "unset, use the
-	// default". Kept as a string rather than l10nLayout itself so an
-	// unrecognized value decodes without error; loadL10nFileConfig then
-	// rejects it with an error naming the accepted values.
-	Layout string `yaml:"layout"`
+	// Layout is the raw string form of l10nLayout as written in the project
+	// file ("per-lang" or "unified"); empty means "unset, use the default".
+	// loadL10nFileConfig rejects an unrecognized value with an error naming
+	// the accepted values.
+	Layout string
 	// Filename is an optional filename pattern overriding the layout's own
 	// default (see filenamePattern). For layoutPerLang it must contain a
 	// "{lang}" placeholder; for layoutUnified it names the single shared
 	// file verbatim.
-	Filename string `yaml:"filename"`
+	Filename string
 }
 
-// happyYAML is the narrow shape addons/l10n reads out of the project's
-// shared .happy.yaml file: just its own "l10n:" top-level key. Every
-// sibling key (releaser:, linter:, deps:, git:, ignore:, ...) is silently
-// ignored by ordinary struct decoding - goccy/go-yaml, unlike
-// pkg/settings' Profile.load, never errors on an unrecognized key, so
-// there's no risk of this addon's config loader tripping over
-// addons/workspace/pkg/project's (or any other tool's) keys in the same file.
-type happyYAML struct {
-	L10n l10nFileConfig `yaml:"l10n"`
+// sectionKey is the top-level key of the project file this addon owns.
+const sectionKey = "l10n"
+
+// ProjectSection is the "l10n:" section of the project file. A binary passes
+// it in workspace.Config.ProjectExtensions, or an addon registers it with
+// Register, so the workspace addon accepts the section and the project file
+// loader refuses a key under it that is not declared here.
+//
+// The zero value is ready to use; give it only to register the section.
+type ProjectSection struct {
+	// Layout selects how the application's own translation keys are laid
+	// out: "per-lang" (the default) or "unified".
+	Layout settings.String `key:"layout" mutation:"mutable" desc:"Layout of the application's translation files: per-lang or unified"`
+	// Filename overrides the default file name of the layout. For per-lang
+	// it must contain "{lang}".
+	Filename settings.String `key:"filename" mutation:"mutable" desc:"File name pattern of the application's translation files"`
 }
 
-// defaultL10nFileConfig is the configuration used when .happy.yaml is
-// missing entirely or has no "l10n:" key - today's
-// existing per-lang behavior, unchanged.
+// Key implements wsfile.Extension: the section is "l10n".
+func (ProjectSection) Key() string { return sectionKey }
+
+// Blueprint implements settings.Settings.
+func (s ProjectSection) Blueprint() (*settings.Blueprint, error) {
+	return settings.New(s)
+}
+
+// Register adds the section to the project file of w, the same way a binary
+// does with workspace.Config.ProjectExtensions. Call it before the
+// application runs.
+func Register(w *workspace.Addon) error {
+	return w.ExtendProject(ProjectSection{})
+}
+
+// defaultL10nFileConfig is the configuration used when the project file is
+// missing entirely or has no "l10n:" key - today's existing per-lang
+// behavior, unchanged.
 func defaultL10nFileConfig() l10nFileConfig {
 	return l10nFileConfig{Layout: string(layoutPerLang)}
 }
 
-// loadL10nFileConfig reads the "l10n:" key out of moduleRoot's .happy.yaml,
-// if any. A missing file or a missing "l10n:" key yields
-// defaultL10nFileConfig. A malformed YAML document or an unrecognized layout is an error: silently
-// falling back to the defaults would make a typo write translations to the
-// default files instead of the configured ones.
-//
-// pkg/settings' Blueprint/Schema/Profile machinery (as used by
-// addons/workspace/pkg/project) is not used here: Profile.load hard-errors on any
-// decoded YAML key that isn't declared in that schema's own settings map,
-// and a real project's .happy.yaml commonly carries releaser:/linter:/
-// deps:/git:/ignore: keys owned by addons/workspace/pkg/project's schema. There is
-// no way to ask that machinery to decode just one subset of keys and
-// ignore the rest, so this package decodes the file itself instead.
+// loadL10nFileConfig reads the "l10n:" section out of moduleRoot's project
+// file with the default name. See loadL10nFileConfigFrom.
 func loadL10nFileConfig(moduleRoot string) (l10nFileConfig, error) {
+	return loadL10nFileConfigFrom(moduleRoot, workspace.DefaultProjectFile)
+}
+
+// loadL10nFileConfigFrom reads the "l10n:" section out of the file named
+// projectFile in moduleRoot, if any. A missing file or a missing section
+// yields defaultL10nFileConfig. A malformed document, a key under "l10n:"
+// that ProjectSection does not declare, or an unrecognized layout is an
+// error: silently falling back to the defaults would make a typo write
+// translations to the default files instead of the configured ones.
+func loadL10nFileConfigFrom(moduleRoot, projectFile string) (l10nFileConfig, error) {
 	cnf := defaultL10nFileConfig()
 
-	data, err := os.ReadFile(filepath.Join(moduleRoot, ".happy.yaml"))
+	data, err := os.ReadFile(filepath.Join(moduleRoot, projectFile))
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return cnf, nil
 		}
-		return cnf, fmt.Errorf("l10n: failed to read .happy.yaml: %w", err)
+		return cnf, fmt.Errorf("l10n: failed to read %s: %w", projectFile, err)
 	}
 
-	var doc happyYAML
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return cnf, fmt.Errorf("l10n: failed to parse .happy.yaml: %w", err)
+	doc, err := wsfile.ParseDocument(data)
+	if err != nil {
+		return cnf, fmt.Errorf("l10n: failed to parse %s: %w", projectFile, err)
+	}
+	sec, err := wsfile.Section(doc, ProjectSection{})
+	if err != nil {
+		return cnf, fmt.Errorf("l10n: invalid %q section in %s: %w", sectionKey, projectFile, err)
 	}
 
-	switch l10nLayout(doc.L10n.Layout) {
+	layout := sec.Layout.String()
+	switch l10nLayout(layout) {
 	case "":
 	case layoutPerLang, layoutUnified:
-		cnf.Layout = doc.L10n.Layout
+		cnf.Layout = layout
 	default:
-		return cnf, fmt.Errorf("l10n: invalid layout %q in .happy.yaml: must be %q or %q",
-			doc.L10n.Layout, layoutPerLang, layoutUnified)
+		return cnf, fmt.Errorf("l10n: invalid layout %q in %s: must be %q or %q",
+			layout, projectFile, layoutPerLang, layoutUnified)
 	}
-	cnf.Filename = doc.L10n.Filename
+	cnf.Filename = sec.Filename.String()
 
 	return cnf, nil
+}
+
+// projectFileName returns the project file name the workspace addon of the
+// application uses, or the default when the application has no workspace
+// addon.
+func projectFileName(sess *session.Context) string {
+	if w, err := happy.API[*workspace.API](sess); err == nil && w != nil {
+		if name := w.ProjectFile(); name != "" {
+			return name
+		}
+	}
+	return workspace.DefaultProjectFile
 }
 
 // isUnified reports whether c selects the unified (one shared file for
