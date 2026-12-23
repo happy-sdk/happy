@@ -58,6 +58,17 @@ type Workspace struct {
 	Root string
 	// Config is the marker's contents, with defaults applied.
 	Config Config
+	// Marker is the file name the workspace was loaded with. Empty means
+	// DefaultMarker.
+	Marker string
+}
+
+// MarkerName is the marker file name of the workspace.
+func (w *Workspace) MarkerName() string {
+	if w.Marker == "" {
+		return DefaultMarker
+	}
+	return w.Marker
 }
 
 // Checkout is a repository present on disk under the workspace's repos
@@ -77,19 +88,25 @@ type Checkout struct {
 // Declared reports whether the marker lists this checkout.
 func (c Checkout) Declared() bool { return c.Repo != nil }
 
-// Find ascends from start looking for a workspace marker.
-func Find(start string) (*Workspace, error) {
+// Find ascends from start looking for a workspace marker named like the
+// format. A directory that has only a marker of another name is not a
+// workspace, and a directory named like the marker is skipped.
+func (f Format) Find(start string) (*Workspace, error) {
+	name, err := f.name()
+	if err != nil {
+		return nil, err
+	}
 	dir, err := filepath.Abs(start)
 	if err != nil {
 		return nil, err
 	}
 	for {
-		if fi, err := os.Stat(filepath.Join(dir, FileName)); err == nil && fi.Mode().IsRegular() {
-			return Load(dir)
+		if fi, err := os.Stat(filepath.Join(dir, name)); err == nil && fi.Mode().IsRegular() {
+			return f.Load(dir)
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return nil, fmt.Errorf("%w: no %s from %s upward", ErrNotFound, FileName, start)
+			return nil, fmt.Errorf("%w: no %s from %s upward", ErrNotFound, name, start)
 		}
 		dir = parent
 	}
@@ -97,33 +114,37 @@ func Find(start string) (*Workspace, error) {
 
 // Resolve picks a workspace from an explicit root, then the environment
 // (EnvRoot, else EnvRootLegacy), then by ascending from the working directory.
-func Resolve(explicit string) (*Workspace, error) {
+func (f Format) Resolve(explicit string) (*Workspace, error) {
 	if explicit != "" {
-		return Load(explicit)
+		return f.Load(explicit)
 	}
 	for _, name := range []string{EnvRoot, EnvRootLegacy} {
 		if env := strings.TrimSpace(os.Getenv(name)); env != "" {
-			return Load(env)
+			return f.Load(env)
 		}
 	}
 	wd, err := os.Getwd()
 	if err != nil {
 		return nil, err
 	}
-	return Find(wd)
+	return f.Find(wd)
 }
 
 // Load reads the marker in root.
-func Load(root string) (*Workspace, error) {
+func (f Format) Load(root string) (*Workspace, error) {
+	name, err := f.name()
+	if err != nil {
+		return nil, err
+	}
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		return nil, err
 	}
-	path := filepath.Join(abs, FileName)
+	path := filepath.Join(abs, name)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, fmt.Errorf("%w: %s has no %s", ErrNotFound, abs, FileName)
+			return nil, fmt.Errorf("%w: %s has no %s", ErrNotFound, abs, name)
 		}
 		return nil, fmt.Errorf("%w: reading %s: %s", Error, path, err.Error())
 	}
@@ -133,30 +154,34 @@ func Load(root string) (*Workspace, error) {
 		return nil, fmt.Errorf("%w: parsing %s: %s", ErrConfig, path, err.Error())
 	}
 	cnf = cnf.withDefaults()
-	if err := cnf.Validate(); err != nil {
+	if err := cnf.validate(name); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	return &Workspace{Root: abs, Config: cnf}, nil
+	return &Workspace{Root: abs, Config: cnf, Marker: name}, nil
 }
 
 // Create writes a marker and the directories it describes. It refuses to
 // overwrite an existing marker, since that would silently discard whatever the
 // workspace was configured to be.
-func Create(root string, cnf Config) (*Workspace, error) {
+func (f Format) Create(root string, cnf Config) (*Workspace, error) {
+	name, err := f.name()
+	if err != nil {
+		return nil, err
+	}
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := os.Stat(filepath.Join(abs, FileName)); err == nil {
-		return nil, fmt.Errorf("%w: %s already has %s", ErrExists, abs, FileName)
+	if _, err := os.Stat(filepath.Join(abs, name)); err == nil {
+		return nil, fmt.Errorf("%w: %s already has %s", ErrExists, abs, name)
 	}
 
 	cnf = cnf.withDefaults()
-	if err := cnf.Validate(); err != nil {
+	if err := cnf.validate(name); err != nil {
 		return nil, err
 	}
 
-	ws := &Workspace{Root: abs, Config: cnf}
+	ws := &Workspace{Root: abs, Config: cnf, Marker: name}
 	if err := os.MkdirAll(ws.ReposDir(), 0o755); err != nil {
 		return nil, err
 	}
@@ -195,7 +220,7 @@ func (w *Workspace) save(exclusive bool) error {
 	// instead of the whole section being dropped as a zero value, which Load
 	// would read back as "use the default".
 	c := w.Config.withDefaults()
-	if err := c.Validate(); err != nil {
+	if err := c.validate(w.MarkerName()); err != nil {
 		return err
 	}
 	out := struct {
@@ -227,7 +252,7 @@ func (w *Workspace) save(exclusive bool) error {
 // exists, so concurrent creators cannot overwrite each other). The temporary
 // file is removed on every path.
 func writeMarker(path string, data []byte, exclusive bool) (err error) {
-	f, err := os.CreateTemp(filepath.Dir(path), FileName+".tmp-*")
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err
 	}
@@ -267,7 +292,7 @@ func writeMarker(path string, data []byte, exclusive bool) (err error) {
 }
 
 // MarkerPath is the absolute path to the workspace marker.
-func (w *Workspace) MarkerPath() string { return filepath.Join(w.Root, FileName) }
+func (w *Workspace) MarkerPath() string { return filepath.Join(w.Root, w.MarkerName()) }
 
 // ReposDir is where checkouts live.
 func (w *Workspace) ReposDir() string {
@@ -368,3 +393,36 @@ func isGitCheckout(dir string) bool {
 	}
 	return fi.IsDir() || fi.Mode().IsRegular()
 }
+
+// Format carries the marker file name. The name decides how the file is
+// parsed, so a binary chooses it once; one marker belongs to one workspace.
+// The zero value uses DefaultMarker.
+type Format struct {
+	// Marker is the plain file name of the workspace marker. Empty means
+	// DefaultMarker.
+	Marker string
+}
+
+// name returns the validated marker name.
+func (f Format) name() (string, error) {
+	if f.Marker == "" {
+		return DefaultMarker, nil
+	}
+	m := f.Marker
+	if strings.TrimSpace(m) == "" || m == "." || m == ".." || strings.ContainsAny(m, `/\`) || filepath.Base(m) != m || filepath.IsAbs(m) {
+		return "", fmt.Errorf("%w: marker %q is not a plain file name", ErrConfig, f.Marker)
+	}
+	return m, nil
+}
+
+// Find ascends from start looking for the default marker.
+func Find(start string) (*Workspace, error) { return Format{}.Find(start) }
+
+// Resolve resolves a workspace with the default marker.
+func Resolve(explicit string) (*Workspace, error) { return Format{}.Resolve(explicit) }
+
+// Load reads the default marker in root.
+func Load(root string) (*Workspace, error) { return Format{}.Load(root) }
+
+// Create writes the default marker and the directories it describes.
+func Create(root string, cnf Config) (*Workspace, error) { return Format{}.Create(root, cnf) }

@@ -10,8 +10,8 @@ package workspace
 
 import "github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
 
-// Deprecated: use wsfile.FileName.
-const FileName = wsfile.FileName
+// Deprecated: use wsfile.DefaultMarker.
+const FileName = wsfile.DefaultMarker
 
 // Deprecated: use wsfile.Version.
 const Version = wsfile.Version

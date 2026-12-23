@@ -147,7 +147,7 @@ func (w *Workspace) EntrypointContent() string {
 
 	b.WriteString("# Workspace\n\n")
 	b.WriteString("This directory is a development workspace, not a repository. ")
-	b.WriteString("It is marked by `" + FileName + "`, which describes its layout.\n\n")
+	b.WriteString("It is marked by `" + w.MarkerName() + "`, which describes its layout.\n\n")
 
 	fmt.Fprintf(&b, "- Repository checkouts live in `%s/`. Each is a separate repository with its own\n", w.Config.Layout.Repos)
 	b.WriteString("  remote and review process; a change in one is a change to that project.\n")
@@ -163,7 +163,7 @@ func (w *Workspace) EntrypointContent() string {
 		b.WriteString("```bash\nhappyctl workspace sync\n```\n\n")
 	} else {
 		b.WriteString("## Instructions\n\nThis workspace declares no instructions file. ")
-		b.WriteString("Set `agents.instructions` in\n`" + FileName + "` to point at one.\n\n")
+		b.WriteString("Set `agents.instructions` in\n`" + w.MarkerName() + "` to point at one.\n\n")
 	}
 
 	b.WriteString("## Per-repository context\n\n")

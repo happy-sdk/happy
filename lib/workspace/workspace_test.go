@@ -15,7 +15,7 @@ import (
 
 // TestForwarder checks that the old names exist and are the wsfile ones.
 func TestForwarder(t *testing.T) {
-	testutils.Equal(t, wsfile.FileName, workspace.FileName)
+	testutils.Equal(t, wsfile.DefaultMarker, workspace.FileName)
 	testutils.Equal(t, wsfile.Version, workspace.Version)
 	testutils.Equal(t, wsfile.EnvRoot, workspace.EnvRoot)
 	testutils.Equal(t, wsfile.EnvRootLegacy, workspace.EnvRootLegacy)

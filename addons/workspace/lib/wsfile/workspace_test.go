@@ -28,7 +28,7 @@ func write(t *testing.T, path, content string) {
 func marked(t *testing.T, marker string) string {
 	t.Helper()
 	root := t.TempDir()
-	write(t, filepath.Join(root, FileName), marker)
+	write(t, filepath.Join(root, DefaultMarker), marker)
 	return root
 }
 
@@ -154,7 +154,7 @@ func TestFindAscends(t *testing.T) {
 func TestFindSkipsNonRegularMarker(t *testing.T) {
 	root := marked(t, "version: \"1\"\n")
 	inner := filepath.Join(root, "inner")
-	if err := os.MkdirAll(filepath.Join(inner, FileName), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(inner, DefaultMarker), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -451,7 +451,7 @@ agents:
 		"repositories/org/AGENTS.md", // where the authority lives
 		"happyctl workspace sync",    // how to recover when it is absent
 		".happy/",                    // per-repository context
-		FileName,                     // what marks this directory
+		DefaultMarker,                // what marks this directory
 	} {
 		testutils.Assert(t, strings.Contains(body, want),
 			"generated entrypoint does not mention %q", want)
@@ -754,7 +754,7 @@ func TestLoadErrors(t *testing.T) {
 		root := t.TempDir()
 		// A directory where the marker should be makes ReadFile fail
 		// with something other than not-exist.
-		if err := os.Mkdir(filepath.Join(root, FileName), 0o755); err != nil {
+		if err := os.Mkdir(filepath.Join(root, DefaultMarker), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		_, err := Load(root)
@@ -779,7 +779,7 @@ func TestCreateErrors(t *testing.T) {
 		write(t, filepath.Join(root, DefaultRepos), "a file in the way")
 		_, err := Create(root, Default())
 		testutils.Error(t, err)
-		_, statErr := os.Stat(filepath.Join(root, FileName))
+		_, statErr := os.Stat(filepath.Join(root, DefaultMarker))
 		testutils.Assert(t, os.IsNotExist(statErr), "no marker may be written after a failure")
 	})
 
@@ -788,7 +788,7 @@ func TestCreateErrors(t *testing.T) {
 		write(t, filepath.Join(root, DefaultScratch), "a file in the way")
 		_, err := Create(root, Default())
 		testutils.Error(t, err)
-		_, statErr := os.Stat(filepath.Join(root, FileName))
+		_, statErr := os.Stat(filepath.Join(root, DefaultMarker))
 		testutils.Assert(t, os.IsNotExist(statErr), "no marker may be written after a failure")
 	})
 
@@ -797,7 +797,7 @@ func TestCreateErrors(t *testing.T) {
 		root := marked(t, original)
 		_, err := Create(root, Default())
 		testutils.Assert(t, errors.Is(err, ErrExists), "expected ErrExists, got %v", err)
-		got, rerr := os.ReadFile(filepath.Join(root, FileName))
+		got, rerr := os.ReadFile(filepath.Join(root, DefaultMarker))
 		if !testutils.NoError(t, rerr) {
 			return
 		}
@@ -1119,7 +1119,7 @@ func TestSaveKeepsOldMarkerWhenWriteFails(t *testing.T) {
 	ws := &Workspace{Root: root, Config: Default()}
 	testutils.Error(t, ws.Save())
 
-	got, err := os.ReadFile(filepath.Join(root, FileName))
+	got, err := os.ReadFile(filepath.Join(root, DefaultMarker))
 	if !testutils.NoError(t, err) {
 		return
 	}
@@ -1177,9 +1177,9 @@ func TestValidateEntrypointPlacement(t *testing.T) {
 		{"inside repos with dot prefix", "src", "./src/x/AGENTS.md", true},
 		{"inside repos unclean", "src", "a/../src/AGENTS.md", true},
 		{"inside nested repos", "code/repos", "code/repos/x/AGENTS.md", true},
-		{"is the marker", "src", FileName, true},
-		{"below the marker", "src", FileName + "/x", true},
-		{"below the marker with dot prefix", "src", "./" + FileName + "/x", true},
+		{"is the marker", "src", DefaultMarker, true},
+		{"below the marker", "src", DefaultMarker + "/x", true},
+		{"below the marker with dot prefix", "src", "./" + DefaultMarker + "/x", true},
 		{"at the root", "src", "AGENTS.md", false},
 		{"sibling of repos with shared prefix", "src", "src2/AGENTS.md", false},
 		{"inside scratch", "src", "tmp/AGENTS.md", false},

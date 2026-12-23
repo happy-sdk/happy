@@ -13,11 +13,11 @@ import (
 	"time"
 )
 
-// FileName is the workspace marker, deliberately distinct from the project
+// DefaultMarker is the default workspace marker name, deliberately distinct from the project
 // manifest. A workspace root must never be mistaken for a project: project
 // detection keys on ".happy.yaml", and a marker sharing that name would make
 // every workspace root look like a project to happyctl.
-const FileName = ".happy-workspace.yaml"
+const DefaultMarker = ".happy-workspace.yaml"
 
 // Version is the only marker schema version understood.
 const Version = "1"
@@ -249,7 +249,10 @@ func (c Config) withDefaults() Config {
 }
 
 // Validate reports whether the configuration is usable.
-func (c Config) Validate() error {
+func (c Config) Validate() error { return c.validate(DefaultMarker) }
+
+// validate is Validate for a workspace marked by the given file name.
+func (c Config) validate(marker string) error {
 	if c.Version != Version {
 		return fmt.Errorf("%w: unsupported version %q, want %q", ErrConfig, c.Version, Version)
 	}
@@ -292,8 +295,8 @@ func (c Config) Validate() error {
 		if clean == repos || strings.HasPrefix(clean, repos+"/") {
 			return fmt.Errorf("%w: %s %q must not be inside layout.repos %q", ErrConfig, field, e, c.Layout.Repos)
 		}
-		if clean == FileName || strings.HasPrefix(clean, FileName+"/") {
-			return fmt.Errorf("%w: %s %q must not be the workspace marker %s or below it", ErrConfig, field, e, FileName)
+		if clean == marker || strings.HasPrefix(clean, marker+"/") {
+			return fmt.Errorf("%w: %s %q must not be the workspace marker %s or below it", ErrConfig, field, e, marker)
 		}
 	}
 
