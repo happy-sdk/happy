@@ -78,8 +78,8 @@ func TestCheckHelpersSuccess(t *testing.T) {
 func TestCommitNoArgsIncludesUntrackedRealGit(t *testing.T) {
 	useRealGit(t)
 	dir := t.TempDir()
+	isolateGitConfig(t)
 	for k, v := range map[string]string{
-		"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null",
 		"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@e.x",
 		"GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@e.x",
 	} {

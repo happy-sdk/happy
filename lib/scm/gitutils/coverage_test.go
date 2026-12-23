@@ -47,8 +47,7 @@ func TestCloneRealGit(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
 	}
-	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
-	t.Setenv("GIT_CONFIG_SYSTEM", "/dev/null")
+	isolateGitConfig(t)
 
 	src := t.TempDir()
 	for _, args := range [][]string{

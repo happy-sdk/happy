@@ -6,7 +6,6 @@ package gitutils
 
 import (
 	"errors"
-	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -180,14 +179,13 @@ func TestCurrentRemoteSlashNameRealGit(t *testing.T) {
 		t.Helper()
 		cmd := exec.Command("git", args...)
 		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+		cmd.Env = isolatedGitEnv()
 		if out, err := cmd.CombinedOutput(); err != nil {
 			testutils.Assert(t, false, "git %v: %v: %s", args, err, out)
 			t.FailNow()
 		}
 	}
-	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
-	t.Setenv("GIT_CONFIG_SYSTEM", "/dev/null")
+	isolateGitConfig(t)
 	run("init", "-q", "-b", "master")
 	run("-c", "user.name=t", "-c", "user.email=t@e.x", "commit", "-q", "--allow-empty", "-m", "init")
 	run("update-ref", "refs/remotes/team/fork/master", "HEAD")
