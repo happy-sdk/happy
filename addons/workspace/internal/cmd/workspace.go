@@ -160,6 +160,7 @@ func Init(env Env) *command.Command {
 				fmt.Printf("  scratch   %s/\n", cnf.Layout.Scratch)
 			}
 
+			ws.Binary = binaryName(sess)
 			entrypoints, err := ws.EnsureEntrypoints()
 			if err != nil {
 				return err
@@ -443,5 +444,5 @@ func binaryName(sess *session.Context) string {
 	if slug := sess.Get("app.slug").String(); slug != "" {
 		return slug
 	}
-	return os.Args[0]
+	return filepath.Base(os.Args[0])
 }

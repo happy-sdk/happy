@@ -133,6 +133,19 @@ func (w *Workspace) mkdirNoSymlinks(rel string) error {
 	return nil
 }
 
+// DefaultBinary is the command name used in generated text when a Workspace
+// has no Binary set.
+const DefaultBinary = "happyctl"
+
+// BinaryName returns the command name written into generated text: Binary, or
+// DefaultBinary when it is empty.
+func (w *Workspace) BinaryName() string {
+	if w.Binary == "" {
+		return DefaultBinary
+	}
+	return w.Binary
+}
+
 // EntrypointContent is the generated pointer written at the workspace root.
 //
 // It describes only the workspace's structure and where the real instructions
@@ -145,6 +158,7 @@ func (w *Workspace) mkdirNoSymlinks(rel string) error {
 // workspace is created.
 func (w *Workspace) EntrypointContent() string {
 	var b strings.Builder
+	bin := w.BinaryName()
 
 	b.WriteString("# Workspace\n\n")
 	b.WriteString("This directory is a development workspace, not a repository. ")
@@ -161,7 +175,7 @@ func (w *Workspace) EntrypointContent() string {
 		fmt.Fprintf(&b, "## Instructions\n\nRead `%s`. It is the authority for this\n", instructions)
 		b.WriteString("workspace and overrides anything in this file.\n\n")
 		b.WriteString("If that file is missing, the repository holding it has not been cloned yet:\n\n")
-		b.WriteString("```bash\nhappyctl workspace sync\n```\n\n")
+		b.WriteString("```bash\n" + bin + " workspace sync\n```\n\n")
 	} else {
 		b.WriteString("## Instructions\n\nThis workspace declares no instructions file. ")
 		b.WriteString("Set `agents.instructions` in\n`" + w.MarkerName() + "` to point at one.\n\n")
@@ -175,7 +189,7 @@ func (w *Workspace) EntrypointContent() string {
 
 	b.WriteString("---\n\n")
 	b.WriteString("<!--\n")
-	b.WriteString("Generated once by `happyctl workspace init` and never updated.\n")
+	b.WriteString("Generated once by `" + bin + " workspace init` and never updated.\n")
 	b.WriteString("Edit it freely - it is yours, it is not tracked by any repository, and\n")
 	b.WriteString("nothing will overwrite it.\n")
 	b.WriteString("-->\n")

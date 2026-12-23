@@ -43,6 +43,9 @@ type Workspace struct {
 	// Marker is the file name the workspace was loaded with. Empty means
 	// DefaultMarker.
 	Marker string
+	// Binary is the name of the command that runs the workspace commands, as
+	// written in the generated entrypoint file. Empty means DefaultBinary.
+	Binary string
 
 	// registry holds the extensions the workspace was loaded with; nil for
 	// none.

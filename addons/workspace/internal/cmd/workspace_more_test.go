@@ -306,6 +306,8 @@ func TestWorkspaceInitYes(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(root, "AGENTS.md"))
 	if testutils.NoError(t, err, "default entrypoint") {
 		testutils.Assert(t, len(data) > 0, "entrypoint is empty")
+		testutils.ContainsString(t, string(data), "Generated once by `devel-test workspace init`")
+		testutils.Assert(t, !strings.Contains(string(data), "happyctl"), "entrypoint names happyctl")
 	}
 }
 

@@ -458,6 +458,17 @@ agents:
 	}
 }
 
+func TestEntrypointContentBinaryName(t *testing.T) {
+	ws, err := Load(marked(t, "version: \"1\"\nagents:\n  instructions: src/org/AGENTS.md\n"))
+	testutils.NoError(t, err)
+	ws.Binary = "examplectl"
+
+	body := ws.EntrypointContent()
+	testutils.Assert(t, strings.Contains(body, "examplectl workspace sync"), "sync command uses the binary name")
+	testutils.Assert(t, strings.Contains(body, "`examplectl workspace init`"), "footer uses the binary name")
+	testutils.Assert(t, !strings.Contains(body, "happyctl"), "no default name leaks")
+}
+
 // It has to be useful before the repository holding the instructions is
 // cloned, which is the normal state right after init.
 func TestEntrypointContentWithoutInstructions(t *testing.T) {
