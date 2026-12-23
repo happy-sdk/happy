@@ -23,6 +23,7 @@ const (
 	EntrypointKept
 )
 
+// String is the lower-case name of the status.
 func (s EntrypointStatus) String() string {
 	if s == EntrypointWritten {
 		return "written"

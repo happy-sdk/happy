@@ -13,10 +13,10 @@ import (
 	"time"
 )
 
-// DefaultMarker is the default workspace marker name, deliberately distinct from the project
-// manifest. A workspace root must never be mistaken for a project: project
-// detection keys on ".happy.yaml", and a marker sharing that name would make
-// every workspace root look like a project to happyctl.
+// DefaultMarker is the default workspace marker name, deliberately distinct
+// from the default project file name. A workspace root must never be mistaken
+// for a project: project detection keys on ".happy.yaml", and a marker sharing
+// that name would make every workspace root look like a project.
 const DefaultMarker = ".happy-workspace.yaml"
 
 // Version is the only marker schema version understood.
@@ -30,9 +30,11 @@ const RepoPlaceholder = "{repo}"
 // DefaultRepos is applied on load when the marker omits layout.repos.
 // DefaultScratch is NOT applied on load: an empty layout.scratch means "no
 // scratch directory". It is only supplied by Default() and by workspace
-// initialization (the happyctl init flag).
+// initialization (the scratch flag of init).
 const (
-	DefaultRepos   = "src"
+	// DefaultRepos is the default directory of the checkouts.
+	DefaultRepos = "src"
+	// DefaultScratch is the default name of the scratch directory.
 	DefaultScratch = "workspace"
 )
 

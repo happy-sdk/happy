@@ -30,7 +30,9 @@ import (
 )
 
 var (
-	Error              = errors.New("projects")
+	// Error is wrapped by the errors of the package.
+	Error = errors.New("projects")
+	// ErrNoProjectsFound means the search found no project.
 	ErrNoProjectsFound = fmt.Errorf("%w: no projects found", Error)
 )
 
@@ -124,6 +126,10 @@ type cacheList struct {
 	Prjs      []project.DirInfo `json:"projects"`
 }
 
+// List returns the projects found in the search paths, from the cache when
+// there is one. With withSubprojects it also looks below a project that was
+// found. Without all, a plain git repository that has no project file is left
+// out. With fresh the cache is ignored and rewritten.
 func (api *API) List(sess *session.Context, withSubprojects, all, fresh bool) (iter.Seq[project.DirInfo], error) {
 	cacheEnabled := !api.cacheDisabled(sess)
 

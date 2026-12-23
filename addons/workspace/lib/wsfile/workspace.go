@@ -2,24 +2,6 @@
 //
 // Copyright © 2026 The Happy Authors
 
-// Package wsfile resolves and describes a development workspace: a
-// directory holding several repository checkouts side by side, plus the
-// developer's own scratch space.
-//
-// A workspace is local state, not a repository. It is marked by a
-// .happy-workspace.yaml file rather than by being a git checkout, which keeps
-// it from being mistaken for a project and keeps checkouts from being nested
-// inside another repository - nesting breaks tools that resolve a project root
-// by ascending, and does so silently.
-//
-// Nothing here is specific to any organization. The marker names where
-// repositories come from, so the same tooling serves any set of repositories
-// developed together.
-//
-//	<root>/
-//	├── .happy-workspace.yaml
-//	├── src/          repository checkouts   (layout.repos)
-//	└── workspace/    personal scratch space (layout.scratch, optional, no default on load)
 package wsfile
 
 import (
@@ -34,6 +16,7 @@ import (
 	"strings"
 )
 
+// The errors of the package. Error is wrapped by the others.
 var (
 	Error       = errors.New("workspace")
 	ErrConfig   = fmt.Errorf("%w: config", Error)

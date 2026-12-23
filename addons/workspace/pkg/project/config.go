@@ -30,6 +30,7 @@ type Config struct {
 	Git   gitutils.Config `key:"git"`
 }
 
+// Blueprint implements settings.Settings.
 func (c *Config) Blueprint() (*settings.Blueprint, error) {
 	meta := c.metaDir
 	if meta == "" {
