@@ -162,24 +162,22 @@ func (e *LocalizedError) clone() *LocalizedError {
 // formatFallback), or e.key itself if fallback is also empty. A non-zero
 // code (see WithCode) is prefixed as "code: message".
 func (e *LocalizedError) Error() string {
-	if !isInitialized() {
+	var result string
+	initialized := isInitialized()
+	switch {
+	case !initialized:
 		msg := e.key
 		if e.fallback != "" {
 			msg = e.fallback
 		}
-		return formatFallback(msg, e.args)
-	}
-	var result string
-	if e.tag != language.Und {
+		result = formatFallback(msg, e.args)
+	case e.tag != language.Und:
 		result = TL(e.tag, e.key, e.args...)
-	} else {
+	default:
 		result = T(e.key, e.args...)
 	}
-	if result == e.key {
-		if e.fallback != "" {
-			return formatFallback(e.fallback, e.args)
-		}
-		return e.key
+	if initialized && result == e.key && e.fallback != "" {
+		result = formatFallback(e.fallback, e.args)
 	}
 	if e.code == 0 {
 		return result

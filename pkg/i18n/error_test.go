@@ -789,3 +789,36 @@ func TestLocalizedError_Error_Initialized_ResultNotKey_CodeZero(t *testing.T) {
 		t.Logf("T() returned %q (not our translation), Error() returned %q", result, errMsg)
 	}
 }
+
+func setInitializedForTest(t *testing.T, v bool) {
+	t.Helper()
+	mngr.mu.Lock()
+	mngr.initialized = v
+	mngr.mu.Unlock()
+}
+
+// TestLocalizedError_Error_CodePrefixEveryBranch checks that a non-zero
+// code is prefixed whichever branch renders the message.
+func TestLocalizedError_Error_CodePrefixEveryBranch(t *testing.T) {
+	restoreState(t)
+
+	t.Run("not initialized", func(t *testing.T) {
+		setInitializedForTest(t, false)
+		defer setInitializedForTest(t, true)
+		e := NewError("codeprefixuninit", "disk {name} full").WithCode(7)
+		testutils.Equal(t, "7: disk x full", e.WithArgs("name", "x").Error())
+		testutils.Equal(t, "disk x full", e.WithCode(0).WithArgs("name", "x").Error())
+	})
+
+	t.Run("fallback", func(t *testing.T) {
+		e := NewError("codeprefixfallback", "disk {name} full").WithCode(7)
+		testutils.Equal(t, "7: disk x full", e.WithArgs("name", "x").Error())
+		testutils.Equal(t, "disk x full", e.WithCode(0).WithArgs("name", "x").Error())
+	})
+
+	t.Run("key only", func(t *testing.T) {
+		e := NewError("codeprefixkey", "").WithCode(9)
+		testutils.Equal(t, "9: "+e.key, e.Error())
+		testutils.Equal(t, e.key, e.WithCode(0).Error())
+	})
+}
