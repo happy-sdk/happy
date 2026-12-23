@@ -2,18 +2,19 @@
 //
 // Copyright © 2026 The Happy Authors
 
-package devel
+package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/happy-sdk/happy/addons/devel/pkg/views"
+	"github.com/happy-sdk/happy/addons/workspace/internal/views"
+	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
 	"github.com/happy-sdk/happy/lib/scm/gitutils"
-	"github.com/happy-sdk/happy/lib/workspace"
 	"github.com/happy-sdk/happy/pkg/strings/textfmt"
 	"github.com/happy-sdk/happy/sdk/action"
 	"github.com/happy-sdk/happy/sdk/cli"
@@ -22,9 +23,19 @@ import (
 	"golang.org/x/term"
 )
 
-// workspaceCommand is the command tree for creating and maintaining a
+// Error is wrapped by the errors of the commands.
+var Error = errors.New("workspace")
+
+// Env is what the commands need from the addon.
+type Env struct {
+	// Format is the format of the workspace file: the marker name and the
+	// extensions of the binary.
+	Format wsfile.Format
+}
+
+// Workspace is the command tree for creating and maintaining a
 // workspace: a directory holding several checkouts side by side.
-func workspaceCommand() *command.Command {
+func Workspace(env Env) *command.Command {
 	return command.New("workspace",
 		command.Config{
 			Category:    "workspace",
@@ -38,14 +49,16 @@ func workspaceCommand() *command.Command {
 			"repositories come from, so the same commands serve any set of repositories "+
 			"developed together.").
 		WithSubCommands(
-			cmdWorkspaceInit(),
-			cmdWorkspaceInfo(),
-			cmdWorkspaceClone(),
-			cmdWorkspaceSync(),
+			Init(env),
+			cmdWorkspaceInfo(env),
+			cmdWorkspaceClone(env),
+			cmdWorkspaceSync(env),
 		)
 }
 
-func cmdWorkspaceInit() *command.Command {
+// Init is the command that creates a workspace. It is the "init" of the
+// workspace command, and a binary may also mount it at its top level.
+func Init(env Env) *command.Command {
 	return command.New("init",
 		command.Config{
 			Description: "Create a workspace in the current or given directory",
@@ -57,8 +70,8 @@ func cmdWorkspaceInit() *command.Command {
 			cli.NewStringFlag("org", "", "Organization name"),
 			cli.NewStringFlag("remote", "", "Clone URL template, e.g. git@github.com:acme/{repo}.git"),
 			cli.NewStringFlag("repos", "", "Comma-separated repositories to declare"),
-			cli.NewStringFlag("repos-dir", workspace.DefaultRepos, "Directory holding checkouts"),
-			cli.NewStringFlag("scratch", workspace.DefaultScratch, "Directory for your own files"),
+			cli.NewStringFlag("repos-dir", wsfile.DefaultRepos, "Directory holding checkouts"),
+			cli.NewStringFlag("scratch", wsfile.DefaultScratch, "Directory for your own files"),
 			cli.NewBoolFlag("no-scratch", false, "Do not create a scratch directory"),
 			cli.NewStringFlag("instructions", "", "Path to the workspace agent instructions"),
 			cli.NewBoolFlag("no-entrypoint", false, "Do not generate agent entrypoint files"),
@@ -101,7 +114,7 @@ func cmdWorkspaceInit() *command.Command {
 				root = answers.Root
 			}
 
-			cnf := workspace.Default()
+			cnf := wsfile.Default()
 			cnf.Org.Name = answers.Org
 			cnf.Org.Remote = answers.Remote
 			cnf.Layout.Repos = answers.ReposDir
@@ -114,16 +127,16 @@ func cmdWorkspaceInit() *command.Command {
 			}
 
 			for _, name := range splitList(answers.Repos) {
-				cnf.Repos = append(cnf.Repos, workspace.Repo{Name: name})
+				cnf.Repos = append(cnf.Repos, wsfile.Repo{Name: name})
 			}
 
-			ws, err := workspace.Create(root, cnf)
+			ws, err := env.Format.Create(root, cnf)
 			if err != nil {
 				return err
 			}
 
 			fmt.Printf("Created workspace at %s\n", ws.Root)
-			fmt.Printf("  marker    %s\n", workspace.FileName)
+			fmt.Printf("  marker    %s\n", ws.Marker)
 			fmt.Printf("  repos     %s/\n", cnf.Layout.Repos)
 			if cnf.Layout.Scratch != "" {
 				fmt.Printf("  scratch   %s/\n", cnf.Layout.Scratch)
@@ -143,13 +156,13 @@ func cmdWorkspaceInit() *command.Command {
 				}
 			} else if len(cnf.Repos) > 0 {
 				fmt.Printf("\n%d repository declaration(s) written. Clone them with:\n", len(cnf.Repos))
-				fmt.Printf("  happyctl workspace sync\n")
+				fmt.Printf("  %s workspace sync\n", binaryName(sess))
 			}
 			return nil
 		})
 }
 
-func cmdWorkspaceInfo() *command.Command {
+func cmdWorkspaceInfo(env Env) *command.Command {
 	return command.New("info",
 		command.Config{
 			Description: "Show the workspace layout and what is checked out",
@@ -158,7 +171,7 @@ func cmdWorkspaceInfo() *command.Command {
 			cli.NewStringFlag("workspace", "", "Workspace root; defaults to $HAPPY_SDK_WORKSPACE (or the older $HAPPY_WORKSPACE), then an upward search"),
 		).
 		Do(func(sess *session.Context, args action.Args) error {
-			ws, err := resolveWorkspace(sess, args)
+			ws, err := resolveWorkspace(env, sess, args)
 			if err != nil {
 				return err
 			}
@@ -213,13 +226,13 @@ func cmdWorkspaceInfo() *command.Command {
 
 			if len(missing) > 0 {
 				fmt.Printf("\n%d declared repository(ies) not checked out. Run:\n", len(missing))
-				fmt.Printf("  happyctl workspace sync\n")
+				fmt.Printf("  %s workspace sync\n", binaryName(sess))
 			}
 			return nil
 		})
 }
 
-func cmdWorkspaceClone() *command.Command {
+func cmdWorkspaceClone(env Env) *command.Command {
 	return command.New("clone",
 		command.Config{
 			Description: "Clone a repository into the workspace and declare it",
@@ -235,7 +248,7 @@ func cmdWorkspaceClone() *command.Command {
 			"declaration, so the marker grows as you work rather than needing to be " +
 			"complete up front.").
 		Do(func(sess *session.Context, args action.Args) error {
-			ws, err := resolveWorkspace(sess, args)
+			ws, err := resolveWorkspace(env, sess, args)
 			if err != nil {
 				return err
 			}
@@ -243,11 +256,11 @@ func cmdWorkspaceClone() *command.Command {
 			if err != nil {
 				return err
 			}
-			return cloneRepo(sess, ws, workspace.Repo{Name: name.String()}, true)
+			return cloneRepo(sess, ws, wsfile.Repo{Name: name.String()}, true)
 		})
 }
 
-func cmdWorkspaceSync() *command.Command {
+func cmdWorkspaceSync(env Env) *command.Command {
 	return command.New("sync",
 		command.Config{
 			Description: "Clone declared repositories that are not checked out",
@@ -256,7 +269,7 @@ func cmdWorkspaceSync() *command.Command {
 			cli.NewStringFlag("workspace", "", "Workspace root; defaults to $HAPPY_SDK_WORKSPACE (or the older $HAPPY_WORKSPACE), then an upward search"),
 		).
 		Do(func(sess *session.Context, args action.Args) error {
-			ws, err := resolveWorkspace(sess, args)
+			ws, err := resolveWorkspace(env, sess, args)
 			if err != nil {
 				return err
 			}
@@ -265,18 +278,18 @@ func cmdWorkspaceSync() *command.Command {
 }
 
 // resolveWorkspace honours --workspace, then the environment, then ascends
-// from the working directory. happyctl's --wd is respected so a workspace can
+// from the working directory. The --wd flag of the binary is respected so a workspace can
 // be operated on from elsewhere.
-func resolveWorkspace(sess *session.Context, args action.Args) (*workspace.Workspace, error) {
+func resolveWorkspace(env Env, sess *session.Context, args action.Args) (*wsfile.Workspace, error) {
 	if flag := args.Flag("workspace"); flag.Present() {
-		return workspace.Resolve(flag.String())
+		return env.Format.Resolve(flag.String())
 	}
 	if wd := sess.Get("app.fs.path.wd").String(); wd != "" {
-		if ws, err := workspace.Find(wd); err == nil {
+		if ws, err := env.Format.Find(wd); err == nil {
 			return ws, nil
 		}
 	}
-	return workspace.Resolve("")
+	return env.Format.Resolve("")
 }
 
 func initRoot(sess *session.Context, args action.Args) (string, error) {
@@ -294,7 +307,7 @@ func initRoot(sess *session.Context, args action.Args) (string, error) {
 }
 
 // cloneMissing clones every declared repository that is not checked out.
-func cloneMissing(sess *session.Context, ws *workspace.Workspace) error {
+func cloneMissing(sess *session.Context, ws *wsfile.Workspace) error {
 	missing, err := ws.Missing()
 	if err != nil {
 		return err
@@ -312,12 +325,12 @@ func cloneMissing(sess *session.Context, ws *workspace.Workspace) error {
 }
 
 // cloneRepo clones one repository, optionally recording it in the marker.
-func cloneRepo(sess *session.Context, ws *workspace.Workspace, repo workspace.Repo, declare bool) error {
-	if err := workspace.ValidRepoName("repository name", repo.Name); err != nil {
+func cloneRepo(sess *session.Context, ws *wsfile.Workspace, repo wsfile.Repo, declare bool) error {
+	if err := wsfile.ValidRepoName("repository name", repo.Name); err != nil {
 		return err
 	}
 	if repo.Dir != "" {
-		if err := workspace.ValidRepoName("repository dir", repo.Dir); err != nil {
+		if err := wsfile.ValidRepoName("repository dir", repo.Dir); err != nil {
 			return err
 		}
 	}
@@ -342,7 +355,7 @@ func cloneRepo(sess *session.Context, ws *workspace.Workspace, repo workspace.Re
 			if err := ws.Save(); err != nil {
 				return err
 			}
-			fmt.Printf("%-24s declared in %s\n", repo.Name, workspace.FileName)
+			fmt.Printf("%-24s declared in %s\n", repo.Name, ws.Marker)
 		}
 	}
 	return nil
@@ -359,7 +372,7 @@ func splitList(s string) []string {
 }
 
 // interactive reports whether there is a terminal to prompt on. Without one -
-// in CI, or when another tool drives happyctl - the wizard must not run, since
+// in CI, or when another tool drives the binary - the wizard must not run, since
 // it would block forever on input that is never coming.
 func interactive() bool {
 	return term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
@@ -375,4 +388,12 @@ func runWorkspaceWizard(seed views.WorkspaceAnswers) (views.WorkspaceWizard, err
 		return views.WorkspaceWizard{}, fmt.Errorf("%w: unexpected wizard result", Error)
 	}
 	return wizard, nil
+}
+
+// binaryName is the name the user runs, from the application settings.
+func binaryName(sess *session.Context) string {
+	if slug := sess.Get("app.slug").String(); slug != "" {
+		return slug
+	}
+	return os.Args[0]
 }

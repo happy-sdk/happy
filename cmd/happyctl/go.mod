@@ -40,6 +40,7 @@ require (
 	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/google/jsonschema-go v0.4.4 // indirect
 	github.com/google/uuid v1.6.0 // indirect
+	github.com/happy-sdk/happy/addons/workspace v0.0.0
 	github.com/happy-sdk/happy/lib/changelog v1.101.1 // indirect
 	github.com/happy-sdk/happy/lib/scm/gitutils v1.101.8 // indirect
 	github.com/happy-sdk/happy/lib/taskrunner v1.100.5 // indirect

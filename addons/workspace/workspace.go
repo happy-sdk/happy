@@ -9,10 +9,12 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/happy-sdk/happy/addons/workspace/internal/cmd"
 	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
 	"github.com/happy-sdk/happy/pkg/settings"
 	"github.com/happy-sdk/happy/sdk/addon"
 	"github.com/happy-sdk/happy/sdk/api"
+	"github.com/happy-sdk/happy/sdk/cli/command"
 )
 
 // Config is everything a binary gives the workspace addon.
@@ -25,6 +27,12 @@ type Config struct {
 	WorkspaceExtensions []wsfile.Extension
 	// ProjectExtensions are the sections of the project file the binary adds.
 	ProjectExtensions []wsfile.Extension
+	// DisableWorkspaceCommand removes the "workspace" command. It is on by
+	// default.
+	DisableWorkspaceCommand bool
+	// InitAtTopLevel also mounts "init" at the top level of the binary. It
+	// does exactly what "workspace init" does. It is off by default.
+	InitAtTopLevel bool
 }
 
 // projectCoreKeys are the top-level keys of the project file that belong to
@@ -36,6 +44,7 @@ var projectCoreKeys = []string{"version", "ignore", "agent", "git"}
 // read.
 type Addon struct {
 	marker, projectFile, metaDir string
+	noWorkspaceCmd, topLevelInit bool
 
 	mu         sync.RWMutex
 	wsExts     []wsfile.Extension
@@ -53,7 +62,10 @@ func New(cnf Config) (*Addon, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &Addon{marker: marker, projectFile: projectFile, metaDir: metaDir}
+	a := &Addon{
+		marker: marker, projectFile: projectFile, metaDir: metaDir,
+		noWorkspaceCmd: cnf.DisableWorkspaceCommand, topLevelInit: cnf.InitAtTopLevel,
+	}
 	if a.wsRegistry, err = wsfile.NewRegistry(wsfile.Reserved(wsfile.CoreKeys()), cnf.WorkspaceExtensions...); err != nil {
 		return nil, fmt.Errorf("workspace file: %w", err)
 	}
@@ -125,9 +137,17 @@ func (a *API) Format() wsfile.Format { return a.owner.Format() }
 // ProjectRegistry returns the checked extensions of the project file.
 func (a *API) ProjectRegistry() *wsfile.Registry { return a.owner.ProjectRegistry() }
 
-// Addon returns the addon to give to WithAddons. It registers the settings
-// and the API; no command yet.
+// Addon returns the addon to give to WithAddons. It registers the settings,
+// the API and the commands the Config switches on.
 func (a *Addon) Addon() *addon.Addon {
+	env := cmd.Env{Format: a.Format()}
+	var cmds []*command.Command
+	if !a.noWorkspaceCmd {
+		cmds = append(cmds, cmd.Workspace(env))
+	}
+	if a.topLevelInit {
+		cmds = append(cmds, cmd.Init(env))
+	}
 	return addon.New("Workspace").
 		WithConfig(addon.Config{Slug: "workspace"}).
 		WithSettings(&Settings{
@@ -135,5 +155,6 @@ func (a *Addon) Addon() *addon.Addon {
 			ProjectFile: settings.String(a.projectFile),
 			MetaDir:     settings.String(a.metaDir),
 		}).
-		ProvideAPI(&API{owner: a})
+		ProvideAPI(&API{owner: a}).
+		ProvideCommands(cmds...)
 }

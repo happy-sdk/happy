@@ -17,6 +17,7 @@ import (
 	"github.com/happy-sdk/happy/addons/devel/projects"
 	"github.com/happy-sdk/happy/addons/l10n"
 	"github.com/happy-sdk/happy/addons/mcp"
+	"github.com/happy-sdk/happy/addons/workspace"
 	"github.com/happy-sdk/happy/pkg/branding"
 	"github.com/happy-sdk/happy/sdk/action"
 	"github.com/happy-sdk/happy/sdk/app"
@@ -110,8 +111,14 @@ func newApp(s *state) *app.Main {
 
 	a.WithBrand(brand)
 
+	ws, err := workspace.New(workspace.Config{})
+	if err != nil {
+		panic(err)
+	}
+
 	a.WithAddons(
 		devel.Addon(develSettings()),
+		ws.Addon(),
 		l10n.Addon(),
 		mcp.Addon(),
 	)

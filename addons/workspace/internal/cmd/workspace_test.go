@@ -1,16 +1,16 @@
-package devel
+package cmd
 
 import (
 	"testing"
 
-	"github.com/happy-sdk/happy/lib/workspace"
+	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 func TestCloneRepoRejectsUnsafeNames(t *testing.T) {
-	ws := &workspace.Workspace{Root: t.TempDir()}
+	ws := &wsfile.Workspace{Root: t.TempDir()}
 	ws.Config.Org.Remote = "git@x/{repo}.git"
-	for _, repo := range []workspace.Repo{
+	for _, repo := range []wsfile.Repo{
 		{Name: ""},
 		{Name: "../../etc/x"},
 		{Name: "/etc/x"},

@@ -1,4 +1,4 @@
-package devel
+package cmd
 
 import (
 	"bytes"
@@ -11,11 +11,12 @@ import (
 	"testing"
 
 	"github.com/happy-sdk/happy"
-	"github.com/happy-sdk/happy/lib/workspace"
+	"github.com/happy-sdk/happy/addons/workspace/lib/wsfile"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/options"
 	"github.com/happy-sdk/happy/pkg/vars/varflag"
 	"github.com/happy-sdk/happy/sdk/action"
+	"github.com/happy-sdk/happy/sdk/addon"
 	"github.com/happy-sdk/happy/sdk/session"
 )
 
@@ -32,7 +33,7 @@ func TestSplitList(t *testing.T) {
 		{"empty items dropped", "a,,b,", []string{"a", "b"}},
 		{"order kept", "z,a,m", []string{"z", "a", "m"}},
 		// Duplicates are passed through: rejecting them is the job of
-		// workspace.Config.Validate, which Create runs.
+		// wsfile.Config.Validate, which Create runs.
 		{"duplicates kept", "a,b,a", []string{"a", "b", "a"}},
 	}
 	for _, tt := range tests {
@@ -138,20 +139,20 @@ func bareRemote(t *testing.T, name string) (template string) {
 	return filepath.Join(base, "{repo}.git")
 }
 
-func newWS(t *testing.T, template string) *workspace.Workspace {
+func newWS(t *testing.T, template string) *wsfile.Workspace {
 	t.Helper()
-	cnf := workspace.Default()
+	cnf := wsfile.Default()
 	cnf.Org.Remote = template
-	ws, err := workspace.Create(t.TempDir(), cnf)
+	ws, err := wsfile.Create(t.TempDir(), cnf)
 	if !testutils.NoError(t, err) {
 		t.FailNow()
 	}
 	return ws
 }
 
-func reloaded(t *testing.T, ws *workspace.Workspace) *workspace.Workspace {
+func reloaded(t *testing.T, ws *wsfile.Workspace) *wsfile.Workspace {
 	t.Helper()
-	got, err := workspace.Load(ws.Root)
+	got, err := wsfile.Load(ws.Root)
 	if !testutils.NoError(t, err) {
 		t.FailNow()
 	}
@@ -164,7 +165,7 @@ func TestCloneRepo(t *testing.T) {
 
 	t.Run("declare saves marker", func(t *testing.T) {
 		ws := newWS(t, tmpl)
-		if !testutils.NoError(t, cloneRepo(sess, ws, workspace.Repo{Name: "alpha"}, true)) {
+		if !testutils.NoError(t, cloneRepo(sess, ws, wsfile.Repo{Name: "alpha"}, true)) {
 			return
 		}
 		_, err := os.Stat(filepath.Join(ws.Dir("alpha"), "README"))
@@ -179,7 +180,7 @@ func TestCloneRepo(t *testing.T) {
 		if !testutils.NoError(t, err) {
 			return
 		}
-		if !testutils.NoError(t, cloneRepo(sess, ws, workspace.Repo{Name: "alpha"}, false)) {
+		if !testutils.NoError(t, cloneRepo(sess, ws, wsfile.Repo{Name: "alpha"}, false)) {
 			return
 		}
 		_, err = os.Stat(filepath.Join(ws.Dir("alpha"), "README"))
@@ -191,11 +192,11 @@ func TestCloneRepo(t *testing.T) {
 
 	t.Run("already declared is not duplicated", func(t *testing.T) {
 		ws := newWS(t, tmpl)
-		ws.Config.Repos = []workspace.Repo{{Name: "alpha"}}
+		ws.Config.Repos = []wsfile.Repo{{Name: "alpha"}}
 		if !testutils.NoError(t, ws.Save()) {
 			return
 		}
-		if !testutils.NoError(t, cloneRepo(sess, ws, workspace.Repo{Name: "alpha"}, true)) {
+		if !testutils.NoError(t, cloneRepo(sess, ws, wsfile.Repo{Name: "alpha"}, true)) {
 			return
 		}
 		testutils.Equal(t, 1, len(reloaded(t, ws).Config.Repos))
@@ -211,7 +212,7 @@ func TestCloneRepo(t *testing.T) {
 		if !testutils.NoError(t, os.WriteFile(keep, []byte("x"), 0o644)) {
 			return
 		}
-		testutils.NoError(t, cloneRepo(sess, ws, workspace.Repo{Name: "alpha"}, true))
+		testutils.NoError(t, cloneRepo(sess, ws, wsfile.Repo{Name: "alpha"}, true))
 		_, err := os.Stat(keep)
 		testutils.NoError(t, err, "existing files must survive")
 		testutils.Equal(t, 0, len(reloaded(t, ws).Config.Repos), "marker must not change")
@@ -219,17 +220,17 @@ func TestCloneRepo(t *testing.T) {
 
 	t.Run("failed clone declares nothing", func(t *testing.T) {
 		ws := newWS(t, filepath.Join(t.TempDir(), "{repo}.git"))
-		testutils.Error(t, cloneRepo(sess, ws, workspace.Repo{Name: "ghost"}, true))
+		testutils.Error(t, cloneRepo(sess, ws, wsfile.Repo{Name: "ghost"}, true))
 		testutils.Equal(t, 0, len(reloaded(t, ws).Config.Repos))
 	})
 
 	t.Run("no remote", func(t *testing.T) {
 		ws := newWS(t, "")
-		testutils.Error(t, cloneRepo(sess, ws, workspace.Repo{Name: "alpha"}, true))
+		testutils.Error(t, cloneRepo(sess, ws, wsfile.Repo{Name: "alpha"}, true))
 	})
 }
 
-// runCLI runs the devel addon's command tree as happyctl does, in a temp home,
+// runCLI runs the workspace command tree as a binary does, in a temp home,
 // and returns what the command printed to stdout.
 func runCLI(t *testing.T, args ...string) (stdout string, exit int) {
 	t.Helper()
@@ -239,15 +240,17 @@ func runCLI(t *testing.T, args ...string) (stdout string, exit int) {
 	t.Setenv("XDG_CACHE_HOME", home+"/cache")
 	t.Setenv("XDG_STATE_HOME", home+"/state")
 	t.Setenv("XDG_DATA_HOME", home+"/data")
-	t.Setenv(workspace.EnvRoot, "")
-	t.Setenv(workspace.EnvRootLegacy, "")
+	t.Setenv(wsfile.EnvRoot, "")
+	t.Setenv(wsfile.EnvRootLegacy, "")
 
 	prev := os.Args
 	os.Args = append([]string{"prog"}, args...)
 	t.Cleanup(func() { os.Args = prev })
 
 	m := happy.New(&happy.Settings{Name: "T", Slug: "devel-test"})
-	m.WithAddons(Addon(Settings{}))
+	m.WithAddons(addon.New("Workspace").
+		WithConfig(addon.Config{Slug: "workspace"}).
+		ProvideCommands(Workspace(Env{})))
 	m.WithExitAction(func(_ *session.Context, code int) error {
 		exit = code
 		return nil
@@ -281,13 +284,13 @@ func TestWorkspaceInitYes(t *testing.T) {
 	testutils.ContainsString(t, out, "Created workspace at "+root)
 	testutils.ContainsString(t, out, "2 repository declaration(s) written")
 
-	ws, err := workspace.Load(root)
+	ws, err := wsfile.Load(root)
 	if !testutils.NoError(t, err) {
 		return
 	}
 	testutils.Equal(t, "acme", ws.Config.Org.Name)
 	testutils.Equal(t, "git@example.com:acme/{repo}.git", ws.Config.Org.Remote)
-	testutils.Equal(t, workspace.DefaultRepos, ws.Config.Layout.Repos)
+	testutils.Equal(t, wsfile.DefaultRepos, ws.Config.Layout.Repos)
 	var names []string
 	for _, r := range ws.Config.Repos {
 		names = append(names, r.Name)
@@ -311,7 +314,7 @@ func TestWorkspaceInitNoEntrypointNoScratch(t *testing.T) {
 	out, exit := runCLI(t, "workspace", "init", "--yes", "--no-entrypoint", "--no-scratch", root)
 	testutils.Equal(t, 0, exit, out)
 
-	ws, err := workspace.Load(root)
+	ws, err := wsfile.Load(root)
 	if !testutils.NoError(t, err) {
 		return
 	}
@@ -327,13 +330,13 @@ func TestWorkspaceInitRefusesExisting(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "ws")
 	_, exit := runCLI(t, "workspace", "init", "--yes", root)
 	testutils.Equal(t, 0, exit)
-	before, err := os.ReadFile(filepath.Join(root, workspace.FileName))
+	before, err := os.ReadFile(filepath.Join(root, wsfile.DefaultMarker))
 	if !testutils.NoError(t, err) {
 		return
 	}
 	_, exit = runCLI(t, "workspace", "init", "--yes", "--org", "other", root)
 	testutils.Assert(t, exit != 0, "second init must fail")
-	after, err := os.ReadFile(filepath.Join(root, workspace.FileName))
+	after, err := os.ReadFile(filepath.Join(root, wsfile.DefaultMarker))
 	testutils.NoError(t, err)
 	testutils.Assert(t, bytes.Equal(before, after), "marker was overwritten")
 }
@@ -343,10 +346,10 @@ func TestWorkspaceInfo(t *testing.T) {
 	_, exit := runCLI(t, "workspace", "init", "--yes", "--org", "acme", "--remote", "/nowhere/{repo}.git", "--repos", "one,two", root)
 	testutils.Equal(t, 0, exit)
 	// "one" is present but not a git checkout; "two" is declared but absent.
-	if !testutils.NoError(t, os.MkdirAll(filepath.Join(root, workspace.DefaultRepos, "one"), 0o755)) {
+	if !testutils.NoError(t, os.MkdirAll(filepath.Join(root, wsfile.DefaultRepos, "one"), 0o755)) {
 		return
 	}
-	if !testutils.NoError(t, os.MkdirAll(filepath.Join(root, workspace.DefaultRepos, "stray"), 0o755)) {
+	if !testutils.NoError(t, os.MkdirAll(filepath.Join(root, wsfile.DefaultRepos, "stray"), 0o755)) {
 		return
 	}
 
@@ -354,8 +357,8 @@ func TestWorkspaceInfo(t *testing.T) {
 	testutils.Equal(t, 0, exit, out)
 	testutils.ContainsString(t, out, "workspace: "+root)
 	testutils.ContainsString(t, out, "org:       acme")
-	testutils.ContainsString(t, out, "repos:     "+workspace.DefaultRepos+"/")
-	testutils.ContainsString(t, out, "scratch:   "+workspace.DefaultScratch+"/")
+	testutils.ContainsString(t, out, "repos:     "+wsfile.DefaultRepos+"/")
+	testutils.ContainsString(t, out, "scratch:   "+wsfile.DefaultScratch+"/")
 	for _, want := range []string{"one", "not a checkout", "stray", "two", "missing"} {
 		testutils.ContainsString(t, out, want)
 	}
@@ -385,7 +388,7 @@ func TestWorkspaceSyncAndClone(t *testing.T) {
 
 	out, exit := runCLI(t, "workspace", "sync", "--workspace", root)
 	testutils.Equal(t, 0, exit, out)
-	_, err := os.Stat(filepath.Join(root, workspace.DefaultRepos, "alpha", "README"))
+	_, err := os.Stat(filepath.Join(root, wsfile.DefaultRepos, "alpha", "README"))
 	testutils.NoError(t, err, "sync must clone the declared repository")
 
 	out, exit = runCLI(t, "workspace", "sync", "--workspace", root)
