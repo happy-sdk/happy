@@ -13,6 +13,7 @@ require (
 	github.com/happy-sdk/happy/pkg/strings/textfmt v1.100.1
 	github.com/happy-sdk/happy/pkg/vars v1.200.4
 	github.com/happy-sdk/happy/pkg/version v1.100.3
+	golang.org/x/mod v0.44.0
 )
 
 require (
@@ -71,7 +72,6 @@ require (
 	github.com/xo/terminfo v1.3.1 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	golang.org/x/crypto v0.62.0 // indirect
-	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect

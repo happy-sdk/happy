@@ -15,7 +15,6 @@ require (
 )
 
 require (
-	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/happy-sdk/happy/pkg/bitutils v1.100.1 // indirect
 	github.com/happy-sdk/happy/pkg/i18n v1.200.4 // indirect
 	github.com/happy-sdk/happy/pkg/networking v1.100.1 // indirect
