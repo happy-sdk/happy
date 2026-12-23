@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/happy-sdk/happy/addons/workspace/pkg/project"
 	"github.com/happy-sdk/happy/addons/workspace/pkg/projects"
 	"github.com/happy-sdk/happy/pkg/settings"
 )
@@ -22,7 +23,7 @@ const (
 	DefaultProjectFile = ".happy.yaml"
 	// DefaultMetaDir is the default name of the meta directory. It holds the
 	// agent files and the default release output directory.
-	DefaultMetaDir = ".happy"
+	DefaultMetaDir = project.DefaultMetaDir
 )
 
 // ErrConfig is wrapped by every error about the Config given to New.

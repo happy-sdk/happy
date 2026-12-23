@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/happy-sdk/happy/addons/devel/project"
+	"github.com/happy-sdk/happy/addons/devel/pkg/pipeline"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 	"github.com/happy-sdk/happy/pkg/vars/varflag"
 	"github.com/happy-sdk/happy/sdk/action"
@@ -23,7 +23,7 @@ func newProjectDir(t *testing.T, extra string) string {
 	t.Helper()
 	dir := t.TempDir()
 	body := "version: \"1\"\n" + extra
-	if !testutils.NoError(t, os.WriteFile(filepath.Join(dir, project.ConfigFileName), []byte(body), 0o600)) {
+	if !testutils.NoError(t, os.WriteFile(filepath.Join(dir, pipeline.ConfigFileName), []byte(body), 0o600)) {
 		t.FailNow()
 	}
 	return dir
@@ -78,10 +78,10 @@ func releaseArgs(t *testing.T, argv ...string) action.Args {
 func TestProjectBeforeOpen(t *testing.T) {
 	s := &state{}
 	prj, err := s.Project()
-	testutils.ErrorIs(t, err, project.ErrOpeningProject, "Project() want ErrOpeningProject")
+	testutils.ErrorIs(t, err, pipeline.ErrOpeningProject, "Project() want ErrOpeningProject")
 	testutils.Nil(t, prj, "Project() must be nil")
 	testutils.Assert(t, !s.Found(), "Found() true on zero state")
-	testutils.ErrorIs(t, s.open(nil), project.ErrOpeningProject, "open without found")
+	testutils.ErrorIs(t, s.open(nil), pipeline.ErrOpeningProject, "open without found")
 }
 
 func TestMarkFoundAndOpen(t *testing.T) {
@@ -92,7 +92,7 @@ func TestMarkFoundAndOpen(t *testing.T) {
 		t.FailNow()
 	}
 	_, err := s.Project()
-	testutils.ErrorIs(t, err, project.ErrOpeningProject, "Project() before open")
+	testutils.ErrorIs(t, err, pipeline.ErrOpeningProject, "Project() before open")
 	if !testutils.NoError(t, s.open(nil)) {
 		t.FailNow()
 	}
@@ -106,7 +106,7 @@ func TestMarkFoundAndOpen(t *testing.T) {
 func TestOpenSeam(t *testing.T) {
 	wantErr := errors.New("boom")
 	var gotDir string
-	s := &state{openProject: func(_ *session.Context, dir string) (*project.Project, error) {
+	s := &state{openProject: func(_ *session.Context, dir string) (*pipeline.Project, error) {
 		gotDir = dir
 		return nil, wantErr
 	}}
@@ -114,7 +114,7 @@ func TestOpenSeam(t *testing.T) {
 	testutils.ErrorIs(t, s.open(nil), wantErr, "open")
 	testutils.Equal(t, "/some/dir", gotDir, "seam dir")
 	_, err := s.Project()
-	testutils.ErrorIs(t, err, project.ErrOpeningProject, "failed open must leave project unset")
+	testutils.ErrorIs(t, err, pipeline.ErrOpeningProject, "failed open must leave project unset")
 }
 
 func TestStateConcurrent(t *testing.T) {
@@ -156,7 +156,7 @@ func TestDisableLint(t *testing.T) {
 	// found but never opened
 	s := &state{}
 	s.markFound(t.TempDir())
-	testutils.ErrorIs(t, s.disableLint(), project.ErrOpeningProject, "unopened")
+	testutils.ErrorIs(t, s.disableLint(), pipeline.ErrOpeningProject, "unopened")
 }
 
 func TestDisableRelease(t *testing.T) {
@@ -213,7 +213,7 @@ func TestBeforeRelease(t *testing.T) {
 		})
 	}
 	// project not open
-	testutils.ErrorIs(t, (&state{}).beforeRelease(nil, releaseArgs(t)), project.ErrOpeningProject, "unopened")
+	testutils.ErrorIs(t, (&state{}).beforeRelease(nil, releaseArgs(t)), pipeline.ErrOpeningProject, "unopened")
 }
 
 func TestDoReleaseArgumentOrder(t *testing.T) {
@@ -229,7 +229,7 @@ func TestDoReleaseArgumentOrder(t *testing.T) {
 	for _, tc := range cases {
 		s := openedState(t, "")
 		calls := 0
-		s.release = func(_ *session.Context, prj *project.Project, dirty, remote bool) error {
+		s.release = func(_ *session.Context, prj *pipeline.Project, dirty, remote bool) error {
 			calls++
 			testutils.NotNil(t, prj, "nil project")
 			testutils.Assert(t, dirty == tc.dirty && remote == tc.remote,
@@ -243,9 +243,9 @@ func TestDoReleaseArgumentOrder(t *testing.T) {
 	}
 	wantErr := errors.New("release failed")
 	s := openedState(t, "")
-	s.release = func(*session.Context, *project.Project, bool, bool) error { return wantErr }
+	s.release = func(*session.Context, *pipeline.Project, bool, bool) error { return wantErr }
 	testutils.ErrorIs(t, s.doRelease(nil, releaseArgs(t)), wantErr)
-	testutils.ErrorIs(t, (&state{}).doRelease(nil, releaseArgs(t)), project.ErrOpeningProject, "unopened")
+	testutils.ErrorIs(t, (&state{}).doRelease(nil, releaseArgs(t)), pipeline.ErrOpeningProject, "unopened")
 }
 
 func TestCommandConstructors(t *testing.T) {
@@ -305,7 +305,7 @@ func TestDiscover(t *testing.T) {
 func TestDiscoverOpenFailureIsDeferred(t *testing.T) {
 	dir := newProjectDir(t, "")
 	wantErr := errors.New("preferences provided key(foo) not found")
-	bad := &state{openProject: func(*session.Context, string) (*project.Project, error) { return nil, wantErr }}
+	bad := &state{openProject: func(*session.Context, string) (*pipeline.Project, error) { return nil, wantErr }}
 	testutils.NoError(t, bad.discover(nil, dir), "discover must not fail the app")
 	testutils.Assert(t, bad.Found(), "Found()")
 	err := bad.disableUnlessProject()
@@ -314,5 +314,5 @@ func TestDiscoverOpenFailureIsDeferred(t *testing.T) {
 	}
 	_, err = bad.Project()
 	testutils.ErrorIs(t, err, wantErr, "Project()")
-	testutils.ErrorIs(t, err, project.ErrOpeningProject, "Project()")
+	testutils.ErrorIs(t, err, pipeline.ErrOpeningProject, "Project()")
 }

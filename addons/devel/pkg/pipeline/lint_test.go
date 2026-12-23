@@ -2,7 +2,7 @@
 //
 // Copyright © 2025 The Happy Authors
 
-package project
+package pipeline
 
 import (
 	"path/filepath"
@@ -46,8 +46,7 @@ func TestIsIgnoredModule(t *testing.T) {
 			if !testutils.NoError(t, err) {
 				return
 			}
-			prj := &Project{cnf: profile}
-			prj.dir.Path = root
+			prj := testProject(profile, root, "")
 			got := prj.isIgnoredModule(filepath.Join(root, tt.mod))
 			testutils.Equal(t, tt.want, got, "isIgnoredModule(%q) with ignore=%q", tt.mod, tt.ignore)
 		})
@@ -60,7 +59,6 @@ func TestIsIgnoredModuleProjectRoot(t *testing.T) {
 	if !testutils.NoError(t, err) {
 		return
 	}
-	prj := &Project{cnf: profile}
-	prj.dir.Path = root
+	prj := testProject(profile, root, "")
 	testutils.Assert(t, !prj.isIgnoredModule(root), "project root must not be ignored by a non-empty pattern")
 }

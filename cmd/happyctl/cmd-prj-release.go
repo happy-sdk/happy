@@ -7,7 +7,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/happy-sdk/happy/addons/devel/project"
+	"github.com/happy-sdk/happy/addons/devel/pkg/pipeline"
 	"github.com/happy-sdk/happy/sdk/action"
 	"github.com/happy-sdk/happy/sdk/cli"
 	"github.com/happy-sdk/happy/sdk/cli/command"
@@ -47,7 +47,7 @@ func (s *state) disableRelease() error {
 		return err
 	}
 	if !prj.Config().Get("releaser.enabled").Value().Bool() {
-		return fmt.Errorf("%w: releaser disabled", project.Error)
+		return fmt.Errorf("%w: releaser disabled", pipeline.Error)
 	}
 	return nil
 }
@@ -79,7 +79,7 @@ func (s *state) doRelease(sess *session.Context, args action.Args) error {
 	}
 	releaseFn := s.release
 	if releaseFn == nil {
-		releaseFn = func(sess *session.Context, prj *project.Project, allowDirty, skipRemoteChecks bool) error {
+		releaseFn = func(sess *session.Context, prj *pipeline.Project, allowDirty, skipRemoteChecks bool) error {
 			return prj.Release(sess, allowDirty, skipRemoteChecks)
 		}
 	}

@@ -6,7 +6,7 @@ package main
 
 import (
 	"fmt"
-	"github.com/happy-sdk/happy/addons/devel/project"
+	"github.com/happy-sdk/happy/addons/devel/pkg/pipeline"
 	"io"
 	"os"
 	"strings"
@@ -53,7 +53,7 @@ func (s *state) doInfo(w io.Writer) error {
 }
 
 // infoTable renders the project directory and configuration summary.
-func infoTable(prj *project.Project) (string, error) {
+func infoTable(prj *pipeline.Project) (string, error) {
 	infotbl := textfmt.NewTable(textfmt.TableWithHeader())
 
 	dir := prj.Dir()

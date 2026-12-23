@@ -7,7 +7,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/happy-sdk/happy/addons/devel/project"
+	"github.com/happy-sdk/happy/addons/devel/pkg/pipeline"
 	"github.com/happy-sdk/happy/sdk/action"
 	"github.com/happy-sdk/happy/sdk/cli/command"
 	"github.com/happy-sdk/happy/sdk/session"
@@ -22,7 +22,7 @@ func (s *state) disableLint() error {
 		return err
 	}
 	if !prj.Config().Get("linter.enabled").Value().Bool() {
-		return fmt.Errorf("%w: linting disabled", project.Error)
+		return fmt.Errorf("%w: linting disabled", pipeline.Error)
 	}
 	return nil
 }

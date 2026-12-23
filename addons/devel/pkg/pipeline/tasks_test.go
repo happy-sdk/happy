@@ -2,7 +2,7 @@
 //
 // Copyright © 2025 The Happy Authors
 
-package project
+package pipeline
 
 import (
 	"errors"
@@ -155,7 +155,7 @@ func TestLintTasksDisabled(t *testing.T) {
 	if !testutils.NoError(t, err) {
 		return
 	}
-	prj.cnf = profile
+	prj.SetConfig(profile)
 	// A disabled linter is a single skipped task and nothing else.
 	lines, err := runTasks(t, prj.lintTasks(testSession(t)))
 	testutils.NoError(t, err)
@@ -294,7 +294,7 @@ func TestVerifyTasksDisabled(t *testing.T) {
 	if !testutils.NoError(t, err) {
 		return
 	}
-	prj.cnf = profile
+	prj.SetConfig(profile)
 	lines, _ := runTasks(t, prj.verifyTasks(testSession(t)))
 	testutils.Equal(t, 1, len(lines), "lines: %+v", lines)
 	testutils.Equal(t, taskLine{mark: "⚐", name: "verify", msg: "verify disabled"}, lines[0])

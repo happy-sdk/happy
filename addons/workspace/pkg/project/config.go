@@ -14,7 +14,13 @@ import (
 	"github.com/happy-sdk/happy/pkg/version"
 )
 
+// Config is the project file. Its defaults that name a path in the meta
+// directory are produced from the meta directory Open is given.
 type Config struct {
+	// metaDir is the name of the meta directory the defaults live in. Empty
+	// means DefaultMetaDir. It is not a key of the file.
+	metaDir string
+
 	Version version.Setting `key:"version,save" default:"v1.0.0"`
 
 	// Ignore defines project-relative paths that should be skipped by
@@ -33,6 +39,25 @@ type Config struct {
 }
 
 func (c *Config) Blueprint() (*settings.Blueprint, error) {
+	meta := c.metaDir
+	if meta == "" {
+		meta = DefaultMetaDir
+	}
+	// The defaults that name a path in the meta directory come from Go, so
+	// the directory is the one the binary named. Joined with "/" because
+	// the paths are written the same way on every system.
+	if c.Agent.Instructions == "" {
+		c.Agent.Instructions = settings.String(meta + "/AGENTS.md")
+	}
+	if c.Agent.Skills == "" {
+		c.Agent.Skills = settings.String(meta + "/skills")
+	}
+	if c.Agent.MCP == "" {
+		c.Agent.MCP = settings.String(meta + "/mcp.yaml")
+	}
+	if c.Releaser.Dist == "" {
+		c.Releaser.Dist = settings.String(meta + "/build")
+	}
 	return settings.New(c)
 }
 
@@ -46,11 +71,11 @@ type AgentConfig struct {
 	Enabled settings.Bool `key:"enabled,save" default:"false"`
 	// Instructions is a Markdown file of repository-specific agent
 	// instructions, overriding any workspace-wide equivalent.
-	Instructions settings.String `key:"instructions,save" default:".happy/AGENTS.md"`
+	Instructions settings.String `key:"instructions,save"`
 	// Skills is a directory of <name>/SKILL.md procedures.
-	Skills settings.String `key:"skills,save" default:".happy/skills"`
+	Skills settings.String `key:"skills,save"`
 	// MCP declares the tools the repository exposes.
-	MCP settings.String `key:"mcp,save" default:".happy/mcp.yaml"`
+	MCP settings.String `key:"mcp,save"`
 }
 
 // Blueprint sets Enabled to true unless a saved preference already overrode it -
@@ -145,8 +170,8 @@ type ReleaserConfig struct {
 	Enabled settings.Bool `key:"enabled,save" default:"false"`
 	// Dist is the releaser's working/build directory, relative to the
 	// project root - historically a plain "dist" dir, now living under the
-	// shared ".happy" directory alongside happyctl's other own files.
-	Dist   settings.String      `key:"dist,save" default:".happy/build"`
+	// shared meta directory (".happy" by default) alongside happyctl's other own files.
+	Dist   settings.String      `key:"dist,save"`
 	Bump   ReleaserBumpConfig   `key:"bump"`
 	Verify ReleaserVerifyConfig `key:"verify"`
 }

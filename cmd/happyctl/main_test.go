@@ -11,7 +11,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/happy-sdk/happy/addons/devel/project"
+	"github.com/happy-sdk/happy/addons/devel/pkg/pipeline"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
@@ -98,7 +98,7 @@ func TestCommandGates(t *testing.T) {
 		"release": s.checkRelease(nil),
 		"test":    s.checkTest(nil),
 	} {
-		testutils.ErrorIs(t, err, project.Error, name)
+		testutils.ErrorIs(t, err, pipeline.Error, name)
 	}
 
 	ok := openedState(t, "linter:\n  enabled: true\nreleaser:\n  enabled: true\n")
@@ -109,12 +109,12 @@ func TestCommandGates(t *testing.T) {
 	testutils.NoError(t, ok.checkTest(nil), "test")
 
 	off := openedState(t, "linter:\n  enabled: false\nreleaser:\n  enabled: false\n")
-	testutils.ErrorIs(t, off.checkLint(nil), project.Error, "lint disabled")
-	testutils.ErrorIs(t, off.checkRelease(nil), project.Error, "release disabled")
+	testutils.ErrorIs(t, off.checkLint(nil), pipeline.Error, "lint disabled")
+	testutils.ErrorIs(t, off.checkRelease(nil), pipeline.Error, "release disabled")
 }
 
 func TestRunInfoWithoutProject(t *testing.T) {
-	testutils.ErrorIs(t, (&state{}).runInfo(nil, releaseArgs(t)), project.ErrOpeningProject)
+	testutils.ErrorIs(t, (&state{}).runInfo(nil, releaseArgs(t)), pipeline.ErrOpeningProject)
 }
 
 func TestMainProjectsLsRunsAPI(t *testing.T) {

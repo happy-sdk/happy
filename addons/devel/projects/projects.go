@@ -11,7 +11,7 @@ package projects
 import (
 	wsprojects "github.com/happy-sdk/happy/addons/workspace/pkg/projects"
 
-	"github.com/happy-sdk/happy/addons/devel/project"
+	"github.com/happy-sdk/happy/addons/devel/pkg/pipeline"
 )
 
 var (
@@ -37,7 +37,7 @@ type API = wsprojects.API
 // "devel.projects".
 func New() *API {
 	return wsprojects.New(wsprojects.Config{
-		Finder:          project.DefaultFinder(),
+		Finder:          pipeline.DefaultFinder(),
 		LegacyKeyPrefix: LegacyKeyPrefix,
 	})
 }

@@ -46,7 +46,7 @@ const (
 	defaultUnifiedFilename = "translations.json"
 )
 
-// l10nFileConfig is addons/l10n's own analog of addons/devel/project's
+// l10nFileConfig is addons/l10n's own analog of addons/workspace/pkg/project's
 // Config, scoped to just the "l10n:" top-level key of the shared
 // .happy.yaml file. It is decoded directly via goccy/go-yaml, never through
 // pkg/settings' Blueprint/Schema/Profile machinery - see
@@ -71,7 +71,7 @@ type l10nFileConfig struct {
 // ignored by ordinary struct decoding - goccy/go-yaml, unlike
 // pkg/settings' Profile.load, never errors on an unrecognized key, so
 // there's no risk of this addon's config loader tripping over
-// addons/devel/project's (or any other tool's) keys in the same file.
+// addons/workspace/pkg/project's (or any other tool's) keys in the same file.
 type happyYAML struct {
 	L10n l10nFileConfig `yaml:"l10n"`
 }
@@ -90,10 +90,10 @@ func defaultL10nFileConfig() l10nFileConfig {
 // default files instead of the configured ones.
 //
 // pkg/settings' Blueprint/Schema/Profile machinery (as used by
-// addons/devel/project) is not used here: Profile.load hard-errors on any
+// addons/workspace/pkg/project) is not used here: Profile.load hard-errors on any
 // decoded YAML key that isn't declared in that schema's own settings map,
 // and a real project's .happy.yaml commonly carries releaser:/linter:/
-// deps:/git:/ignore: keys owned by addons/devel/project's schema. There is
+// deps:/git:/ignore: keys owned by addons/workspace/pkg/project's schema. There is
 // no way to ask that machinery to decode just one subset of keys and
 // ignore the rest, so this package decodes the file itself instead.
 func loadL10nFileConfig(moduleRoot string) (l10nFileConfig, error) {

@@ -124,7 +124,7 @@ testutils.Equal(t, "want", v.Name) // Equal(tt, want, got): want comes first
 
 ## Project root detection: repository boundary
 
-`Finder.FindProjectDir` (`addons/workspace/pkg/project`, wrapped by `devel/project.FindProjectDir`) recurses to the parent and **prefers the outermost**
+`Finder.FindProjectDir` (`addons/workspace/pkg/project`, wrapped by `devel/pkg/pipeline.FindProjectDir`) recurses to the parent and **prefers the outermost**
 project directory, so that a module directory resolves to the monorepo root
 rather than to itself. But `Finder.IsProjectDir(dir, all=true)` treats any git repository
 as a project, so when this repository was checked out inside another git
@@ -167,7 +167,7 @@ application runs. If a value comes from a config file, it is a setting.
 ## `.happy.yaml` is strict, and typed
 
 The file is parsed with `go.yaml.in/yaml/v4` into a `map[string]any`, decoded with
-`Schema.Decode` against the schema in `addons/devel/project/project-config.go`, and the
+`Schema.Decode` against the schema in `addons/workspace/pkg/project/config.go`, and the
 profile is built from it as the `project` source over the schema defaults. Two consequences:
 
 1. **An unknown key is a hard error** for every command that needs the project
@@ -178,7 +178,7 @@ profile is built from it as the `project` source over the schema defaults. Two c
    settings: profile: unknown key "agent.mcp.enabled" (known: enabled, instructions, mcp, skills)
    ```
    Never add a key without adding the corresponding field to `project.Config`
-   first. `Project.loadConfig` (`addons/devel/project/project.go`) is where it fails.
+   first. `Project.loadConfig` (`addons/workspace/pkg/project/open.go`) is where it fails.
 2. **The tree is not flattened.** Nested groups are keys of the schema, and a list of
    objects is a `settings.List[T]` field of `project.Config`. `T` is a struct of settings
    types with one field tagged `id:"true"`, which identifies an item; `merge:"union"` on a

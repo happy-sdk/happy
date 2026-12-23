@@ -2,7 +2,7 @@
 //
 // Copyright © 2025 The Happy Authors
 
-package project
+package pipeline
 
 import (
 	"errors"
@@ -44,7 +44,7 @@ func TestWriteChangelogsRootModule(t *testing.T) {
 	rootDir := t.TempDir()
 	distDir := filepath.Join(t.TempDir(), ".happy", "build")
 
-	prj := &Project{dir: DirInfo{Path: rootDir}, dist: distDir}
+	prj := testProject(nil, rootDir, distDir)
 
 	gomodules := []*gomodule.Package{
 		{
@@ -104,7 +104,7 @@ func TestWriteChangelogsNoRootModule(t *testing.T) {
 	rootDir := t.TempDir()
 	distDir := filepath.Join(t.TempDir(), ".happy", "build")
 
-	prj := &Project{dir: DirInfo{Path: rootDir}, dist: distDir}
+	prj := testProject(nil, rootDir, distDir)
 
 	gomodules := []*gomodule.Package{
 		{
@@ -146,7 +146,7 @@ func TestWriteChangelogsNoRootModule(t *testing.T) {
 }
 
 func TestWritePackageChangelogsNoneToWrite(t *testing.T) {
-	prj := &Project{dist: filepath.Join(t.TempDir(), ".happy", "build")}
+	prj := testProject(nil, "", filepath.Join(t.TempDir(), ".happy", "build"))
 
 	res := prj.writePackageChangelogs([]*gomodule.Package{
 		{Import: "github.com/happy-sdk/addons/idle", NeedsRelease: false},
@@ -308,7 +308,7 @@ func TestReleasableModulesSkipsIgnored(t *testing.T) {
 	}
 	t.Cleanup(cleanup)
 
-	prj := &Project{cnf: profile, dir: DirInfo{Path: root}, dist: filepath.Join(t.TempDir(), "build")}
+	prj := testProject(profile, root, filepath.Join(t.TempDir(), "build"))
 	mods, err := prj.releasableModules(sess)
 	if !testutils.NoError(t, err) {
 		return
@@ -334,7 +334,7 @@ func TestReleasableModulesSkipsIgnored(t *testing.T) {
 	}
 	res := prj.writeChangelogs(mods)
 	testutils.Assert(t, strings.Contains(resultString(res), "changelog saved"), "got %s", resultString(res))
-	data, err := os.ReadFile(filepath.Join(prj.dist, "v0.2.0", "CHANGELOG.md"))
+	data, err := os.ReadFile(filepath.Join(prj.Dist(), "v0.2.0", "CHANGELOG.md"))
 	if !testutils.NoError(t, err) {
 		return
 	}
@@ -396,7 +396,7 @@ func runReleaseAllowed(t *testing.T, prefs map[string]string, dir, dist string, 
 	}
 	t.Cleanup(cleanup)
 
-	prj := &Project{cnf: profile, dir: DirInfo{Path: dir}, dist: dist}
+	prj := testProject(profile, dir, dist)
 	r := tr.New("test")
 	last := prj.releaseAllowed(sess, r, allowDirty)
 	r.AddD(last, "sentinel", func(ex *tr.Executor) tr.Result {
@@ -499,7 +499,7 @@ func TestReleaseRefusesWithoutTerminal(t *testing.T) {
 	}
 	t.Cleanup(cleanup)
 	dir, _ := releaseRepo(t)
-	prj := &Project{cnf: profile, dir: DirInfo{Path: dir}, dist: filepath.Join(t.TempDir(), "dist")}
+	prj := testProject(profile, dir, filepath.Join(t.TempDir(), "dist"))
 
 	err = prj.Release(sess, false, true)
 	if !testutils.Assert(t, err != nil, "expected refusal") {
@@ -507,7 +507,7 @@ func TestReleaseRefusesWithoutTerminal(t *testing.T) {
 	}
 	testutils.Assert(t, errors.Is(err, Error), "got %v", err)
 	testutils.Assert(t, strings.Contains(err.Error(), "interactive terminal"), "got %v", err)
-	_, statErr := os.Stat(prj.dist)
+	_, statErr := os.Stat(prj.Dist())
 	testutils.Assert(t, errors.Is(statErr, os.ErrNotExist), "refusal must happen before any task ran")
 }
 
@@ -516,7 +516,7 @@ func TestReleaseDisabled(t *testing.T) {
 	if !testutils.NoError(t, err) {
 		return
 	}
-	prj := &Project{cnf: profile}
+	prj := testProject(profile, "", "")
 	err = prj.Release(nil, false, true)
 	testutils.Assert(t, err != nil && strings.Contains(err.Error(), "disabled"), "got %v", err)
 }
@@ -534,7 +534,7 @@ func TestReleaseGomodulesConfigErrors(t *testing.T) {
 				return
 			}
 			t.Cleanup(cleanup)
-			prj := &Project{cnf: profile, dir: DirInfo{Path: dir}}
+			prj := testProject(profile, dir, "")
 			dep := tr.TaskID{}
 			got, err := prj.releaseGomodules(sess, tr.New("test"), dep, true)
 			testutils.Assert(t, err != nil, "invalid %s must be rejected", key)
@@ -564,7 +564,7 @@ func TestReleaseChangelogUsesReleasableModules(t *testing.T) {
 	}
 	t.Cleanup(cleanup)
 
-	prj := &Project{cnf: profile, dir: DirInfo{Path: root}, dist: filepath.Join(t.TempDir(), "dist")}
+	prj := testProject(profile, root, filepath.Join(t.TempDir(), "dist"))
 	// Release info is normally loaded by releaseGomodules; mark what the
 	// changelog needs on the modules the project hands out.
 	mods, err := prj.GoModules(sess)
@@ -583,7 +583,7 @@ func TestReleaseChangelogUsesReleasableModules(t *testing.T) {
 	testutils.Assert(t, id != (tr.TaskID{}), "changelog task must be returned for chaining")
 	testutils.NoError(t, r.Run())
 
-	data, err := os.ReadFile(filepath.Join(prj.dist, "v0.2.0", "CHANGELOG.md"))
+	data, err := os.ReadFile(filepath.Join(prj.Dist(), "v0.2.0", "CHANGELOG.md"))
 	if !testutils.NoError(t, err) {
 		return
 	}
@@ -592,7 +592,7 @@ func TestReleaseChangelogUsesReleasableModules(t *testing.T) {
 }
 
 func TestReleaseFinalize(t *testing.T) {
-	prj := &Project{}
+	prj := testProject(nil, "", "")
 	r := tr.New("test")
 	id := tr.TaskID{}
 	prj.releaseFinalize(nil, r, id)

@@ -13,11 +13,12 @@ import (
 
 	"github.com/happy-sdk/happy"
 	"github.com/happy-sdk/happy/addons/devel"
-	"github.com/happy-sdk/happy/addons/devel/project"
+	"github.com/happy-sdk/happy/addons/devel/pkg/pipeline"
 	develprojects "github.com/happy-sdk/happy/addons/devel/projects"
 	"github.com/happy-sdk/happy/addons/l10n"
 	"github.com/happy-sdk/happy/addons/mcp"
 	"github.com/happy-sdk/happy/addons/workspace"
+	"github.com/happy-sdk/happy/addons/workspace/pkg/project"
 	"github.com/happy-sdk/happy/addons/workspace/pkg/projects"
 	"github.com/happy-sdk/happy/pkg/branding"
 	"github.com/happy-sdk/happy/sdk/action"
@@ -123,6 +124,8 @@ func newApp(s *state) *app.Main {
 		panic(err)
 	}
 
+	s.options = project.Options{Finder: ws.Finder(), MetaDir: ws.MetaDir()}
+
 	a.WithAddons(
 		devel.Addon(devel.Settings{}),
 		ws.Addon(),
@@ -165,27 +168,40 @@ func (s *state) beforeAlways(sess *session.Context, args action.Args) error {
 
 type state struct {
 	mu  sync.RWMutex
-	prj *project.Project
+	prj *pipeline.Project
 
 	dir     string
 	found   bool
 	openErr error // why the project found at dir could not be opened
 
-	// openProject opens the project at dir. nil means project.Open.
-	openProject func(sess *session.Context, dir string) (*project.Project, error)
+	// options names the project file and the meta directory, as the
+	// workspace addon is configured. The zero value is the defaults of devel.
+	options project.Options
+	// openProject opens the project at dir. nil means pipeline.Open with
+	// options.
+	openProject func(sess *session.Context, dir string) (*pipeline.Project, error)
 	// release runs the release. nil means prj.Release.
-	release func(sess *session.Context, prj *project.Project, allowDirty, skipRemoteChecks bool) error
+	release func(sess *session.Context, prj *pipeline.Project, allowDirty, skipRemoteChecks bool) error
 }
 
-func (s *state) Project() (*project.Project, error) {
+// finder returns the finder of the options, or the one of devel when the
+// options name none.
+func (s *state) finder() project.Finder {
+	if s.options.Finder.File == "" && s.options.Finder.Detector == nil {
+		return pipeline.DefaultFinder()
+	}
+	return s.options.Finder
+}
+
+func (s *state) Project() (*pipeline.Project, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	if s.prj == nil {
 		if s.openErr != nil {
-			return nil, fmt.Errorf("%w: %w", project.ErrOpeningProject, s.openErr)
+			return nil, fmt.Errorf("%w: %w", pipeline.ErrOpeningProject, s.openErr)
 		}
-		return nil, project.ErrOpeningProject
+		return nil, pipeline.ErrOpeningProject
 	}
 	return s.prj, nil
 }
@@ -212,7 +228,10 @@ func (s *state) open(sess *session.Context) error {
 	if s.found {
 		openFn := s.openProject
 		if openFn == nil {
-			openFn = project.Open
+			opts := s.options
+			openFn = func(sess *session.Context, dir string) (*pipeline.Project, error) {
+				return pipeline.Open(sess, dir, opts)
+			}
 		}
 		prj, err := openFn(sess, s.dir)
 		if err != nil {
@@ -223,7 +242,7 @@ func (s *state) open(sess *session.Context) error {
 		s.openErr = nil
 		return nil
 	}
-	return project.ErrOpeningProject
+	return pipeline.ErrOpeningProject
 }
 
 // discover looks for a project from wd and, when one is found, opens it.
@@ -231,7 +250,7 @@ func (s *state) open(sess *session.Context) error {
 // commands that need a project gate themselves via Disable and report the
 // cause, so project-independent commands keep working.
 func (s *state) discover(sess *session.Context, wd string) error {
-	dir, found, err := project.FindProjectDir(wd)
+	dir, found, err := s.finder().FindProjectDir(wd)
 	if err != nil {
 		return err
 	}
@@ -274,10 +293,10 @@ func (s *state) disableUnlessProject() error {
 	openErr := s.openErr
 	s.mu.RUnlock()
 	if openErr != nil {
-		return fmt.Errorf("%w: cannot open project: %w", project.Error, openErr)
+		return fmt.Errorf("%w: cannot open project: %w", pipeline.Error, openErr)
 	}
 	if !s.Found() {
-		return fmt.Errorf("%w: not inside a happy project (no project found from the working directory)", project.Error)
+		return fmt.Errorf("%w: not inside a happy project (no project found from the working directory)", pipeline.Error)
 	}
 	return nil
 }

@@ -2,7 +2,7 @@
 //
 // Copyright © 2025 The Happy Authors
 
-package project
+package pipeline
 
 import (
 	"testing"

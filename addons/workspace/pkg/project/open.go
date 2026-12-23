@@ -5,15 +5,11 @@
 package project
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"sync"
 
-	"github.com/happy-sdk/happy/addons/devel/pkg/gomodule"
-	wsproject "github.com/happy-sdk/happy/addons/workspace/pkg/project"
 	"github.com/happy-sdk/happy/lib/scm/gitutils"
 	"github.com/happy-sdk/happy/pkg/settings"
 	"github.com/happy-sdk/happy/pkg/version"
@@ -22,8 +18,8 @@ import (
 )
 
 const (
-	// ConfigFileName is the default name of the project file.
-	ConfigFileName = wsproject.DefaultFileName
+	// DefaultMetaDir is the name of the meta directory when Options names none.
+	DefaultMetaDir = ".happy"
 	// ConfigVersion is the newest project file schema version this build reads.
 	ConfigVersion = version.Version("v1.0.0")
 	// ConfigVersionMin is the oldest project file schema version this build
@@ -32,20 +28,43 @@ const (
 )
 
 var (
-	Error             = errors.New("project")
+	// ErrOpeningProject is wrapped by the errors of opening a project.
 	ErrOpeningProject = fmt.Errorf("%w: opening project", Error)
 )
 
-type Project struct {
-	mu        sync.RWMutex
-	dir       DirInfo
-	cnf       *settings.Profile
-	gomodules []*gomodule.Package
-	dist      string
+// Options says how Open finds and reads a project. The zero value is the
+// default project file name, no extra detector and the default meta
+// directory.
+type Options struct {
+	// Finder detects the project and names its project file.
+	Finder Finder
+	// MetaDir is the name of the meta directory, which the defaults of the
+	// agent files and of the release output directory live in. Empty means
+	// DefaultMetaDir.
+	MetaDir string
 }
 
-func Open(sess *session.Context, dir string) (*Project, error) {
-	dirInfo, found, err := Detect(dir)
+// Project is an opened project: its directory and its configuration.
+type Project struct {
+	mu  sync.RWMutex
+	dir DirInfo
+	cnf *settings.Profile
+}
+
+// New returns a Project of an already detected directory and an already
+// loaded configuration.
+func New(dir DirInfo, cnf *settings.Profile) *Project {
+	return &Project{dir: dir, cnf: cnf}
+}
+
+// Open detects the project at dir and loads its configuration. Without
+// Options it uses the defaults; with several, the last one counts.
+func Open(sess *session.Context, dir string, opts ...Options) (*Project, error) {
+	var opt Options
+	if len(opts) > 0 {
+		opt = opts[len(opts)-1]
+	}
+	dirInfo, found, err := opt.Finder.Detect(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -55,52 +74,42 @@ func Open(sess *session.Context, dir string) (*Project, error) {
 
 	prj := &Project{dir: dirInfo}
 
-	if err := prj.loadConfig(sess); err != nil {
+	if err := prj.loadConfig(sess, opt.metaDir()); err != nil {
 		return nil, err
 	}
-
-	prj.dist = filepath.Join(prj.dir.Path, prj.cnf.Get("releaser.dist").String())
-
 	return prj, nil
 }
 
+func (o Options) metaDir() string {
+	if o.MetaDir == "" {
+		return DefaultMetaDir
+	}
+	return o.MetaDir
+}
+
+// Config returns the configuration of the project.
 func (prj *Project) Config() *settings.Profile {
 	prj.mu.RLock()
 	defer prj.mu.RUnlock()
 	return prj.cnf
 }
 
+// SetConfig replaces the configuration of the project.
+func (prj *Project) SetConfig(cnf *settings.Profile) {
+	prj.mu.Lock()
+	defer prj.mu.Unlock()
+	prj.cnf = cnf
+}
+
+// Dir returns what detection found about the directory of the project.
 func (prj *Project) Dir() DirInfo {
 	prj.mu.RLock()
 	defer prj.mu.RUnlock()
 	return prj.dir
 }
 
-func (prj *Project) Dist() string {
-	prj.mu.RLock()
-	defer prj.mu.RUnlock()
-	return prj.dist
-}
-
-func (prj *Project) GoModules(sess *session.Context) ([]*gomodule.Package, error) {
-	prj.mu.Lock()
-	defer prj.mu.Unlock()
-
-	if prj.gomodules != nil {
-		return prj.gomodules, nil
-	}
-
-	modules, err := gomodule.LoadAll(sess, prj.dir.Path)
-	if err != nil {
-		return nil, err
-	}
-
-	prj.gomodules = modules
-	return modules, nil
-}
-
-func (prj *Project) loadConfig(sess *session.Context) (err error) {
-	cnf := &Config{}
+func (prj *Project) loadConfig(sess *session.Context, metaDir string) (err error) {
+	cnf := &Config{metaDir: metaDir}
 
 	if prj.dir.HasGit {
 		cnf.Git, err = gitutils.LoadConfig(sess, prj.dir.Path)

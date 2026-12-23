@@ -10,17 +10,17 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/happy-sdk/happy/addons/devel/project"
+	"github.com/happy-sdk/happy/addons/devel/pkg/pipeline"
 	"github.com/happy-sdk/happy/pkg/devel/testutils"
 )
 
 func TestActionsWithoutProject(t *testing.T) {
 	s := &state{}
 	args := releaseArgs(t)
-	testutils.ErrorIs(t, s.doLint(nil, args), project.ErrOpeningProject, "lint")
-	testutils.ErrorIs(t, s.doTest(nil, args), project.ErrOpeningProject, "test")
+	testutils.ErrorIs(t, s.doLint(nil, args), pipeline.ErrOpeningProject, "lint")
+	testutils.ErrorIs(t, s.doTest(nil, args), pipeline.ErrOpeningProject, "test")
 	var buf bytes.Buffer
-	testutils.ErrorIs(t, s.doInfo(&buf), project.ErrOpeningProject, "info")
+	testutils.ErrorIs(t, s.doInfo(&buf), pipeline.ErrOpeningProject, "info")
 	testutils.Equal(t, 0, buf.Len(), "info must print nothing")
 }
 

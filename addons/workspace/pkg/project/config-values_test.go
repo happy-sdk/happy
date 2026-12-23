@@ -34,7 +34,7 @@ func TestConfigFilesLoadToRecordedValues(t *testing.T) {
 	for name, content := range configFixtures {
 		files[name] = content
 	}
-	repoFile, err := os.ReadFile(filepath.Join("..", "..", "..", ConfigFileName))
+	repoFile, err := os.ReadFile(filepath.Join("..", "..", "..", "..", DefaultFileName))
 	if !testutils.NoError(t, err) {
 		return
 	}
@@ -59,7 +59,7 @@ func TestConfigFilesLoadToRecordedValues(t *testing.T) {
 	var out strings.Builder
 	for _, name := range names {
 		dir := t.TempDir()
-		writeFile(t, filepath.Join(dir, ConfigFileName), files[name])
+		writeFile(t, filepath.Join(dir, DefaultFileName), files[name])
 		prj, err := Open(sess, dir)
 		if !testutils.NoError(t, err, name) {
 			return

@@ -146,7 +146,7 @@ resolved a different project. Check `dir.path` in `info`.
 **`settings: profile: preferences provided key(…) not found`** — someone added
 an unknown key to `.happy.yaml`. The schema is strict; every `happyctl` command
 fails until the key is removed or added to
-`addons/devel/project/project-config.go`.
+`addons/workspace/pkg/project/config.go`.
 
 **Lint fails only in CI** — CI pins `golangci-lint v2.15.0` with the
 default linters (staticcheck included). A different local version will

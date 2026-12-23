@@ -2,7 +2,7 @@
 //
 // Copyright © 2025 The Happy Authors
 
-package project
+package pipeline
 
 import (
 	"fmt"
@@ -97,7 +97,7 @@ func (prj *Project) isIgnoredModule(modDir string) bool {
 	}
 
 	// Compute module path relative to project root for matching.
-	rel, err := filepath.Rel(prj.dir.Path, modDir)
+	rel, err := filepath.Rel(prj.Dir().Path, modDir)
 	if err != nil {
 		return false
 	}
