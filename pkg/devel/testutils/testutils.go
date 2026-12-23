@@ -619,20 +619,30 @@ func truncatingFormat(data any) string {
 	return value
 }
 
+var (
+	covRe   = regexp.MustCompile(`coverage: (\d+\.\d+%)`)
+	totalRe = regexp.MustCompile(`^total:\s+\(statements\)\s+(\d+\.\d+%)$`)
+)
+
 // ExtractCoverage extracts a coverage indicator from a single line of `go
 // test` output. It returns:
 //   - the coverage percentage (e.g. "85.3%") and a nil error, when the line
 //     contains a "coverage: X% of statements" segment;
 //   - ("no test files", nil) when the line is a `?  pkg  [no test files]`
 //     line;
+//   - ("no statements", nil) when the line reports
+//     "coverage: [no statements]", a package with nothing to cover;
 //   - ("", non-nil error) for a `FAIL ...` line, or for any other line
 //     (e.g. a passing `ok ...` line with no coverage info) where no
 //     coverage percentage can be determined.
 func ExtractCoverage(s string) (string, error) {
 	// Match coverage percentage.
-	covRe := regexp.MustCompile(`coverage: (\d+\.\d+%)`)
 	if match := covRe.FindStringSubmatch(s); len(match) > 1 {
 		return match[1], nil
+	}
+
+	if strings.Contains(s, "coverage: [no statements]") {
+		return "no statements", nil
 	}
 
 	// Match "no test files" before falling back to generic field parsing:
@@ -656,7 +666,6 @@ func ExtractCoverage(s string) (string, error) {
 // parses, this line never contains the word "coverage", so it needs its own
 // parser.
 func ExtractTotalCoverage(s string) (string, error) {
-	totalRe := regexp.MustCompile(`^total:\s+\(statements\)\s+(\d+\.\d+%)$`)
 	if match := totalRe.FindStringSubmatch(strings.TrimSpace(s)); len(match) > 1 {
 		return match[1], nil
 	}

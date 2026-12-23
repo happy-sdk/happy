@@ -44,6 +44,11 @@ func TestExtractCoverage(t *testing.T) {
 			want: "no test files",
 		},
 		{
+			name: "no statements",
+			line: "ok  \tx\t0.1s\tcoverage: [no statements]",
+			want: "no statements",
+		},
+		{
 			name:      "failed, no coverage info",
 			line:      "FAIL\tgithub.com/foo/bar\t0.123s",
 			wantError: true,
