@@ -28,7 +28,6 @@ tools:
     description: Build everything.
     exec:
       command: ["go", "build", "./..."]
-skills: []
 `
 
 // writeFile creates path with content, making parent directories.

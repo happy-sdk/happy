@@ -150,6 +150,14 @@ Instructions are read once, when the server starts, like skills: the
 symlink pointing outside the checkout) while the server runs is not followed.
 Restart the server to pick up changes.
 
+What is strict: `.happy/mcp.yaml` rejects unknown keys at every level
+(top level, tool, `exec`, `args` rules, `server`), so a misspelled `timeout`,
+`args` or `output` is an issue naming the key and file, and the repository
+contributes nothing, as for any other manifest error. What is lenient: the
+frontmatter of `SKILL.md` ignores unknown keys, because the format is shared
+with other tools that define their own fields, and the `agent` section of
+`.happy.yaml` (below).
+
 `happyctl` validates `.happy.yaml` against a strict schema where an unknown key
 is a hard error. This addon reads only the `agent` section, and reads it
 leniently: a repository is not punished here for configuration this package has

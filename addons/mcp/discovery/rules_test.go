@@ -324,3 +324,47 @@ func TestLoadAcceptsDeclaredPlaceholders(t *testing.T) {
 	r := loadByName(t, ws)["a"]
 	testutils.Equal(t, 0, len(r.Issues), "issues: %v", r.Issues)
 }
+
+func TestManifestUnknownKeys(t *testing.T) {
+	load := func(t *testing.T, manifest string) (*Manifest, []Issue) {
+		t.Helper()
+		_, dir := repoFixture(t, "r", map[string]string{".happy/mcp.yaml": manifest})
+		r := &Repo{Name: "r", Dir: dir}
+		return loadManifest(r, filepath.Join(dir, ".happy", "mcp.yaml"))
+	}
+	base := "version: \"1\"\ntools:\n  - name: a\n    description: x\n    exec:\n      command: [echo]\n"
+
+	for name, tc := range map[string]struct{ manifest, key string }{
+		"top level": {base + "toolz: []\n", "toolz"},
+		"tool":      {base + "    outptu: json\n", "outptu"},
+		"exec":      {base + "      timout: 1s\n", "timout"},
+		"args":      {base + "      args:\n        - {if: x, add: [y], ad: [z]}\n", "ad"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, issues := load(t, tc.manifest)
+			testutils.Nil(t, m, "manifest with an unknown key must contribute nothing")
+			if !testutils.Equal(t, 1, len(issues), "issues: %v", issues) {
+				return
+			}
+			testutils.Assert(t, strings.Contains(issues[0].Message, tc.key), "issue %q does not name %q", issues[0].Message, tc.key)
+			testutils.Equal(t, filepath.Join(".happy", "mcp.yaml"), issues[0].Path)
+		})
+	}
+
+	t.Run("known keys only", func(t *testing.T) {
+		m, issues := load(t, base+"      timeout: 1s\n    output: json\n")
+		testutils.Equal(t, 0, len(issues), "issues: %v", issues)
+		if !testutils.NotNil(t, m) {
+			return
+		}
+		testutils.Equal(t, 1, len(m.Tools))
+	})
+}
+
+func TestSkillFrontmatterIsLenient(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "SKILL.md")
+	write(t, p, "---\nname: s\ndescription: d\nallowed-tools: Bash\n---\nbody\n")
+	s, err := parseSkill(p)
+	testutils.NoError(t, err)
+	testutils.Equal(t, "s", s.Name)
+}

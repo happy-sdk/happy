@@ -5,8 +5,11 @@
 package discovery
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"time"
@@ -109,7 +112,9 @@ func loadManifest(r *Repo, path string) (*Manifest, []Issue) {
 	}
 
 	var m Manifest
-	if err := yaml.Unmarshal(data, &m); err != nil {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(&m); err != nil && !errors.Is(err, io.EOF) {
 		return nil, issue("parsing manifest: %s", err.Error())
 	}
 
