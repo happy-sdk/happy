@@ -149,6 +149,9 @@ func LoadAll(sess *session.Context, wd string) ([]*Package, error) {
 		if !info.IsDir() {
 			return nil
 		}
+		if skipModuleDir(wd, path, info.Name()) {
+			return filepath.SkipDir
+		}
 		goModPath := filepath.Join(path, "go.mod")
 		if _, err := os.Stat(goModPath); err != nil {
 			return nil

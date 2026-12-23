@@ -17,6 +17,17 @@ import (
 	"github.com/happy-sdk/happy/pkg/version"
 )
 
+// skipModuleDir reports whether the go tool ignores the directory dir (named
+// name) when looking for modules: testdata, vendor, and names starting with
+// "." or "_". The walk root is never skipped.
+func skipModuleDir(root, dir, name string) bool {
+	if dir == root {
+		return false
+	}
+	return name == "testdata" || name == "vendor" ||
+		strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")
+}
+
 func Count(wd string) (int, error) {
 	totalmodules := 0
 	if err := filepath.Walk(wd, func(path string, info os.FileInfo, err error) error {
@@ -25,6 +36,9 @@ func Count(wd string) (int, error) {
 		}
 		if !info.IsDir() {
 			return nil
+		}
+		if skipModuleDir(wd, path, info.Name()) {
+			return filepath.SkipDir
 		}
 		goModPath := filepath.Join(path, "go.mod")
 		if _, err := os.Stat(goModPath); err != nil {
