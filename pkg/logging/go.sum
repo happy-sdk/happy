@@ -1,6 +1,6 @@
-github.com/happy-sdk/happy/pkg/bitutils v1.100.1 h1:J2/2eWPWuu9ZBvevmKwUzuSY7c6aDcy0bCSB/OCFeBk=
-github.com/happy-sdk/happy/pkg/bitutils v1.100.1/go.mod h1:SFVItG1fosVikclfoPPWRR6AS2YPCOOuIgNtIf3xF0k=
-github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1 h1:eCy84IBPhIZa7MMD+GQvgZPHFeWs2/63+d3XvMdSib8=
-github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1/go.mod h1:O8ughpz9QGBa3G55lV1jNynXerRQZaQJjtt/eW5+NoM=
+github.com/happy-sdk/happy/pkg/bitutils v1.100.2 h1:4vrKTGl6CoYJ9dGwIzX8Y4BMHqxZF+kxzEGsUhzix6M=
+github.com/happy-sdk/happy/pkg/bitutils v1.100.2/go.mod h1:Qokoyqjr6Dva+CQngmjrpC7UkA7GOxUumd+MdMaga6Y=
+github.com/happy-sdk/happy/pkg/devel/testutils v1.100.2 h1:nevekUavhhCGvwUN1+Mj3S8+dbpGmLYlBbPPntHey2c=
+github.com/happy-sdk/happy/pkg/devel/testutils v1.100.2/go.mod h1:O8ughpz9QGBa3G55lV1jNynXerRQZaQJjtt/eW5+NoM=
 github.com/happy-sdk/happy/pkg/tui v1.100.1 h1:eRWWaWghQzJDjLbJVHCVsdmG+nBpitOOUcISiuA8xFo=
 github.com/happy-sdk/happy/pkg/tui v1.100.1/go.mod h1:BR73M71RQL+C6n3Xy020ProZ8PuukeCEJskJPgBJakA=
