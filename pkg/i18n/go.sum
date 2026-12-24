@@ -1,4 +1,4 @@
-github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1 h1:eCy84IBPhIZa7MMD+GQvgZPHFeWs2/63+d3XvMdSib8=
-github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1/go.mod h1:O8ughpz9QGBa3G55lV1jNynXerRQZaQJjtt/eW5+NoM=
+github.com/happy-sdk/happy/pkg/devel/testutils v1.100.2 h1:nevekUavhhCGvwUN1+Mj3S8+dbpGmLYlBbPPntHey2c=
+github.com/happy-sdk/happy/pkg/devel/testutils v1.100.2/go.mod h1:O8ughpz9QGBa3G55lV1jNynXerRQZaQJjtt/eW5+NoM=
 golang.org/x/text v0.45.0 h1:cld7bVBlRl50y3P0xk8sJHwwJGrV9w1Nl2dBJV9SHvs=
 golang.org/x/text v0.45.0/go.mod h1:HyjXI45nxFL2/k49Jgo8aVuS9htpab6JRFtRaNntmaU=
