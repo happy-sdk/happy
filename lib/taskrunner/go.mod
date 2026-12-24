@@ -9,7 +9,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/google/uuid v1.6.0
-	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1
+	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.2
 )
 
 require (
