@@ -3,7 +3,7 @@ module github.com/happy-sdk/happy/tools/happyvet
 go 1.27.0
 
 require (
-	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1
+	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.2
 	golang.org/x/tools v0.54.0
 )
 
