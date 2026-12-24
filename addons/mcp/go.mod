@@ -4,9 +4,9 @@ go 1.27.0
 
 require (
 	github.com/google/jsonschema-go v0.4.4
-	github.com/happy-sdk/happy v1.300.1
-	github.com/happy-sdk/happy/addons/workspace v0.0.0
-	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1
+	github.com/happy-sdk/happy v1.400.0-rc.1
+	github.com/happy-sdk/happy/addons/workspace v1.100.0-rc.1
+	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.2
 	github.com/happy-sdk/happy/pkg/logging v1.100.2
 	github.com/happy-sdk/happy/pkg/options v1.200.0
 	github.com/happy-sdk/happy/pkg/strings/textfmt v1.100.1
@@ -15,11 +15,11 @@ require (
 )
 
 require (
-	github.com/happy-sdk/happy/pkg/bitutils v1.100.1 // indirect
-	github.com/happy-sdk/happy/pkg/i18n v1.200.4 // indirect
+	github.com/happy-sdk/happy/pkg/bitutils v1.100.2 // indirect
+	github.com/happy-sdk/happy/pkg/i18n v1.200.5 // indirect
 	github.com/happy-sdk/happy/pkg/networking v1.100.1 // indirect
-	github.com/happy-sdk/happy/pkg/scheduling/cron v1.101.0 // indirect
-	github.com/happy-sdk/happy/pkg/settings v1.100.6 // indirect
+	github.com/happy-sdk/happy/pkg/scheduling/cron v1.101.1 // indirect
+	github.com/happy-sdk/happy/pkg/settings v1.200.0 // indirect
 	github.com/happy-sdk/happy/pkg/strings/bexp v1.100.1 // indirect
 	github.com/happy-sdk/happy/pkg/strings/slug v1.100.1 // indirect
 	github.com/happy-sdk/happy/pkg/vars v1.200.4 // indirect
