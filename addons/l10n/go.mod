@@ -7,14 +7,14 @@ require (
 	charm.land/bubbletea/v2 v2.4.1
 	charm.land/lipgloss/v2 v2.1.1
 	github.com/charmbracelet/x/ansi v0.12.1
-	github.com/happy-sdk/happy/addons/workspace v0.0.0
-	github.com/happy-sdk/happy v1.300.1
-	github.com/happy-sdk/happy/pkg/devel/goutils v1.100.3
-	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1
-	github.com/happy-sdk/happy/pkg/i18n v1.200.4
+	github.com/happy-sdk/happy v1.400.0-rc.1
+	github.com/happy-sdk/happy/addons/workspace v1.100.0-rc.1
+	github.com/happy-sdk/happy/pkg/devel/goutils v1.100.4
+	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.2
+	github.com/happy-sdk/happy/pkg/i18n v1.200.5
 	github.com/happy-sdk/happy/pkg/networking v1.100.1
 	github.com/happy-sdk/happy/pkg/options v1.200.0
-	github.com/happy-sdk/happy/pkg/settings v1.100.6
+	github.com/happy-sdk/happy/pkg/settings v1.200.0
 	github.com/happy-sdk/happy/pkg/strings/textfmt v1.100.1
 	github.com/happy-sdk/happy/pkg/vars v1.200.4
 	golang.org/x/mod v0.44.0
@@ -22,6 +22,8 @@ require (
 )
 
 require (
+	github.com/Microsoft/go-winio v0.6.4 // indirect
+	github.com/ProtonMail/go-crypto v1.5.2 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/bits-and-blooms/bitset v1.30.0 // indirect
 	github.com/charmbracelet/colorprofile v0.4.3 // indirect
@@ -32,19 +34,35 @@ require (
 	github.com/charmbracelet/x/windows v0.2.2 // indirect
 	github.com/clipperhouse/displaywidth v0.11.0 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
-	github.com/happy-sdk/happy/pkg/bitutils v1.100.1 // indirect
+	github.com/cloudflare/circl v1.6.5 // indirect
+	github.com/emirpasic/gods v1.18.1 // indirect
+	github.com/go-git/gcfg/v2 v2.0.3 // indirect
+	github.com/go-git/go-billy/v6 v6.0.0-beta.1 // indirect
+	github.com/go-git/go-git/v6 v6.0.0-beta.2 // indirect
+	github.com/happy-sdk/happy/lib/scm/gitutils v1.101.9 // indirect
+	github.com/happy-sdk/happy/pkg/bitutils v1.100.2 // indirect
+	github.com/happy-sdk/happy/pkg/branding v1.100.1 // indirect
+	github.com/happy-sdk/happy/pkg/bytesize v1.100.2 // indirect
+	github.com/happy-sdk/happy/pkg/fsutils v1.101.1 // indirect
 	github.com/happy-sdk/happy/pkg/logging v1.100.2 // indirect
-	github.com/happy-sdk/happy/pkg/scheduling/cron v1.101.0 // indirect
+	github.com/happy-sdk/happy/pkg/scheduling/cron v1.101.1 // indirect
 	github.com/happy-sdk/happy/pkg/strings/bexp v1.100.1 // indirect
 	github.com/happy-sdk/happy/pkg/strings/slug v1.100.1 // indirect
+	github.com/happy-sdk/happy/pkg/tui v1.100.1 // indirect
 	github.com/happy-sdk/happy/pkg/version v1.100.3 // indirect
+	github.com/kevinburke/ssh_config v1.6.0 // indirect
 	github.com/lucasb-eyer/go-colorful v1.4.1 // indirect
 	github.com/mattn/go-runewidth v0.0.33 // indirect
 	github.com/muesli/cancelreader v0.2.2 // indirect
+	github.com/pjbgf/sha1cd v0.8.0 // indirect
 	github.com/rivo/uniseg v0.4.8-0.20261110175422-3a370411ca06 // indirect
 	github.com/sahilm/fuzzy v0.1.3 // indirect
+	github.com/sergi/go-diff v1.4.5 // indirect
 	github.com/xo/terminfo v1.3.1 // indirect
 	go.yaml.in/yaml/v4 v4.0.0 // indirect
+	golang.org/x/crypto v0.62.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/term v0.49.0 // indirect
 )
