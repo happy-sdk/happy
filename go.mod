@@ -4,16 +4,16 @@ go 1.27.0
 
 require (
 	github.com/happy-sdk/happy/pkg/branding v1.100.1
-	github.com/happy-sdk/happy/pkg/bytesize v1.100.1
-	github.com/happy-sdk/happy/pkg/devel/goutils v1.100.3
-	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1
-	github.com/happy-sdk/happy/pkg/fsutils v1.101.0
-	github.com/happy-sdk/happy/pkg/i18n v1.200.4
+	github.com/happy-sdk/happy/pkg/bytesize v1.100.2
+	github.com/happy-sdk/happy/pkg/devel/goutils v1.100.4
+	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.2
+	github.com/happy-sdk/happy/pkg/fsutils v1.101.1
+	github.com/happy-sdk/happy/pkg/i18n v1.200.5
 	github.com/happy-sdk/happy/pkg/logging v1.100.2
 	github.com/happy-sdk/happy/pkg/networking v1.100.1
 	github.com/happy-sdk/happy/pkg/options v1.200.0
-	github.com/happy-sdk/happy/pkg/scheduling/cron v1.101.0
-	github.com/happy-sdk/happy/pkg/settings v1.100.6
+	github.com/happy-sdk/happy/pkg/scheduling/cron v1.101.1
+	github.com/happy-sdk/happy/pkg/settings v1.200.0
 	github.com/happy-sdk/happy/pkg/strings/slug v1.100.1
 	github.com/happy-sdk/happy/pkg/strings/textfmt v1.100.1
 	github.com/happy-sdk/happy/pkg/tui v1.100.1
@@ -24,7 +24,7 @@ require (
 )
 
 require (
-	github.com/happy-sdk/happy/pkg/bitutils v1.100.1 // indirect
+	github.com/happy-sdk/happy/pkg/bitutils v1.100.2 // indirect
 	github.com/happy-sdk/happy/pkg/strings/bexp v1.100.1 // indirect
 	github.com/happy-sdk/happy/tools/happyvet v1.100.3 // indirect
 	golang.org/x/mod v0.44.0 // indirect
