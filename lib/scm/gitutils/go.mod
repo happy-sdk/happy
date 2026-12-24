@@ -4,9 +4,9 @@ go 1.27.0
 
 require (
 	github.com/go-git/go-git/v6 v6.0.0-beta.2
-	github.com/happy-sdk/happy v1.300.1
-	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.1
-	github.com/happy-sdk/happy/pkg/settings v1.100.6
+	github.com/happy-sdk/happy v1.400.0-rc.1
+	github.com/happy-sdk/happy/pkg/devel/testutils v1.100.2
+	github.com/happy-sdk/happy/pkg/settings v1.200.0
 )
 
 require (
@@ -16,8 +16,8 @@ require (
 	github.com/emirpasic/gods v1.18.1 // indirect
 	github.com/go-git/gcfg/v2 v2.0.3 // indirect
 	github.com/go-git/go-billy/v6 v6.0.0-beta.1 // indirect
-	github.com/happy-sdk/happy/pkg/bitutils v1.100.1 // indirect
-	github.com/happy-sdk/happy/pkg/i18n v1.200.4 // indirect
+	github.com/happy-sdk/happy/pkg/bitutils v1.100.2 // indirect
+	github.com/happy-sdk/happy/pkg/i18n v1.200.5 // indirect
 	github.com/happy-sdk/happy/pkg/logging v1.100.2 // indirect
 	github.com/happy-sdk/happy/pkg/networking v1.100.1 // indirect
 	github.com/happy-sdk/happy/pkg/options v1.200.0 // indirect
