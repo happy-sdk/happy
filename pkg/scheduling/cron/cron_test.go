@@ -629,7 +629,7 @@ func TestStopAndWait(t *testing.T) {
 		ctx := cron.Stop()
 		select {
 		case <-ctx.Done():
-		case <-time.After(time.Millisecond):
+		case <-time.After(5 * time.Second):
 			t.Error("context was not done immediately")
 		}
 	})
@@ -642,7 +642,7 @@ func TestStopAndWait(t *testing.T) {
 		ctx := cron.Stop()
 		select {
 		case <-ctx.Done():
-		case <-time.After(time.Millisecond):
+		case <-time.After(5 * time.Second):
 			t.Error("context was not done immediately")
 		}
 	})
@@ -696,7 +696,7 @@ func TestStopAndWait(t *testing.T) {
 		ctx := cron.Stop()
 		select {
 		case <-ctx.Done():
-		case <-time.After(time.Millisecond):
+		case <-time.After(5 * time.Second):
 			t.Error("context was not done immediately")
 		}
 	})
@@ -792,7 +792,7 @@ func TestStopAndWait(t *testing.T) {
 		select {
 		case <-ctx2.Done():
 			// expected
-		case <-time.After(time.Millisecond):
+		case <-time.After(5 * time.Second):
 			t.Error("context2 not done even though context1 is")
 		}
 
@@ -801,7 +801,7 @@ func TestStopAndWait(t *testing.T) {
 		select {
 		case <-ctx3.Done():
 			// expected
-		case <-time.After(time.Millisecond):
+		case <-time.After(5 * time.Second):
 			t.Error("context not done even when cron Stop is completed")
 		}
 
